@@ -11,10 +11,12 @@ import { resolveDeclaredSettings } from '../plugins/settings.ts';
 import type { Player } from '../player.ts';
 import { applyInitialUnlockForToken } from './initial-unlock.ts';
 import {
+  activateSession,
   closeSession,
   createWorldFile,
   createWorldFileInBackground,
   openSession,
+  prepareSession,
   releaseSession,
   snapshotIfDirty,
   type SnapshotOptions,
@@ -182,10 +184,9 @@ export class WorldManager {
     const others = this.bridge?.clientCount() ?? 0;
     if (countdown <= 0 || others <= CLIENTS_ABOVE_WHICH_TO_ANNOUNCE) {
       try {
-        this.openInto(id);
+        this.openInto(id, 'newSelection');
       } catch (error) {
         logError(`loading world "${id}" failed`, error);
-        // A failed save keeps the old world live; a failed open has already released it.
         if (this.session === null) this.announceWorldUnloaded();
         return 'failed';
       }
@@ -411,7 +412,7 @@ export class WorldManager {
     this.deps.plugins.replace(build);
 
     try {
-      this.openInto(id, discardProbe);
+      this.openInto(id, discardProbe ? 'discardProbe' : 'existingSelection');
     } catch (error) {
       logError(`opening world "${id}" over build ${build.version} of plugin "${name}" failed`, error);
       return 'opening the world';
@@ -512,13 +513,13 @@ export class WorldManager {
   unload(): boolean {
     if (this.session === null) return false;
     const closing = this.session;
-    // Save before releasing, as openInto does: a failed save keeps the world live.
     try {
       snapshotIfDirty(closing);
     } catch (error) {
       logError(`refusing to unload: could not save world "${closing.id}"`, error);
       throw error;
     }
+    this.deps.registry.writeActive(null);
     this.cancelSwitch();
     this.session = null;
     try {
@@ -526,7 +527,6 @@ export class WorldManager {
     } catch (error) {
       logWarn(`closing world "${closing.id}" reported: ${String(error)}`);
     }
-    this.deps.registry.writeActive(null);
     this.announceWorldUnloaded();
     logInfo(`world "${closing.id}" unloaded; no world is live`);
     return true;
@@ -540,17 +540,34 @@ export class WorldManager {
     return closeSession(closing);
   }
 
-  // discardOutgoing: a rejected plugin build's state must not overwrite the last good save.
-  private openInto(id: string, discardOutgoing = false): void {
+  private openInto(
+    id: string,
+    mode: 'existingSelection' | 'newSelection' | 'discardProbe' = 'existingSelection',
+  ): void {
     const outgoing = this.session;
 
     const players: readonly Player[] = this.bridge?.players() ?? [];
 
-    if (outgoing !== null && !discardOutgoing) {
+    if (outgoing !== null && mode !== 'discardProbe') {
       try {
         snapshotIfDirty(outgoing);
       } catch (error) {
         logError(`refusing to switch: could not save world "${outgoing.id}"`, error);
+        throw error;
+      }
+    }
+
+    // Installed plugins share module state across sessions, so activation waits for the outgoing close.
+    const prepared = mode === 'newSelection' ? prepareSession(this.deps, id) : null;
+    if (prepared !== null) {
+      try {
+        this.deps.registry.writeActive(id);
+      } catch (error) {
+        try {
+          prepared.session.store.close();
+        } catch (closeError) {
+          logWarn(`closing unactivated world "${id}" reported: ${String(closeError)}`);
+        }
         throw error;
       }
     }
@@ -564,9 +581,8 @@ export class WorldManager {
       }
     }
 
-    const incoming = openSession(this.deps, id);
+    const incoming = prepared === null ? openSession(this.deps, id) : activateSession(prepared);
     this.session = incoming;
-    this.deps.registry.writeActive(id);
 
     if (this.bridge !== null) incoming.world.setSink(this.bridge.sink);
 
@@ -621,10 +637,10 @@ export class WorldManager {
       });
 
       try {
-        this.openInto(target);
+        this.openInto(target, 'newSelection');
       } catch (error) {
         logError(`announced switch to "${target}" failed`, error);
-        this.announceWorldUnloaded();
+        if (this.session === null) this.announceWorldUnloaded();
         if (requesterId !== null) {
           this.sendTo(requesterId, 'worldAdminResult', {
             type: 'worldAdminResult',

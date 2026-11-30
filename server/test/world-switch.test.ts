@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHUNK_SIZE } from '@terrace/shared';
 import type { ServerConfig } from '../src/config.ts';
 import { WorldRegistry } from '../src/persistence/world-registry.ts';
@@ -18,6 +18,7 @@ const RETENTION = 5;
 
 let pluginValue = 0;
 let worldCreateCalls = 0;
+let worldCloseCalls = 0;
 
 function counterPlugin(): TerracePlugin {
   return {
@@ -25,6 +26,9 @@ function counterPlugin(): TerracePlugin {
     onWorldCreate(_api: WorldApi): void {
       worldCreateCalls++;
       pluginValue = staged;
+    },
+    onWorldClose(): void {
+      worldCloseCalls++;
     },
     persistence: {
       version: 1,
@@ -82,6 +86,7 @@ beforeEach(() => {
   pluginValue = 0;
   staged = 0;
   worldCreateCalls = 0;
+  worldCloseCalls = 0;
   managers = [];
 });
 
@@ -142,7 +147,7 @@ describe('loading and switching worlds', () => {
     expect(registry.summaryFor(from, null)?.restorePoints).toBe(before + 1);
   });
 
-  it('carries connected players into the new world and re-snapshots them', () => {
+  it('keeps the same live world on pointer failure and carries players into the world on retry', () => {
     const manager = makeManager();
     const from = manager.createWorld('Frostwick Hollows', WORLD_SIZE, 50) as string;
     const to = manager.createWorld('Moonreach', WORLD_SIZE, 50) as string;
@@ -156,12 +161,33 @@ describe('loading and switching worlds', () => {
     });
 
     manager.requestLoad(from);
+    const outgoing = manager.current;
+    pluginValue = 42;
     sink.clear();
-    manager.requestLoad(to);
+    const denied = new Error('injected pointer write failure');
+    vi.spyOn(registry, 'writeActive').mockImplementationOnce(() => {
+      throw denied;
+    });
+
+    expect(manager.requestLoad(to)).toBe('failed');
+    expect(manager.current).toBe(outgoing);
+    expect(manager.current?.world.players()).toEqual(roster);
+    expect(manager.current?.world.messageSink).toBe(sink);
+    expect(registry.readActive()).toBe(from);
+    expect([pluginValue, worldCreateCalls, worldCloseCalls]).toEqual([42, 1, 0]);
+    expect(sink.messages).toEqual([]);
+
+    expect(manager.requestLoad(to)).toEqual({ mode: 'immediate', secondsRemaining: 0 });
 
     const snapshots = sink.ofType('snapshot');
     expect(snapshots.map((message) => message.target).sort()).toEqual(['a', 'b']);
+    for (const { payload } of snapshots) expect(payload).toMatchObject({ worldName: 'Moonreach' });
     expect(manager.current?.world.players().map((p) => p.id).sort()).toEqual(['a', 'b']);
+    expect(registry.readActive()).toBe(to);
+    manager.shutdown();
+    const restarted = makeManager();
+    expect(restarted.loadFromPointer()).toBe(true);
+    expect(restarted.activeId).toBe(to);
   });
 
   it('gives a player who joined with NO world loaded a world when one arrives', () => {
@@ -197,31 +223,48 @@ describe('loading and switching worlds', () => {
     expect(worldCreateCalls).toBe(3);
   });
 
-  it('leaves NO world loaded when the incoming world cannot be opened', () => {
+  it('keeps the live world and pointer when the incoming world cannot be opened', () => {
     const manager = makeManager();
     const good = manager.createWorld('Frostwick Hollows', WORLD_SIZE, 50) as string;
     manager.requestLoad(good);
+    const outgoing = manager.current;
 
     const emptyId = 'empty-world';
     registry.createStore(emptyId, RETENTION).close();
 
     expect(manager.requestLoad(emptyId)).toBe('failed');
-    expect(manager.current).toBeNull();
-    expect(manager.activeId).toBeNull();
+    expect(manager.current).toBe(outgoing);
+    expect(registry.readActive()).toBe(good);
   });
 });
 
 describe('unloading', () => {
-  it('saves, closes, clears the pointer and tells everyone', () => {
-    const manager = makeManager();
+  it('keeps the live world and countdown until the pointer can be cleared', () => {
+    const manager = makeManager(COUNTDOWN_S);
     const id = manager.createWorld('Frostwick Hollows', WORLD_SIZE, 50) as string;
+    const target = manager.createWorld('Moonreach', WORLD_SIZE, 50) as string;
     const sink = new RecordingSink();
-    manager.attachRoom({ sink, clientCount: () => 1, players: () => [] });
+    let clients = 1;
+    manager.attachRoom({ sink, clientCount: () => clients, players: () => [] });
     manager.requestLoad(id);
+    const outgoing = manager.current;
+    clients = 2;
+    manager.requestLoad(target);
     sink.clear();
+    const denied = new Error('injected pointer clear failure');
+    vi.spyOn(registry, 'writeActive').mockImplementationOnce(() => {
+      throw denied;
+    });
+
+    expect(() => manager.unload()).toThrow(denied);
+    expect(manager.current).toBe(outgoing);
+    expect(manager.pendingSwitch?.toId).toBe(target);
+    expect(registry.readActive()).toBe(id);
+    expect(sink.messages).toEqual([]);
 
     expect(manager.unload()).toBe(true);
     expect(manager.current).toBeNull();
+    expect(manager.pendingSwitch).toBeNull();
     expect(registry.readActive()).toBeNull();
     expect(sink.ofType('worldUnloaded')).toHaveLength(1);
     expect(registry.has(id)).toBe(true);

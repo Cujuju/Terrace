@@ -7,9 +7,12 @@ import {
   type WorldSummary,
 } from '@terrace/shared';
 import {
+  closeSync,
   copyFileSync,
   existsSync,
+  fsyncSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -505,6 +508,29 @@ export class WorldRegistry {
 
   writeActive(id: string | null): void {
     const path = join(this.worldsDir, ACTIVE_POINTER_FILE);
-    writeFileSync(path, id === null ? '' : id, 'utf8');
+    const staged = join(this.worldsDir, `${ACTIVE_POINTER_FILE}-${randomUUID()}`);
+    const fd = openSync(staged, 'wx');
+    try {
+      try {
+        writeFileSync(fd, id ?? '', 'utf8');
+        fsyncSync(fd);
+      } catch (error) {
+        try {
+          closeSync(fd);
+        } catch (closeError) {
+          logWarn(`could not close staged pointer ${staged}: ${String(closeError)}`);
+        }
+        throw error;
+      }
+      closeSync(fd);
+      renameSync(staged, path);
+    } catch (error) {
+      try {
+        rmSync(staged, { force: true });
+      } catch (cleanupError) {
+        logWarn(`could not remove staged pointer ${staged}: ${String(cleanupError)}`);
+      }
+      throw error;
+    }
   }
 }

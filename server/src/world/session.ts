@@ -23,6 +23,11 @@ export interface WorldSession {
   readonly rollback: RollbackService;
 }
 
+interface PreparedSession {
+  readonly session: WorldSession;
+  readonly pluginSlices: Record<string, unknown>;
+}
+
 export interface SessionDeps {
   readonly config: ServerConfig;
   readonly registry: WorldRegistry;
@@ -110,12 +115,14 @@ function pluginSettingsByPlugin(
 }
 
 export function openSession(deps: SessionDeps, id: string): WorldSession {
+  return activateSession(prepareSession(deps, id));
+}
+
+export function prepareSession(deps: SessionDeps, id: string): PreparedSession {
   const { config, registry } = deps;
   const plugins = deps.plugins.list;
   const store = registry.openStore(id, config.snapshotRetention);
 
-  let world: World;
-  let pluginSlices: Record<string, unknown>;
   try {
     const snapshot = store.loadLatest();
     if (snapshot === null) {
@@ -130,7 +137,7 @@ export function openSession(deps: SessionDeps, id: string): WorldSession {
       `loading world "${id}": snapshot #${snapshot.id} (${snapshot.worldSize}², ${age}s old)`,
     );
 
-    world = World.restore(
+    const world = World.restore(
       snapshot.worldSize,
       snapshot.cells,
       snapshot.mask,
@@ -141,32 +148,36 @@ export function openSession(deps: SessionDeps, id: string): WorldSession {
       snapshot.genesisMillis,
       snapshot.columnSpans,
     );
-    world.anchorClockToRealTime();
-    pluginSlices = snapshot.pluginSlices;
+    const host = new PluginHost(
+      world,
+      plugins,
+      enabledPluginNames(store, plugins, config.pluginsEnabled),
+      pluginSettingsByPlugin(store, plugins),
+    );
+    const rollback = new RollbackService({
+      world,
+      host,
+      store,
+      key: config.rollbackKey,
+      retention: config.snapshotRetention,
+      intervalS: config.snapshotIntervalS,
+    });
+    return { session: { id, store, world, host, rollback }, pluginSlices: snapshot.pluginSlices };
   } catch (error) {
-    store.close();
+    try {
+      store.close();
+    } catch (closeError) {
+      logWarn(`closing unprepared world "${id}" reported: ${String(closeError)}`);
+    }
     throw error;
   }
+}
 
-  const host = new PluginHost(
-    world,
-    plugins,
-    enabledPluginNames(store, plugins, config.pluginsEnabled),
-    pluginSettingsByPlugin(store, plugins),
-  );
-  host.restorePersistence(pluginSlices);
-  host.worldCreate();
-
-  const rollback = new RollbackService({
-    world,
-    host,
-    store,
-    key: config.rollbackKey,
-    retention: config.snapshotRetention,
-    intervalS: config.snapshotIntervalS,
-  });
-
-  return { id, store, world, host, rollback };
+export function activateSession({ session, pluginSlices }: PreparedSession): WorldSession {
+  session.world.anchorClockToRealTime();
+  session.host.restorePersistence(pluginSlices);
+  session.host.worldCreate();
+  return session;
 }
 
 export function closeSession(session: WorldSession): boolean {
