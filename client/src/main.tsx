@@ -53,7 +53,6 @@ import {
   setArmedAction,
   setPendingRestartSeconds,
   setWorldFeedback,
-  setWorldLoaded,
   worldAdminKey,
 } from './state/worldsState.ts';
 import { BRUSH_PREVIEW_DRAW_OBJECTS, createBrushPreview } from './render/brushPreview.ts';
@@ -85,9 +84,7 @@ const gpuMesher = await createGpuChunkBuildSource(viewport.renderer, chunkBuildS
 // The join is issued right after the last await, so its round trip overlaps the rest of
 // boot; every callback below reaches its target lazily, and nothing runs before wiring.
 const connection = connect({
-  // Every sculptDenied pulses the red-brush refused hold (releaseStroke);
-  // world.onSculptDenied resolves the prediction and picks the hint text.
-  sink: () => deniedAwareSink,
+  sink: () => terrainSink,
   operator: {
     onRestorePointList: (msg) => applyRestorePointList(msg),
     onRollbackResult: (msg) => applyRollbackResult(msg),
@@ -97,7 +94,6 @@ const connection = connect({
     onWorldPluginListing: (msg) => applyWorldPluginListing(msg),
     onWorldAdminResult: (msg) => applyWorldAdminResult(msg),
     onWorldSwitchNotice: (msg) => applyWorldSwitchNotice(msg),
-    onWorldUnloaded: () => setWorldLoaded(false),
     onServerRestartNotice: (msg) => setPendingRestartSeconds(msg.secondsRemaining),
   },
   onStatus: (status: ConnectionStatus) => setConnectionStatus(status),
@@ -200,6 +196,7 @@ const litLipSpan = (): number => brushRadius() * CELL_WORLD_SIZE;
 const sculptInput = createSculptInput({
   canvas,
   camera: viewport.camera,
+  canSculpt: world.canSculpt,
   pickCell: (origin, direction) => world.pickCell(origin, direction),
   pickInColumn: (x, y, origin, direction) => world.pickInColumn(x, y, origin, direction),
   worldSize: () => world.worldSize(),
@@ -209,6 +206,7 @@ const sculptInput = createSculptInput({
   carveBand: (pick) => world.carveBand(pick),
   carveReach: (origin, direction, band) => world.carveReach(origin, direction, band),
   send: (intent) => {
+    if (!world.canSculpt()) return 'offline';
     // A local veto pulses red via releaseStroke and reports 'refused' so the
     // input does not also latch the grey offline cue for it.
     if (!pluginHost.allowLocalIntent(intent)) {
@@ -221,14 +219,26 @@ const sculptInput = createSculptInput({
   },
 });
 
-// The sink runs after this module loads, so it can route denials to the world
-// and the input, though both are built after connect().
-const deniedAwareSink: TerrainSink = {
-  onSnapshot: (msg) => world.onSnapshot(msg),
+const cancelSculptGesture = (): void => {
+  sculptInput.cancelStroke();
+  heldAim = null;
+  showDenialHint(null);
+};
+
+const terrainSink: TerrainSink = {
+  onSnapshot: (msg, newSculptLifetime) => {
+    if (newSculptLifetime) cancelSculptGesture();
+    world.onSnapshot(msg, newSculptLifetime);
+  },
+  onWorldUnloaded: (msg) => {
+    cancelSculptGesture();
+    world.onWorldUnloaded(msg);
+  },
   onChunkUnlock: (msg) => world.onChunkUnlock(msg),
   onTerrainDiff: (msg) => world.onTerrainDiff(msg),
   onSculptDenied: (msg) => {
     world.onSculptDenied(msg);
+    if (msg.reason === 'world-unavailable') return;
     sculptInput.releaseStroke();
     showDenialHint(world.denialHint());
   },

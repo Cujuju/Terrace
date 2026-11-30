@@ -26,12 +26,14 @@ export { repeatDelayMs } from './sculpt/lifecycle.ts';
 
 export function createSculptInput(options: SculptInputOptions): SculptInput {
   const s = createStrokeState(options);
-  const { canvas } = options;
+  const { canvas, canSculpt = () => true } = options;
 
   const onPointerDown = (event: PointerEvent): void => {
     if (event.defaultPrevented) return;
-    if (event.pointerType === 'touch') {
-      s.activeTouchIds.add(event.pointerId);
+    const isTouch = event.pointerType === 'touch';
+    if (isTouch) s.activeTouchIds.add(event.pointerId);
+    if (!canSculpt()) return;
+    if (isTouch) {
       if (s.activeTouchIds.size > 1) {
         stopRepeat(s);
         return;
@@ -47,6 +49,7 @@ export function createSculptInput(options: SculptInputOptions): SculptInput {
   };
 
   const onPointerMove = (event: PointerEvent): void => {
+    if (!canSculpt()) return;
     // Sync the chord BEFORE the leg: a modifier change must steer the leg it
     // arrived on, not the next one.
     if (event.pointerType !== 'touch') syncMode(s, event);
@@ -79,10 +82,15 @@ export function createSculptInput(options: SculptInputOptions): SculptInput {
 
   const onKeyChange = (event: KeyboardEvent): void => syncMode(s, event);
 
-  const onWindowBlur = (): void => {
-    s.activeTouchIds.clear();
+  const cancelStroke = (): void => {
+    s.havePointer = false;
     clearRefused(s);
     stopRepeat(s);
+  };
+
+  const onWindowBlur = (): void => {
+    s.activeTouchIds.clear();
+    cancelStroke();
   };
 
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -95,11 +103,12 @@ export function createSculptInput(options: SculptInputOptions): SculptInput {
   window.addEventListener('blur', onWindowBlur);
 
   return {
-    hoverTarget: (): TerrainRayPick | null => hoverTarget(s),
+    hoverTarget: (): TerrainRayPick | null => (canSculpt() ? hoverTarget(s) : null),
     targetForPick: (pick) => targetForPick(s, pick),
     dragAim: (): TerrainRayPick | null => dragAim(s),
     heldBand: (): number | null => s.strokeGrab,
     carveHeldBand: (): number | null => s.strokeCarveBand,
+    cancelStroke,
     releaseStroke: (): void => releaseRefusedStroke(s),
     refusedHold: (): boolean => refusedIsShowing(s),
     offlineHold: (): boolean => s.offlineLatched,
@@ -108,8 +117,7 @@ export function createSculptInput(options: SculptInputOptions): SculptInput {
     flatBlinks: (): number => s.flatBlinkCount,
     deadGuardHits: (): number => s.deadDirectionlessRaiseHits,
     dispose(): void {
-      clearRefused(s);
-      stopRepeat(s);
+      cancelStroke();
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

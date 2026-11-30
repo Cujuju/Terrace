@@ -1,5 +1,10 @@
 import { logWarn } from '../log.ts';
-import { handleSculptIntent, refuseFaultedSculpt } from '../intent/pipeline.ts';
+import {
+  handleSculptIntent,
+  refuseFaultedSculpt,
+  sculptDenial,
+  sculptMessageSeq,
+} from '../intent/pipeline.ts';
 import type { WorldManager } from '../world/world-manager.ts';
 import { LogThrottle, throttledLog } from './contain-message.ts';
 import type { SculptRateLimiter } from './sculpt-rate-limit.ts';
@@ -20,7 +25,14 @@ export function handleSculptMessage(
   const player = client.userData?.player;
   if (!player) return;
   const session = deps.manager.current;
-  if (session === null) return;
+  const generation =
+    typeof message === 'object' && message !== null && 'worldGeneration' in message
+      ? message.worldGeneration
+      : undefined;
+  if (session === null || (generation !== undefined && generation !== session.host.worldGeneration)) {
+    denyUnavailableSculpt(client, message);
+    return;
+  }
   const outcome = handleSculptIntent(
     { world: session.world, interceptors: session.host },
     player,
@@ -37,10 +49,20 @@ export function refuseSculptMessage(
   message: unknown,
 ): void {
   const session = deps.manager.current;
-  if (session === null) return;
+  if (session === null) {
+    denyUnavailableSculpt(client, message);
+    return;
+  }
   refuseFaultedSculpt(session.world, message, (denial) => {
     client.send(denial.type, denial);
   });
+}
+
+function denyUnavailableSculpt(client: TerraceClient, message: unknown): void {
+  const seq = sculptMessageSeq(message);
+  if (seq === undefined) return;
+  const denial = sculptDenial(seq, 'world-unavailable');
+  client.send(denial.type, denial);
 }
 
 function notePluginRewriteFailure(rewriteLog: LogThrottle, detail?: string): void {

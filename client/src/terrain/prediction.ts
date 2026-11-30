@@ -41,6 +41,8 @@ export interface PredictionStore {
 
   resolveSeq(seq: number): Set<number>;
 
+  clear(): Set<number>;
+
   expire(nowMs: number): Set<number>;
 
   nextExpiryAtMs(): number | null;
@@ -217,6 +219,18 @@ export function createPredictionStore(mirror: TerrainMirror): PredictionStore {
       restoreToBase();
       pending.splice(index, 1);
       replayPending();
+      ledger.collectChanged(dirty);
+      return dirty;
+    },
+
+    clear(): Set<number> {
+      const dirty = new Set<number>();
+      ghosts.clear();
+      if (pending.length === 0) return dirty;
+
+      ledger.beginChangePass(pending);
+      restoreToBase();
+      pending = [];
       ledger.collectChanged(dirty);
       return dirty;
     },

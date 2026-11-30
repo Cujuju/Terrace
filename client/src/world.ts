@@ -149,6 +149,7 @@ export function denialHintFor(
 }
 
 export interface World extends TerrainSink {
+  canSculpt(): boolean;
   predictSculpt(intent: SculptIntent): void;
   /** Hint text the last sculpt denial selected; null before the first denial. */
   denialHint(): DenialHint | null;
@@ -309,9 +310,7 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
   let framedWorldSize = 0;
   let expiryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // The last sculpt denial and how many arrived. Any denial pulses the
-  // red-brush refused hold, fanned out by the main sink. This record only
-  // selects the hint text.
+  // Brush refusals pulse the red hold in the main sink. This record selects the hint.
   let lastDenial: {
     readonly seq: number;
     readonly reason: SculptDeniedReason | undefined;
@@ -482,6 +481,8 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
     predictions: PredictionStore;
     ground: DrawnGround;
   } => {
+    predictions = null;
+    clearExpiryTimer();
     terrainEpoch++;
     chunkRevisions = new Int32Array(chunksPerEdge(worldSize) ** 2);
     carveMemo = null;
@@ -489,8 +490,6 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
     mirror = nextMirror;
     const built = buildTerrain(nextMirror);
     const nextPredictions = createPredictionStore(nextMirror);
-    predictions = nextPredictions;
-    clearExpiryTimer();
     water.setWorldSize(worldSize);
 
     if (worldSize !== framedWorldSize) {
@@ -590,6 +589,15 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
       water.sync(fresh.mirror);
       water.refresh(fresh.mirror, snapshotDirty);
       rivers.forceRefresh(fresh.mirror, fresh.ground);
+      predictions = fresh.predictions;
+    },
+
+    onWorldUnloaded(): void {
+      const dirty = predictions?.clear();
+      predictions = null;
+      clearExpiryTimer();
+      if (dirty !== undefined && dirty.size > 0) applyDirty(dirty);
+      setWorldLoaded(false);
     },
 
     onChunkUnlock(msg: ChunkUnlockMessage): void {
@@ -617,6 +625,10 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
       armExpiryTimer();
     },
 
+    canSculpt(): boolean {
+      return predictions !== null;
+    },
+
     predictSculpt(intent: SculptIntent): void {
       if (meshes === null || predictions === null) return;
       applyDirty(predictions.predict(intent, nowMs()));
@@ -640,6 +652,7 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
         applyDirty(predictions.resolveSeq(msg.seq));
         armExpiryTimer();
       }
+      if (msg.reason === 'world-unavailable') return;
       deniedPulses++;
       lastDenial = {
         seq: msg.seq,

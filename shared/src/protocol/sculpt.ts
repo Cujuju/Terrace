@@ -62,6 +62,7 @@ export interface SculptIntent {
   fromX?: number;
   fromY?: number;
   seq?: number;
+  worldGeneration?: number;
 }
 
 /** What an intent resolves to: only the wire-reachable tools, never a library one. */
@@ -147,7 +148,8 @@ export type SculptDeniedReason =
   | 'locked'
   | 'plugin-denied'
   | 'plugin-modified-invalid'
-  | 'server-fault';
+  | 'server-fault'
+  | 'world-unavailable';
 
 export interface SculptDeniedMessage {
   type: 'sculptDenied';
@@ -186,8 +188,9 @@ export function validateSculptIntent(
   }
   if (dir !== 1 && dir !== -1) return null;
 
-  const { seq } = m;
+  const { seq, worldGeneration } = m;
   if (seq !== undefined && !Number.isSafeInteger(seq)) return null;
+  if (worldGeneration !== undefined && !Number.isSafeInteger(worldGeneration)) return null;
 
   const { tool, profile } = m;
   if (tool !== undefined && !SCULPT_TOOLS.includes(tool as SculptTool)) return null;
@@ -403,5 +406,6 @@ export function validateSculptIntent(
     ...(depthBands !== undefined ? { depthBands: depthBands as number } : {}),
     ...(fromX !== undefined ? { fromX: fromX as number, fromY: fromY as number } : {}),
     ...(seq !== undefined ? { seq: seq as number } : {}),
+    ...(worldGeneration !== undefined ? { worldGeneration: worldGeneration as number } : {}),
   };
 }
