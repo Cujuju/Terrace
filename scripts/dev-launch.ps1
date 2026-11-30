@@ -165,6 +165,8 @@ try {
     # The headless console has no window; the log is the only place errors show.
     # Through cmd: Windows PowerShell treats package-manager stderr lines as errors and stops the script.
     cmd.exe /d /c "$($managers[0]) $quotedArgs > `"$log`" 2>&1"
+    $devExitCode = $LASTEXITCODE
 } finally {
     $lock.ReleaseMutex()
 }
+exit $devExitCode
