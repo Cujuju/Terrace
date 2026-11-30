@@ -25,8 +25,6 @@ const config: Configuration = {
   npmRebuild: false,
   // electron-builder strips node_modules from extraResources; this copies the staged server's back.
   afterPack: 'scripts/afterPack.cjs',
-  // Installers and latest*.yml go to public releases, which the app reads without a token.
-  publish: { provider: 'github', owner: 'Cujuju', repo: 'Terrace', releaseType: 'release' },
   win: {
     target: 'nsis',
     // build/icon.* is build/icons/monogram.png; terraces and island there are the owner's alternates.
@@ -40,11 +38,7 @@ const config: Configuration = {
     ],
   },
   mac: {
-    // The disk image is the first install; the zip is what the app's own updater downloads (electron/macUpdate.ts).
-    target: [
-      { target: 'dmg', arch: ['arm64', 'x64'] },
-      { target: 'zip', arch: ['arm64', 'x64'] },
-    ],
+    target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
     // Converted to .icns by electron-builder.
     icon: 'build/icon.png',
     category: 'public.app-category.simulation-games',
@@ -52,14 +46,11 @@ const config: Configuration = {
     identity: '-',
     // Library validation refuses the app's own frameworks under an ad-hoc signature.
     hardenedRuntime: false,
-    // The updater picks its zip by the architecture in the name.
-    artifactName: '${productName}-${version}-${arch}-mac.${ext}',
     extraResources: [{ from: 'build/icon.png', to: 'icon.png' }],
   },
   dmg: { artifactName: '${productName}-${version}-${arch}.${ext}' },
   // Per-user install (no admin prompt) with a choice of folder.
   nsis: {
-    // No spaces: the release uploads it under this name, which latest.yml's url must match.
     artifactName: '${productName}-Setup-${version}.${ext}',
     oneClick: false,
     perMachine: false,

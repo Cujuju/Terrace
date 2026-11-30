@@ -1,19 +1,39 @@
-// Restarting the app through its normal quit, so the embedded server stops gracefully first.
 import { app } from 'electron';
 
-/** What a restart runs while quitting: a relaunch, or a downloaded update's install. */
-let atQuit: () => void = () => app.relaunch();
-let armed = false;
-
-/** Makes every restart install the downloaded update (updates.ts), so no relaunch races its installer. */
-export function installOnRestart(install: () => void): void {
-  atQuit = install;
-}
+let relaunchRequested = false;
 
 export function restartApp(): void {
-  if (!armed) {
-    armed = true;
-    app.once('will-quit', () => atQuit());
-  }
+  relaunchRequested = true;
   app.quit();
+}
+
+/** Holds quit for the server stop and arms a verified update during the final quit. */
+export function installQuitHandler(stopServer: () => Promise<boolean>, armUpdate: (relaunch: boolean) => boolean): () => boolean {
+  let stopping = false;
+  let confirmed: boolean | undefined;
+  const finish = (result: boolean): void => {
+    confirmed = result;
+    if (!result) console.warn('[desktop] Server shutdown unconfirmed. Skipping update installation.');
+    app.quit();
+  };
+
+  app.on('before-quit', (event) => {
+    if (confirmed !== undefined) return;
+    event.preventDefault();
+    if (stopping) return;
+    stopping = true;
+    void stopServer().then(finish, (error: unknown) => {
+      console.error('[desktop] Server shutdown failed.', error);
+      finish(false);
+    });
+  });
+
+  app.once('will-quit', () => {
+    const relaunch = relaunchRequested;
+    relaunchRequested = false;
+    if (confirmed && armUpdate(relaunch)) return;
+    if (relaunch) app.relaunch();
+  });
+
+  return () => confirmed !== undefined;
 }

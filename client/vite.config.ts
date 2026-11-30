@@ -5,6 +5,7 @@ import { appendFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { resolveAppVersion } from '../server/src/app-version.ts';
 import { freePortFrom } from './electron/serverProbe.ts';
+import { updatePublicKey } from './electron/updateFeed.ts';
 
 /** The dev page's preferred port; the first fully free port from here up is used. */
 const DEV_PAGE_PORT = 5173;
@@ -71,7 +72,12 @@ export default defineConfig(async ({ command, mode }) => ({
     solid(),
     perfSink(),
     ...(mode === ELECTRON_MODE
-      ? [electron({ main: { entry: 'electron/main.ts', vite: { define: versionDefine } } })]
+      ? [electron({
+          main: {
+            entry: 'electron/main.ts',
+            vite: { define: { ...versionDefine, __UPDATE_PUBLIC_KEY__: JSON.stringify(updatePublicKey()) } },
+          },
+        })]
       : []),
   ],
   assetsInclude: ['**/*.glb'],

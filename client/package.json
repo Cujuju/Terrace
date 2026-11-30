@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.6",
+    "@cujuju/electron-updates": "0.2.0",
     "@terrace/shared": "workspace:*",
-    "electron-updater": "6.8.11",
     "solid-js": "^1.9.17",
     "three": "^0.186.1"
   },
