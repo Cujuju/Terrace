@@ -4,6 +4,7 @@ import { APP_ID, APP_NAME, IS_MAC, appIconPath, isHeadless, isPackaged } from '.
 import { installAppMenu } from './appMenu.ts';
 import { Desktop } from './desktop.ts';
 import { createMainWindow } from './mainWindow.ts';
+import { installQuitHandler } from './restart.ts';
 import { raiseWindow } from './windowState.ts';
 
 declare const __CLIENT_VERSION__: string;
@@ -17,23 +18,6 @@ app.setName(isPackaged ? APP_NAME : `${APP_NAME}-Dev`);
 // Dev loads package.json, which has no version; packaged builds carry it (electron-builder.ts).
 if (!isPackaged) (app as AppWithSetVersion).setVersion(__CLIENT_VERSION__);
 
-let serverStopped = false;
-let stopping = false;
-
-/** Holds every quit until the embedded server has written its shutdown snapshot and exited. */
-function stopServerBeforeQuit(desktop: Desktop): void {
-  app.on('before-quit', (e) => {
-    if (serverStopped) return;
-    e.preventDefault();
-    if (stopping) return;
-    stopping = true;
-    void desktop.stopServer().then(() => {
-      serverStopped = true;
-      app.quit();
-    });
-  });
-}
-
 async function runHeadless(): Promise<void> {
   await app.whenReady();
   if (IS_MAC) app.dock?.hide();
@@ -46,7 +30,7 @@ async function runHeadless(): Promise<void> {
     app.exit(FAILURE_EXIT_CODE);
     return;
   }
-  stopServerBeforeQuit(desktop);
+  installQuitHandler(() => desktop.stopServer(), () => false);
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => app.quit());
   await desktop.startServer();
 }
@@ -67,10 +51,10 @@ async function runWindowed(): Promise<void> {
   const win = createMainWindow(desktop.trayChoices, (url) => desktop.allows(url));
   app.on('second-instance', () => raiseWindow(win));
   app.on('window-all-closed', () => app.quit());
-  stopServerBeforeQuit(desktop);
+  const serverStopped = installQuitHandler(() => desktop.stopServer(), (relaunch) => desktop.armUpdate(relaunch));
   // A sign-out or shutdown waits for the same graceful stop; a critical one cannot.
   win.on('query-session-end', (e) => {
-    if (serverStopped) return;
+    if (serverStopped()) return;
     if (!e.reasons.includes('critical')) e.preventDefault();
     app.quit();
   });

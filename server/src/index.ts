@@ -11,7 +11,7 @@ import { WorldRegistry } from './persistence/world-registry.ts';
 import { discoverPlugins } from './plugins/discovery.ts';
 import { InstalledPlugins } from './plugins/installed.ts';
 import { ServerRestartService, TERRACE_RESTART_EXIT_CODE } from './restart.ts';
-import { SUPERVISOR_SHUTDOWN_MESSAGE } from './supervisor-protocol.ts';
+import { SUPERVISOR_SHUTDOWN_MESSAGE, TERRACE_SHUTDOWN_CONFIRMED_EXIT_CODE } from './supervisor-protocol.ts';
 import { createStaticFileHandler } from './static/serve-client.ts';
 import { createServerIdentityHandler } from './net/server-identity.ts';
 import { closePerfLog, openPerfLog } from './perf-log.ts';
@@ -113,12 +113,18 @@ async function main(): Promise<void> {
   }
 
   let gameServer: Server | null = null;
+  let shutdownTask: Promise<void> | undefined;
+  // Track both hooks because Colyseus catches shutdown errors.
+  let worldClosed = false;
+  let teardownComplete = false;
+  let shutdownFailed = false;
+  const shutdown = (server: Server): Promise<void> => (shutdownTask ??= server.gracefullyShutdown(false));
   const restart = new ServerRestartService({
-    shutdown: async () => {
+    shutdown: () => {
       if (gameServer === null) {
         throw new Error('restart requested before the server was listening');
       }
-      await gameServer.gracefullyShutdown(false);
+      return shutdown(gameServer);
     },
     exit: (code) => {
       process.exit(code);
@@ -157,14 +163,27 @@ async function main(): Promise<void> {
 
   bindRoomContext({ manager, admin, restart, perfLogging });
   const serveClient = await clientBuilt(config);
-  gameServer = new Server({ greet: false, express: httpRoutes(config, serveClient) });
-  // Windows delivers Ctrl-Break as SIGBREAK; Colyseus binds only SIGINT/SIGTERM/SIGUSR2.
-  process.once('SIGBREAK', () => void gameServer?.gracefullyShutdown());
-  // A parent holding an IPC channel asks by message; losing that parent is the same request.
-  process.on('message', (message) => {
-    if (message === SUPERVISOR_SHUTDOWN_MESSAGE) void gameServer?.gracefullyShutdown();
+  const server = new Server({ greet: false, gracefullyShutdown: false, express: httpRoutes(config, serveClient) });
+  gameServer = server;
+  const exitAfterShutdown = async (supervised: boolean): Promise<void> => {
+    await shutdown(server);
+    if (supervised && worldClosed && teardownComplete && !shutdownFailed) {
+      process.exit(TERRACE_SHUTDOWN_CONFIRMED_EXIT_CODE);
+    }
+    process.exit(supervised || shutdownFailed ? 1 : 0);
+  };
+  const stopNormally = (): void => { void exitAfterShutdown(false); };
+  // Windows delivers Ctrl-Break as SIGBREAK; nodemon uses SIGUSR2.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGUSR2', 'SIGBREAK'] as const) process.once(signal, stopNormally);
+  process.on('uncaughtException', (error) => {
+    shutdownFailed = true;
+    logError('uncaught server error', error);
+    stopNormally();
   });
-  process.once('disconnect', () => void gameServer?.gracefullyShutdown());
+  process.on('message', (message) => {
+    if (message === SUPERVISOR_SHUTDOWN_MESSAGE) void exitAfterShutdown(true);
+  });
+  process.once('disconnect', stopNormally);
   gameServer.define(ROOM_NAME, TerraceRoom);
 
   gameServer.onBeforeShutdown(() => {
@@ -173,14 +192,16 @@ async function main(): Promise<void> {
     clearInterval(snapshotTimer);
     try {
       logInfo(manager.shutdown() ? 'shutdown snapshot written' : 'nothing to snapshot');
+      worldClosed = true;
     } catch (error) {
-      logError('shutdown snapshot failed', error);
+      logError('world shutdown failed', error);
     }
   });
 
   gameServer.onShutdown(() => {
     closePerfLog();
     logInfo('shutdown complete');
+    teardownComplete = true;
   });
 
   await gameServer.listen(config.port);

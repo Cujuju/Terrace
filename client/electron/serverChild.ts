@@ -6,6 +6,7 @@ import { app } from 'electron';
 import {
   SUPERVISOR_SHUTDOWN_MESSAGE,
   TERRACE_RESTART_EXIT_CODE,
+  TERRACE_SHUTDOWN_CONFIRMED_EXIT_CODE,
   TERRACE_STACK_RESTART_EXIT_CODE,
 } from '../../server/src/supervisor-protocol.ts';
 import { clientDist, isPackaged, pluginsDir, serverCwd, serverEntry } from './appEnv.ts';
@@ -38,7 +39,7 @@ export const serverLogPath = (dataDir: string): string => join(dataDir, LOG_DIR_
 interface ServerChild {
   proc: ChildProcess;
   port: number;
-  exited: Promise<void>;
+  exited: Promise<boolean>;
 }
 
 export class ServerSupervisor {
@@ -48,6 +49,8 @@ export class ServerSupervisor {
   private crashRestart: NodeJS.Timeout | null = null;
   private wanted = false;
   private stopping = false;
+  private closing = false;
+  private shutdownConfirmed = true;
   private crashes = 0;
   private transition: Promise<void> = Promise.resolve();
   private restartTask: Promise<void> | null = null;
@@ -64,6 +67,7 @@ export class ServerSupervisor {
   }
 
   start(): Promise<void> {
+    if (this.closing) return Promise.resolve();
     this.wanted = true;
     return this.enqueue(() => this.startChild());
   }
@@ -80,7 +84,7 @@ export class ServerSupervisor {
   }
 
   private startChild(): void {
-    if (!this.wanted || this.stopping || this.child !== null) return;
+    if (!this.wanted || this.stopping || this.closing || this.child !== null) return;
     this.cancelCrashRestart();
     const { port, dataDir, rollbackKey, worldAdminKey } = this.launch();
     mkdirSync(join(dataDir, LOG_DIR_NAME), { recursive: true });
@@ -110,24 +114,25 @@ export class ServerSupervisor {
           }
         : {}),
     };
+    this.shutdownConfirmed = false;
     const proc = spawn(process.execPath, [serverEntry], {
       cwd: serverCwd,
       env,
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       windowsHide: true,
     });
-    let resolveExit!: () => void;
+    let resolveExit!: (confirmed: boolean) => void;
     const child: ServerChild = {
       proc,
       port,
-      exited: new Promise<void>((resolve) => { resolveExit = resolve; }),
+      exited: new Promise<boolean>((resolve) => { resolveExit = resolve; }),
     };
     this.child = child;
     const startedAt = Date.now();
     proc.stdout?.on('data', (chunk: Buffer) => this.record(chunk, process.stdout));
     proc.stderr?.on('data', (chunk: Buffer) => this.record(chunk, process.stderr));
     const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
-      resolveExit();
+      resolveExit(code === TERRACE_SHUTDOWN_CONFIRMED_EXIT_CODE && signal === null);
       if (this.child !== child) return;
       this.note(`server exited code=${String(code)} signal=${String(signal)}`);
       this.child = null;
@@ -170,11 +175,12 @@ export class ServerSupervisor {
     return false;
   }
 
-  /** Every connected generation gets the shutdown request, including automatic replacements. */
-  stop(): Promise<void> {
+  /** Closes this supervisor and reports whether its last owned child confirmed shutdown. */
+  stop(): Promise<boolean> {
+    this.closing = true;
     this.wanted = false;
     this.cancelCrashRestart();
-    return this.enqueue(() => this.stopChild());
+    return this.enqueue(() => this.stopChild()).then(() => this.shutdownConfirmed);
   }
 
   private async stopChild(): Promise<void> {
@@ -182,18 +188,23 @@ export class ServerSupervisor {
     if (child === null) return;
     const { proc } = child;
     this.stopping = true;
-    const timer = setTimeout(() => proc.kill('SIGKILL'), GRACEFUL_STOP_TIMEOUT_MS);
+    let forced = false;
+    const kill = (signal?: NodeJS.Signals): void => {
+      forced = true;
+      proc.kill(signal);
+    };
+    const timer = setTimeout(() => kill('SIGKILL'), GRACEFUL_STOP_TIMEOUT_MS);
     try {
       if (proc.connected) {
         proc.send(SUPERVISOR_SHUTDOWN_MESSAGE, (error) => {
-          if (error !== null && this.child === child) proc.kill();
+          if (error !== null && this.child === child) kill();
         });
-      } else proc.kill();
+      } else kill();
     } catch {
-      if (this.child === child) proc.kill();
+      if (this.child === child) kill();
     }
     try {
-      await child.exited;
+      this.shutdownConfirmed = (await child.exited) && !forced;
     } finally {
       clearTimeout(timer);
       this.stopping = false;
@@ -201,6 +212,7 @@ export class ServerSupervisor {
   }
 
   restart(): Promise<void> {
+    if (this.closing) return Promise.resolve();
     if (this.restartTask !== null) return this.restartTask;
     this.wanted = true;
     this.cancelCrashRestart();

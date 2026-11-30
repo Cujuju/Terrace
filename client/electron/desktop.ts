@@ -94,6 +94,7 @@ export class Desktop {
   private joining = false;
   /** False when another process held the port and the window shows that server instead. */
   private hosting = true;
+  private closing = false;
   private failed = false;
   private joinFailure: FailedJoin | null = null;
   private bound: string | null = null;
@@ -225,10 +226,17 @@ export class Desktop {
     return false;
   }
 
-  async stopServer(): Promise<void> {
-    await this.tailcat.stop();
-    await this.supervisor.stop();
+  async stopServer(): Promise<boolean> {
+    this.closing = true;
+    const [server, tailcat] = await Promise.allSettled([this.supervisor.stop(), this.tailcat.stop()]);
     this.supervisor.close();
+    if (server.status === 'rejected') throw server.reason;
+    if (tailcat.status === 'rejected') throw tailcat.reason;
+    return server.value;
+  }
+
+  armUpdate(relaunch: boolean): boolean {
+    return this.updates?.armOnQuit(relaunch) ?? false;
   }
 
   /** Shares only a server this app runs: one it merely joined is not its to hand out. */
@@ -242,13 +250,14 @@ export class Desktop {
   }
 
   private fail(message: string): void {
-    if (this.failed) return;
+    if (this.failed || this.closing) return;
     this.failed = true;
     this.onFatal(message);
   }
 
   /** Adds the tray, hotkey, updates and the page's calls for the main window. */
   attach(win: BrowserWindow): void {
+    if (this.closing) return;
     this.win = win;
     const icon = appIconPath();
     if (icon !== null) {
