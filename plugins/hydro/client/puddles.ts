@@ -109,6 +109,7 @@ export function createPuddles(): Puddles {
   );
   maskTexture.magFilter = LinearFilter;
   maskTexture.minFilter = LinearFilter;
+  let maskInitialized = false;
 
   // The quad lies in XZ, two units across, so position.xz is the offset from the centre in radii.
   const vPlan = positionGeometry.xz;
@@ -171,6 +172,7 @@ export function createPuddles(): Puddles {
 
     apply(patches: readonly PuddleInstance[]): void {
       const count = Math.min(patches.length, HYDRO_PATCH_CAP);
+      let maskNeedsUpload = count > 0 && !maskInitialized;
       for (let i = 0; i < count; i++) {
         const patch = patches[i]!;
         position.set(patch.x, patch.drawnY + PUDDLE_HOVER_HEIGHT, patch.z);
@@ -179,12 +181,21 @@ export function createPuddles(): Puddles {
         mesh.setMatrixAt(i, matrix);
         wetness.setX(i, patch.wetness);
         const row = i * PUDDLE_MASK_CELLS;
-        for (let c = 0; c < PUDDLE_MASK_CELLS; c++) maskBytes[row + c] = patch.onStep[c] === 1 ? MASK_ON_STEP_BYTE : 0;
+        for (let c = 0; c < PUDDLE_MASK_CELLS; c++) {
+          const index = row + c;
+          const byte = patch.onStep[c] === 1 ? MASK_ON_STEP_BYTE : 0;
+          if (maskBytes[index] === byte) continue;
+          maskBytes[index] = byte;
+          maskNeedsUpload = true;
+        }
       }
       mesh.count = count;
       mesh.instanceMatrix.needsUpdate = true;
       wetness.needsUpdate = true;
-      maskTexture.needsUpdate = true;
+      if (maskNeedsUpload) {
+        maskTexture.needsUpdate = true;
+        maskInitialized = true;
+      }
     },
 
     update(elapsed: number): void {
