@@ -38,6 +38,11 @@ jobs:
           node-version: 24
           cache: pnpm
 
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: tools/tailcat-bridge/go.mod
+          cache-dependency-path: tools/tailcat-bridge/go.sum
+
       - name: Cache Electron's download
         uses: actions/cache@v4
         with:
