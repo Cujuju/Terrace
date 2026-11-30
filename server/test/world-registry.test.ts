@@ -1,15 +1,15 @@
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHUNK_SIZE } from '@terrace/shared';
 import { SnapshotStore } from '../src/persistence/snapshot-store.ts';
-import { TRASH_DIR_NAME, WorldRegistry } from '../src/persistence/world-registry.ts';
+import { ACTIVE_POINTER_FILE, TRASH_DIR_NAME, WorldRegistry } from '../src/persistence/world-registry.ts';
 import { World } from '../src/world/world.ts';
 import { makeTempRoot, removeTempRoot } from './support/tempRoot.ts';
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>();
-  return { ...fs, copyFileSync: vi.fn(fs.copyFileSync) };
+  return { ...fs, copyFileSync: vi.fn(fs.copyFileSync), renameSync: vi.fn(fs.renameSync) };
 });
 
 const WORLD_SIZE = CHUNK_SIZE * 4;
@@ -319,6 +319,29 @@ describe('the active pointer', () => {
     expect(registry.readActive()).toBe(id);
   });
 
+  it('preserves the old pointer when publishing a complete staged pointer fails', () => {
+    const previous = makeWorld('Frostwick Hollows');
+    const next = makeWorld('Moonreach');
+    const path = join(registry.worldsDir, ACTIVE_POINTER_FILE);
+    const oldBytes = Buffer.from(` ${previous}\r\n`);
+    writeFileSync(path, oldBytes);
+    const entryCount = readdirSync(registry.worldsDir).length;
+    const denied = Object.assign(new Error('injected rename denial'), { code: 'EPERM' });
+    const rename = vi.mocked(renameSync).mockImplementationOnce((source, target) => {
+      expect(readFileSync(source, 'utf8')).toBe(next);
+      expect(readFileSync(target)).toEqual(oldBytes);
+      throw denied;
+    });
+    try {
+      expect(() => registry.writeActive(next)).toThrow(denied);
+    } finally {
+      rename.mockReset();
+    }
+
+    expect(readFileSync(path)).toEqual(oldBytes);
+    expect(readdirSync(registry.worldsDir)).toHaveLength(entryCount);
+  });
+
   it('reports nothing rather than inventing a world when it is stale', () => {
     const id = makeWorld('Frostwick Hollows');
     registry.writeActive(id);
@@ -336,6 +359,7 @@ describe('the active pointer', () => {
     registry.writeActive(id);
     registry.writeActive(null);
     expect(registry.readActive()).toBeNull();
+    expect(readFileSync(join(registry.worldsDir, ACTIVE_POINTER_FILE), 'utf8')).toBe('');
   });
 });
 
