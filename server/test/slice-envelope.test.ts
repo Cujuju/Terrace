@@ -1,15 +1,33 @@
+import { readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CHUNK_SIZE } from '@terrace/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { discoverPlugins } from '../src/plugins/discovery.ts';
+import { findServerEntry, pluginFromModule } from '../src/plugins/discovery.ts';
 import { PluginHost } from '../src/plugins/host.ts';
-import type { PersistenceSlice, TerracePlugin } from '../src/plugins/types.ts';
-import { RecordingSink, asLoadedPlugin, worldWithUnlockedChunks } from './support/harness.ts';
+import type { LoadedPlugin, PersistenceSlice, TerracePlugin } from '../src/plugins/types.ts';
+import {
+  RecordingSink,
+  asLoadedPlugin,
+  asLoadedPluginExporting,
+  worldWithUnlockedChunks,
+} from './support/harness.ts';
 
 const REPO_PLUGINS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'plugins');
 
 const WORLD_SIZE = CHUNK_SIZE * 4;
+
+async function loadRepoPlugins(): Promise<LoadedPlugin[]> {
+  const names = (await readdir(REPO_PLUGINS_DIR)).sort();
+  const loaded = await Promise.all(names.map(async (name) => {
+    const entryPath = await findServerEntry(join(REPO_PLUGINS_DIR, name));
+    if (entryPath === null) return null;
+
+    const module = (await import(pathToFileURL(entryPath).href)) as Record<string, unknown>;
+    return asLoadedPluginExporting(pluginFromModule(module, entryPath), module);
+  }));
+  return loaded.filter((entry) => entry !== null);
+}
 
 function recordingPlugin(
   name: string,
@@ -209,9 +227,10 @@ describe('slice version envelope', () => {
     });
   });
 
-  describe('a pre-envelope snapshot of the real plugins', () => {
-    it('round-trips through every real slice unchanged', { timeout: 60_000 }, async () => {
-      const loaded = await discoverPlugins(REPO_PLUGINS_DIR);
+  describe('a pre-envelope snapshot of the real plugins', async () => {
+    const loaded = await loadRepoPlugins();
+
+    it('round-trips through every real slice unchanged', { timeout: 60_000 }, () => {
       const withSlices = loaded.filter((entry) => entry.plugin.persistence !== undefined);
       expect(withSlices.length).toBeGreaterThan(0);
 
@@ -227,20 +246,17 @@ describe('slice version envelope', () => {
         legacy[entry.plugin.name] = structuredClone(entry.plugin.persistence?.save());
       }
 
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       host.restorePersistence(structuredClone(legacy));
       host.worldCreate();
-      const parked = warn.mock.calls.map((call) => String(call[0]));
       const failures = errors.mock.calls.map((call) => String(call[0]));
-      warn.mockRestore();
       errors.mockRestore();
 
-      expect(parked.filter((line) => line.includes('was written by a newer'))).toEqual([]);
       expect(failures).toEqual([]);
 
       const saved = host.collectPersistence();
       for (const entry of withSlices) {
         const name = entry.plugin.name;
+        expect(host.isSliceParked(name)).toBe(false);
         expect(saved[name]).toEqual({
           v: entry.plugin.persistence?.version,
           data: legacy[name],
