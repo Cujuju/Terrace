@@ -88,6 +88,7 @@ function flatWorld(): TerrainMirror {
 }
 
 interface DriveKnobs {
+  canSculpt?: () => boolean;
   send?: (intent: SculptIntent) => SendOutcome;
   attempts?: SculptIntent[];
   pickCell?: (origin: Vec3, direction: Vec3) => TerrainRayPick | null;
@@ -142,6 +143,7 @@ function driveInput(mirror: TerrainMirror, knobs: DriveKnobs = {}): {
   const input = createSculptInput({
     canvas,
     camera,
+    canSculpt: knobs.canSculpt,
     pickCell: knobs.pickCell ?? ((o, d) => pickTerrainCellByRay(mirror, o, d)),
     pickInColumn: knobs.pickInColumn ?? ((x, y, o, d) => pickTerrainInColumn(mirror, x, y, o, d)),
     worldSize: () => mirror.map.size,
@@ -204,6 +206,43 @@ function restoreHud(tool: ReturnType<typeof brushTool>, radius: number): void {
 
 const bandY = (bands: number): number => bands * BAND_HEIGHT * HEIGHT_WORLD_SCALE;
 const cellW = (cells: number): number => cells * CELL_WORLD_SIZE;
+
+describe('world unload', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    { pointerType: 'mouse', readyOnPress: true },
+    { pointerType: 'mouse', readyOnPress: false },
+    { pointerType: 'touch', readyOnPress: true },
+    { pointerType: 'touch', readyOnPress: false },
+  ])('requires a fresh $pointerType press after reload (started loaded: $readyOnPress)', ({ pointerType, readyOnPress }) => {
+    vi.useFakeTimers();
+    let ready = readyOnPress;
+    const { input, attempts, fire, dispose } = driveInput(flatWorld(), { canSculpt: () => ready });
+    try {
+      fire('pointerdown', { pointerType });
+      const held = pointerType === 'mouse' && readyOnPress ? 1 : 0;
+      expect(attempts).toHaveLength(held);
+      ready = false;
+      if (readyOnPress) input.cancelStroke();
+      expect(vi.getTimerCount()).toBe(0);
+      ready = true;
+      expect(input.hoverTarget()).toBeNull();
+      if (pointerType === 'touch') {
+        fire('pointerdown', { pointerType, pointerId: 2 });
+        fire('pointerup', { pointerType, pointerId: 2 });
+      }
+      fire('pointerup', { pointerType });
+      expect(attempts).toHaveLength(held);
+
+      fire('pointerdown', { pointerType });
+      fire('pointerup', { pointerType });
+      expect(attempts).toHaveLength(held + 1);
+    } finally {
+      dispose();
+    }
+  });
+});
 
 describe('offline cue (grey/hollow, never red)', () => {
   const tool = brushTool();
@@ -1143,6 +1182,25 @@ describe('a modifier change steers the leg it arrived on', () => {
     setBrushTool('drag');
     return driveInput(flatWorld(), { riserBand: () => HELD_BAND });
   };
+
+  it('cancels a held drag on unload and starts the next press with a fresh leg', () => {
+    const { input, attempts, fire, dispose } = dragWithHold();
+    try {
+      fire('pointerdown');
+      expect(input.heldBand()).toBe(HELD_BAND);
+
+      input.cancelStroke();
+      expect(input.heldBand()).toBeNull();
+      expect(input.dragAim()).toBeNull();
+      fire('pointermove', { clientX: CENTRE_X + 40 });
+      expect(attempts).toHaveLength(1);
+
+      fire('pointerdown', { clientX: CENTRE_X + 40 });
+      expect(attempts.map(({ seq, fromX }) => [seq, fromX])).toEqual([[1, undefined], [2, undefined]]);
+    } finally {
+      dispose();
+    }
+  });
 
   it('a shift that arrives with the move lowers that leg, not the next one', () => {
     const { input, attempts, fire, dispose } = dragWithHold();

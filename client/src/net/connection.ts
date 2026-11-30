@@ -54,7 +54,8 @@ export type ConnectionStatus =
   | 'reconnecting';
 
 export interface TerrainSink {
-  onSnapshot(msg: JoinSnapshotMessage): void;
+  onSnapshot(msg: JoinSnapshotMessage, newSculptLifetime: boolean): void;
+  onWorldUnloaded(msg: WorldUnloadedMessage): void;
   onChunkUnlock(msg: ChunkUnlockMessage): void;
   onTerrainDiff(msg: TerrainDiffMessage): void;
   onSculptDenied(msg: SculptDeniedMessage): void;
@@ -71,7 +72,6 @@ export interface WorldAdminSink {
   onWorldPluginListing(msg: WorldPluginListMessage): void;
   onWorldAdminResult(msg: WorldAdminResultMessage): void;
   onWorldSwitchNotice(msg: WorldSwitchNoticeMessage): void;
-  onWorldUnloaded(msg: WorldUnloadedMessage): void;
   onServerRestartNotice(msg: ServerRestartNoticeMessage): void;
 }
 
@@ -89,8 +89,7 @@ export interface ConnectionOptions {
 
 export interface Connection {
   /**
-   * False means the room is gone and the intent never left: the caller latches the
-   * offline cue (grey/hollow brush, never red) and must NOT predict the intent.
+   * False means the intent never left. Only predict after a successful send.
    */
   sendSculpt(intent: SculptIntent): boolean;
   sendPlugin(type: string, payload: unknown): void;
@@ -108,6 +107,7 @@ export function connect(options: ConnectionOptions): Connection {
   const roomName = options.roomName ?? ROOM_NAME;
 
   let room: Room | null = null;
+  let sculptWorld: { generation: number | undefined } | null = null;
   let dropped = false;
   let disposed = false;
   let retryDelay = RECONNECT_MIN_DELAY_MS;
@@ -140,7 +140,10 @@ export function connect(options: ConnectionOptions): Connection {
 
     joined.onMessage<JoinSnapshotMessage>(MSG_SNAPSHOT, (msg) => {
       markBoot(BOOT_MARKS.snapshot);
-      options.sink().onSnapshot(msg);
+      const newSculptLifetime = sculptWorld === null || sculptWorld.generation !== msg.worldGeneration;
+      sculptWorld = null;
+      options.sink().onSnapshot(msg, newSculptLifetime);
+      sculptWorld = { generation: msg.worldGeneration };
       options.onLivePlugins?.(msg.livePlugins, msg.worldGeneration);
     });
     joined.onMessage<ChunkUnlockMessage>(MSG_CHUNK_UNLOCK, (msg) => {
@@ -176,7 +179,8 @@ export function connect(options: ConnectionOptions): Connection {
       options.worldAdmin?.onWorldSwitchNotice(msg);
     });
     joined.onMessage<WorldUnloadedMessage>(MSG_WORLD_UNLOADED, (msg) => {
-      options.worldAdmin?.onWorldUnloaded(msg);
+      sculptWorld = null;
+      options.sink().onWorldUnloaded(msg);
     });
     joined.onMessage<ServerRestartNoticeMessage>(MSG_SERVER_RESTART_NOTICE, (msg) => {
       options.worldAdmin?.onServerRestartNotice(msg);
@@ -202,6 +206,7 @@ export function connect(options: ConnectionOptions): Connection {
 
     joined.onLeave(() => {
       room = null;
+      sculptWorld = null;
       dropped = false;
       if (!disposed) scheduleRetry();
     });
@@ -240,8 +245,12 @@ export function connect(options: ConnectionOptions): Connection {
   return {
     sendSculpt(intent: SculptIntent): boolean {
       const open = live();
-      if (open === null) return false;
-      open.send(MSG_SCULPT, intent);
+      if (open === null || sculptWorld === null) return false;
+      const { generation } = sculptWorld;
+      open.send(
+        MSG_SCULPT,
+        generation === undefined ? intent : { ...intent, worldGeneration: generation },
+      );
       return true;
     },
     requestRestorePoints(key: string): void {

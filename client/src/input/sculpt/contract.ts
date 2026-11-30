@@ -28,6 +28,7 @@ export const REFUSED_PULSE_MS = DENIED_BLINK_SETTLE_MS + CUE_BLINK_ON_MS;
 export interface SculptInputOptions {
   canvas: HTMLCanvasElement;
   camera: Camera;
+  canSculpt?: () => boolean;
   pickCell: (origin: Vec3, direction: Vec3) => TerrainRayPick | null;
   pickInColumn: (
     x: number,
@@ -59,6 +60,7 @@ export interface SculptInput {
   dragAim(): TerrainRayPick | null;
   heldBand(): number | null;
   carveHeldBand(): number | null;
+  cancelStroke(): void;
   releaseStroke(): void;
   refusedHold(): boolean;
   /** Grey/hollow brush: send() returned 'offline' during this stroke. Never red. */

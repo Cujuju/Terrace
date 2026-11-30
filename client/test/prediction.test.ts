@@ -267,6 +267,25 @@ describe('brush tools and edge profiles (decision 2026-08-14)', () => {
 });
 
 describe('expiry', () => {
+  it('clears pending terrain edits and ghosts immediately when the world unloads', () => {
+    const { mirror, store } = createClient(allChunks(BAND_HEIGHT));
+    const authoritative = Int16Array.from(mirror.map.cells);
+    const stroke = { ...raise(), seq: 1 };
+    const ghost: SculptIntent = { ...raise(), seq: 2, tool: 'smooth' };
+    store.predict(ghost, 0);
+    const edited = store.predict(stroke, 0);
+    expect(edited.size).toBeGreaterThan(0);
+    expect(store.pendingCount()).toBe(1);
+    expect(store.ghostSeqs()).toEqual([ghost.seq]);
+    expect(store.nextExpiryAtMs()).toBe(PREDICTION_TTL_MS);
+
+    expect(store.clear()).toEqual(edited);
+    expect(mirror.map.cells).toEqual(authoritative);
+    expect(store.pendingCount()).toBe(0);
+    expect(store.ghostSeqs()).toEqual([]);
+    expect(store.nextExpiryAtMs()).toBeNull();
+  });
+
   it('rolls an unacknowledged prediction back to authoritative truth', () => {
     const { mirror, store } = createClient();
 

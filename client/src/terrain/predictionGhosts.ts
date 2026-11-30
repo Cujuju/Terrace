@@ -4,6 +4,7 @@ export interface GhostLog {
   mark(seq: number | undefined, nowMs: number): void;
   prune(nowMs: number): void;
   settle(seq: number): void;
+  clear(): void;
   seqs(): readonly number[];
   nextExpiryAtMs(): number | null;
 }
@@ -33,6 +34,10 @@ export function createGhostLog(): GhostLog {
 
     settle(seq: number): void {
       ghosts.delete(seq);
+    },
+
+    clear(): void {
+      ghosts.clear();
     },
 
     seqs(): readonly number[] {

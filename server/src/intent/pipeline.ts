@@ -41,7 +41,7 @@ export interface IntentPipelineDeps {
 }
 
 /** One shape for every nack, so a refusal cannot drift from the wire contract. */
-function sculptDenial(
+export function sculptDenial(
   seq: number,
   reason: SculptDeniedReason,
   detail?: string,
