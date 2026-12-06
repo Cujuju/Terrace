@@ -3,6 +3,7 @@ import { app, dialog } from 'electron';
 import { APP_ID, APP_NAME, IS_MAC, appIconPath, isHeadless, isPackaged } from './appEnv.ts';
 import { installAppMenu } from './appMenu.ts';
 import { Desktop } from './desktop.ts';
+import { configureDevCdp } from './devCdp.ts';
 import { createMainWindow } from './mainWindow.ts';
 import { installQuitHandler } from './restart.ts';
 import { raiseWindow } from './windowState.ts';
@@ -66,6 +67,7 @@ async function runWindowed(): Promise<void> {
 if (isHeadless) {
   void runHeadless();
 } else if (app.requestSingleInstanceLock()) {
+  configureDevCdp(app.commandLine, { isPackaged });
   void runWindowed();
 } else {
   // The running instance raises its window.
