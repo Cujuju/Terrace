@@ -15,8 +15,8 @@
     "merge-world-history": "node scripts/merge-world-history.ts"
   },
   "dependencies": {
-    "@colyseus/core": "^0.18.23",
-    "@colyseus/ws-transport": "^0.18.4",
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/ws-transport": "^0.18.5",
     "@terrace/shared": "workspace:*",
     "better-sqlite3": "^13.0.2",
     "express": "^5.3.0"
