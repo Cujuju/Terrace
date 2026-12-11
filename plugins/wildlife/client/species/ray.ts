@@ -2,7 +2,7 @@ import { TWO_PI } from './speciesModel.ts';
 import { SWIM_PACE_SCALE } from '../../protocol.ts';
 import { assetSpeciesBuilder, type SpeciesAssetSpec } from './assetSpecies.ts';
 
-const WING_FLAP_HZ = 0.6 * SWIM_PACE_SCALE;
+export const RAY_WING_FLAP_HZ = 0.6 * SWIM_PACE_SCALE;
 const WING_FLAP_RADIANS = 0.30;
 const TAIL_WAVE_RADIANS = 0.12;
 const TAIL_LAG_RADIANS = 1.2;
@@ -43,7 +43,7 @@ export const RAY_ASSET: SpeciesAssetSpec = {
 };
 
 export const buildRay = assetSpeciesBuilder(RAY_ASSET, (joints, seconds, phase) => {
-  const beat = seconds * WING_FLAP_HZ * TWO_PI + phase;
+  const beat = seconds * RAY_WING_FLAP_HZ * TWO_PI + phase;
   const flap = Math.sin(beat) * WING_FLAP_RADIANS;
   joints.wing_starboard!.rotation.x = -flap;
   joints.wing_port!.rotation.x = flap;

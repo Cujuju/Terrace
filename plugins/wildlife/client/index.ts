@@ -43,6 +43,7 @@ import {
   swimProfileOf,
   walkerGroundY,
   walkerStrideRadians,
+  escapeStrokeRadians,
 } from './placement.ts';
 
 const pendingAssets = SPECIES_ASSETS.map(({ spec, url }) => ({ spec, url,
@@ -221,6 +222,12 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       view.phase += walkerStrideRadians(
         entity.species,
         Math.hypot(drawnX - view.lastFullX, drawnY - previousDrawnY, drawnZ - view.lastFullZ),
+      );
+    }
+    if (kind === 'swimmer' && previousDrawnY !== null) {
+      view.phase += escapeStrokeRadians(
+        entity.species, Math.hypot(drawnX - view.lastFullX, drawnZ - view.lastFullZ),
+        sinceFull,
       );
     }
     // A leap poses by its progress; every other gait by its stride phase.

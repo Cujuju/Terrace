@@ -1,5 +1,5 @@
 import { cellsAcross, cellsOverArea } from '@terrace/shared';
-import { SWIM_PACE_SCALE } from '../../protocol.ts';
+import { PREY_CRUISE_WORLD_UNITS_PER_SECOND } from '../../protocol.ts';
 import {
   mediumBodyLengthCells,
   AQUATIC_MAX_GRADIENT_PER_CELL,
@@ -23,7 +23,7 @@ export const EEL_PROFILE: SpeciesProfile = {
   species: 'eel',
   habitat: 'shallow',
   minWaterDepthBands: NO_MIN_WATER_DEPTH,
-  cruiseSpeedCellsPerSecond: cellsAcross(0.9 * SWIM_PACE_SCALE),
+  cruiseSpeedCellsPerSecond: cellsAcross(PREY_CRUISE_WORLD_UNITS_PER_SECOND.eel),
   turnNoiseRadiansPerSecond: 0.5,
   bodyLengthCells: EEL_BODY_LENGTH_CELLS,
   hullBeamCells: EEL_BODY_LENGTH_CELLS * EEL_BEAM_OF_LENGTH,

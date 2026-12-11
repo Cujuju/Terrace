@@ -1,4 +1,4 @@
-import { poseBound, poseFall, poseSit, poseStand, poseWalk } from './quadruped.ts';
+import { QUADRUPED_RIG, poseAttention, poseBound, poseFall, poseSit, poseStand, poseWalk } from './quadruped.ts';
 import { TWO_PI } from './speciesModel.ts';
 import {
   assetSpeciesBuilder,
@@ -28,22 +28,11 @@ export const GRAZER_ENVELOPE = {
   climbReach: GRAZER_ASSET_ENVELOPE.halfLength,
 } as const;
 
-const GRAZER_JOINTS = ['rig', 'foreLeft', 'foreRight', 'hindLeft', 'hindRight', 'head'];
-
-const GRAZER_ADOPTIONS = [
-  { node: 'IKFrontLegL', under: 'foreLeft' },
-  { node: 'IKFrontLegR', under: 'foreRight' },
-  { node: 'IKBackLegL', under: 'hindLeft' },
-  { node: 'IKBackLegR', under: 'hindRight' },
-];
-
 export const GRAZER_ASSET: SpeciesAssetSpec = {
   species: 'grazer',
   file: 'grazer-deer.glb',
-  joints: GRAZER_JOINTS,
+  ...QUADRUPED_RIG,
   envelope: GRAZER_ASSET_ENVELOPE,
-  rigidified: true,
-  adopt: GRAZER_ADOPTIONS,
 };
 
 export const GRAZER_STRIDE_WORLD_UNITS = 0.4;
@@ -54,6 +43,7 @@ const HEAD_NOD_RADIANS = 0.05;
 export const buildGrazer = assetSpeciesBuilder(
   GRAZER_ASSET,
   (joints, seconds, phase, gait) => {
+    poseAttention(joints, seconds, phase, gait);
     joints.head!.rotation.z = 0;
     if (gait === 'climb' || gait === 'descend') {
       poseBound(joints, phase / TWO_PI, gait === 'descend', WALK_BOB_WORLD_UNITS);

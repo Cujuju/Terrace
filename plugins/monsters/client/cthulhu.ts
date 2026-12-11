@@ -1,3 +1,4 @@
+import { seaEyeDetail } from './seaEyes.ts';
 import { bakeRig, instantiateRig } from '../../../client/src/render/rigSkin.ts';
 import {
   AdditiveBlending,
@@ -116,6 +117,12 @@ import {
   type SkinFinish,
 } from './geometry.ts';
 
+const WING_BREATH_LAG = Math.PI / 3;
+const WING_FOLD_RADIANS = 0.12;
+const FEELER_REACH_RADIANS = 0.21;
+const CHIN_SPAN = CTHULHU_HEAD_WIDTH * 0.48;
+const CHEST_RISE = CTHULHU_TORSO_HEIGHT * 0.6;
+const CHEST_WIDTH = CTHULHU_TORSO_WIDTH * 1.35;
 const BODY_SPHERE_SEGMENTS_BASE = 7;
 const BODY_SPHERE_RINGS_BASE = 4;
 const HEAD_SPHERE_SEGMENTS_BASE = 12;
@@ -166,6 +173,11 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
 
   const bodyGeometry = organicSurface(
     [
+      ellipsoid(
+        CTHULHU_TORSO_LENGTH, CHEST_RISE, CHEST_WIDTH,
+        segments(BODY_SPHERE_SEGMENTS_BASE), segments(BODY_SPHERE_RINGS_BASE),
+        new Vector3(0, CTHULHU_TORSO_HEIGHT - CHEST_RISE / 2, 0),
+      ),
       ellipsoid(
         CTHULHU_TORSO_LENGTH,
         CTHULHU_TORSO_HEIGHT,
@@ -263,6 +275,7 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
     return surface.add(headCenter).addScaledVector(outward, CTHULHU_EYE_RADIUS * CTHULHU_EYE_BULGE);
   }
 
+  const eyeDetail = seaEyeDetail(workshop, CTHULHU_EYE_RADIUS);
   const eyeGeometry = keepGeometry(
     new SphereGeometry(
       CTHULHU_EYE_RADIUS,
@@ -345,10 +358,11 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
   function createTentacle(index: number): TentacleRig {
     const geometry = tentacleGeometries[index]!;
     const root = new Group();
-    root.position.set(CTHULHU_TENTACLE_ROOT_FORWARD, CTHULHU_TENTACLE_ROOT_HEIGHT, 0);
 
     const gaps = Math.max(1, CTHULHU_FACE_TENTACLE_COUNT - 1);
-    const spread = (index / gaps - 0.5) * CTHULHU_TENTACLE_FAN_RADIANS;
+    const offset = index / gaps - 0.5;
+    const spread = -offset * CTHULHU_TENTACLE_FAN_RADIANS;
+    root.position.set(CTHULHU_TENTACLE_ROOT_FORWARD, CTHULHU_TENTACLE_ROOT_HEIGHT, offset * CHIN_SPAN);
     root.rotation.set(spread, 0, CTHULHU_TENTACLE_PITCH_RADIANS);
     root.add(new Mesh(geometry.upper, tentacleMaterial));
 
@@ -502,7 +516,7 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
     };
   }
 
-  const wingGeometries = [buildWingGeometry(1), buildWingGeometry(-1)];
+  const sides = [1, -1] as const;
 
   const authored = (() => {
     const root = new Group();
@@ -511,16 +525,23 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
 
     rig.add(new Mesh(bodyGeometry, bodyMaterial));
     rig.add(new Mesh(headGeometry, headMaterial));
-    for (const wing of wingGeometries) {
-      rig.add(new Mesh(wing.membrane, membraneMaterial));
-      rig.add(new Mesh(wing.ribs, ribMaterial));
-    }
+    const wings = sides.map((side) => {
+      const wing = buildWingGeometry(side);
+      const shoulder = new Group();
+      shoulder.position.set(-CTHULHU_WING_BACKSET, CTHULHU_SHOULDER_HEIGHT, side * CTHULHU_WING_OFFSET);
+      for (const mesh of [new Mesh(wing.membrane, membraneMaterial), new Mesh(wing.ribs, ribMaterial)]) {
+        mesh.position.copy(shoulder.position).negate();
+        shoulder.add(mesh);
+      }
+      rig.add(shoulder);
+      return shoulder;
+    });
 
     for (const side of [1, -1]) {
       const position = eyePosition(side);
       const eye = new Mesh(eyeGeometry, eyeMaterial);
       eye.position.copy(position);
-      rig.add(eye);
+      rig.add(eye, eyeDetail(position, side, headCenter));
 
       const halo = new Mesh(eyeGeometry, haloMaterial);
       halo.position.copy(position);
@@ -535,11 +556,12 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
       rig.add(tentacle.root);
     }
 
-    return { root, rig, tentacles };
+    return { root, rig, tentacles, wings };
   })();
 
   const blueprint = workshop.keepRig(bakeRig(authored.root));
   const rigJoint = blueprint.jointIndex(authored.rig);
+  const wingJoints = authored.wings.map((wing) => blueprint.jointIndex(wing));
   const tentacleJoints = authored.tentacles.map((tentacle) => ({
     root: blueprint.jointIndex(tentacle.root),
     mid: blueprint.jointIndex(tentacle.mid),
@@ -550,6 +572,7 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
   return function createCthulhu(): MonsterModel {
     const instance = instantiateRig(blueprint);
     const rig = instance.joints[rigJoint]!;
+    const wings = wingJoints.map((index) => instance.joints[index]!);
     const tentacles = tentacleJoints.map((joint) => ({
       root: instance.joints[joint.root]!,
       mid: instance.joints[joint.mid]!,
@@ -560,12 +583,18 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
     return {
       root: instance.root,
       animate(seconds, phase) {
-        const breath = Math.sin(seconds * CTHULHU_BREATH_HZ * TWO_PI + phase);
+        const cycle = seconds * CTHULHU_BREATH_HZ * TWO_PI + phase;
+        const breath = Math.sin(cycle);
+        // Rest already spans the footprint. Fold inward on the exhale.
+        const fold = (1 - Math.sin(cycle - WING_BREATH_LAG)) * WING_FOLD_RADIANS / 2;
+        wings[0]!.rotation.x = -fold;
+        wings[1]!.rotation.x = fold;
         rig.position.y = breath * CTHULHU_BREATH_RISE;
         rig.rotation.z = breath * CTHULHU_BREATH_ROLL_RADIANS;
 
         for (const tentacle of tentacles) {
           const wave = seconds * CTHULHU_TENTACLE_SWAY_HZ * TWO_PI + phase + tentacle.phase;
+          tentacle.root.rotation.z = CTHULHU_TENTACLE_PITCH_RADIANS + Math.cos(wave) * FEELER_REACH_RADIANS;
           tentacle.root.rotation.x =
             tentacle.restFan + Math.sin(wave) * CTHULHU_TENTACLE_SWAY_RADIANS;
           tentacle.mid.rotation.z =

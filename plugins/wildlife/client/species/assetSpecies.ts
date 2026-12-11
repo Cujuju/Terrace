@@ -19,6 +19,7 @@ export interface SpeciesAssetSpec {
   readonly envelope: SpeciesEnvelope;
   readonly bounds?: AuthoredSwimmerBounds;
   readonly rigidified?: boolean;
+  readonly parentJoint?: Readonly<Record<string, string>>;
   readonly adopt?: readonly { readonly node: string; readonly under: string }[];
 }
 
@@ -27,6 +28,7 @@ const RIG_JOINT = 'rig';
 export const SWIMMER_JOINTS: readonly string[] = [
   'rig',
   'tail',
+  'caudal',
   'pectoral_port',
   'pectoral_starboard',
 ];
@@ -124,9 +126,14 @@ function prepareRigidified(spec: SpeciesAssetSpec, asset: RigAsset): InstalledSp
   rig.add(asset.scene);
 
   const joints: Record<string, Object3D> = { [RIG_JOINT]: rig };
-  for (const name of spec.joints) {
-    if (name === RIG_JOINT) continue;
-    joints[name] = modelAxisPivot(asset.node(name), rig);
+  // Resolve descendants before moving their ancestors out of the asset scene.
+  const driven = spec.joints.filter((name) => name !== RIG_JOINT).map((name) => asset.node(name));
+  for (const node of driven) {
+    const name = node.name;
+    const parent = spec.parentJoint?.[name] ?? RIG_JOINT;
+    const host = joints[parent];
+    if (!host) throw new Error(`${spec.file}: joint "${name}" requires "${parent}" first`);
+    joints[name] = modelAxisPivot(node, host);
   }
   for (const { node, under } of spec.adopt ?? []) {
     const host = joints[under];

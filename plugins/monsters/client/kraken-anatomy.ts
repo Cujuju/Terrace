@@ -43,8 +43,8 @@ export const KRAKEN_EYE_HEIGHT = 1.15;
 export const KRAKEN_EYE_FORWARD = 0.9;
 export const KRAKEN_EYE_OFFSET = 1.15;
 export const KRAKEN_EYE_BULGE = 0.45;
-export const KRAKEN_EYE_HALO_SCALE = 2.4;
-export const KRAKEN_EYE_HALO_OPACITY = 0.18;
+export const KRAKEN_EYE_HALO_SCALE = 1.65;
+export const KRAKEN_EYE_HALO_OPACITY = 0.055;
 export const KRAKEN_EYE_BOTTOM = KRAKEN_EYE_HEIGHT - KRAKEN_EYE_RADIUS;
 
 export const KRAKEN_ARM_COUNT = 8;
@@ -84,10 +84,10 @@ export const KRAKEN_WATERLINE_BITE = 0.12;
 
 export const KRAKEN_LURK_DEPTH = KRAKEN_EYE_BOTTOM + KRAKEN_WATERLINE_BITE;
 
-export const KRAKEN_MANTLE_COLOR = 0x3a2a45;
+export const KRAKEN_MANTLE_COLOR = 0x573c63;
 export const KRAKEN_FIN_COLOR = 0x33253d;
-export const KRAKEN_HEAD_COLOR = 0x2d2035;
-export const KRAKEN_ARM_COLOR = 0x271b30;
+export const KRAKEN_HEAD_COLOR = 0x47304f;
+export const KRAKEN_ARM_COLOR = 0x43294d;
 export const KRAKEN_CLUB_COLOR = 0x4a3557;
 export const KRAKEN_EYE_COLOR = 0x14100c;
 export const KRAKEN_EYE_EMISSIVE = 0xd9a441;
