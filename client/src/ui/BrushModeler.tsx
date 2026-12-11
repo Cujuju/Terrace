@@ -180,16 +180,14 @@ export function BrushModeler(): JSX.Element {
       role="group"
       aria-label="Brush"
     >
-      {
-}
       <div class="hud-row">
-        <div class="brush-picker">
+        <div class="brush-picker" role="group" aria-label="Sculpt tool">
           <For each={BRUSH_TOOLS}>
             {(tool) => (
               <button
                 type="button"
                 class="brush-button"
-                classList={{ active: brushTool() === tool }}
+                aria-pressed={brushTool() === tool}
                 aria-label={`${TOOL_LABEL[tool]} tool${tool === 'smooth' && brushTool() === 'smooth' && sculptAlt() ? ', alt' : ''}`}
                 title={
                   tool === 'smooth' && brushTool() === 'smooth' && sculptAlt()
@@ -209,16 +207,14 @@ export function BrushModeler(): JSX.Element {
           </For>
         </div>
 
-        {
-}
         <Show when={!TOOLS_WITHOUT_EDGE_PROFILE.includes(brushTool())}>
-          <div class="brush-picker">
+          <div class="brush-picker" role="group" aria-label="Edge profile">
             <For each={BRUSH_PROFILES}>
               {(profile) => (
                 <button
                   type="button"
                   class="brush-button"
-                  classList={{ active: brushProfile() === profile }}
+                  aria-pressed={brushProfile() === profile}
                   aria-label={`${PROFILE_LABEL[profile]} edge`}
                   title={PROFILE_TITLE[profile]}
                   onClick={() => setBrushProfile(profile)}
@@ -231,8 +227,6 @@ export function BrushModeler(): JSX.Element {
         </Show>
 
         <Show when={!TOOLS_WITHOUT_DIRECTION.includes(brushTool())}>
-          {
-}
           <button
             type="button"
             class="mode-value"
@@ -259,9 +253,6 @@ export function BrushModeler(): JSX.Element {
         </Show>
       </div>
 
-      {
-
-}
       <div class="hud-row brush-slider">
         <span class="brush-slider__end">
           {brushWidthLabel(BRUSH_RADII[0])}
