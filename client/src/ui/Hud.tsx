@@ -27,34 +27,21 @@ export function Hud(props: {
 }): JSX.Element {
   return (
     <div class="hud">
-      {
-}
       <div class="hud-top-center">
         <WorldHeader />
-        {
-}
         <AdminAim />
         <For each={pluginHudPanels().filter((p) => p.placement === 'top-center')}>
           {(panel) => <Dynamic component={panel.component} />}
         </For>
       </div>
 
-      {
-}
       <VersionWatermark />
 
-      {
-}
       <div class="hud-bottom-strip">
-        {
-
-}
         <Show when={activeToolId() === SCULPT_TOOL_ID}>
           <BrushModeler />
         </Show>
 
-        {
-}
         <div class="hud-bottom-center">
           <Toolbar />
           <For each={pluginHudPanels().filter((p) => p.placement === 'bottom-center')}>
@@ -62,48 +49,35 @@ export function Hud(props: {
           </For>
         </div>
 
-        {
-}
         <div class="hud-bottom-right">
-        <For each={pluginHudPanels().filter((p) => p.placement === 'bottom-right')}>
-          {(panel) => <Dynamic component={panel.component} />}
-        </For>
-        <HudSettings worlds={props.worlds} restartStack={props.restartStack} />
+          <div class="hud-gauges">
+            <For each={pluginHudPanels().filter((p) => p.placement === 'bottom-right')}>
+              {(panel) => <Dynamic component={panel.component} />}
+            </For>
+          </div>
+          <HudSettings worlds={props.worlds} restartStack={props.restartStack} />
         </div>
       </div>
 
-      {
-}
       <CornerPanel />
 
-      {
-}
       <Show when={chartOpen()}>
         <Cartographer source={props.chartSource} />
       </Show>
 
-      {
-}
       <Show when={restorePanelOpen()}>
         <RestorePoints actions={props.rollback} />
       </Show>
 
-      {
-}
       <Show when={worldPanelOpen()}>
         <WorldManager actions={props.worlds} />
       </Show>
 
-      {
-}
       <Show when={adminPanelOpen()}>
         <AdminPanel actions={props.worlds} />
       </Show>
 
-      {
-}
       <WorldSwitchBanner />
-
     </div>
   );
 }

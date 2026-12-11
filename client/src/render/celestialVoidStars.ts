@@ -8,6 +8,7 @@ export interface StarGridSpec {
 
 export interface StarGridBuffers {
   count: number;
+  viewCount: number;
   position: Float32Array;
   shape: Float32Array;
 }
@@ -38,20 +39,24 @@ export function starGridCount(spec: StarGridSpec): number {
   );
 }
 
-export function generateStarGrid(spec: StarGridSpec): StarGridBuffers {
+export function generateStarGrid(spec: StarGridSpec, viewRadius = spec.radius): StarGridBuffers {
   const count = starGridCount(spec);
   const position = new Float32Array(count * 3);
   const shape = new Float32Array(count * 3);
   const random = mulberry32(spec.seed);
+  let viewCount = 0;
+  let outer = count;
   for (let i = 0; i < count; i++) {
     const r = spec.radius * Math.sqrt(random());
     const theta = TAU * random();
-    position[i * 3] = r * Math.cos(theta);
-    position[i * 3 + 1] = r * Math.sin(theta);
-    position[i * 3 + 2] = -spec.depth * random();
-    shape[i * 3] = (STAR_RADIUS_MIN_CELLS + STAR_RADIUS_SPAN_CELLS * random()) / spec.scale;
-    shape[i * 3 + 1] = random();
-    shape[i * 3 + 2] = STAR_BRIGHTNESS_FLOOR + (1 - STAR_BRIGHTNESS_FLOOR) * random();
+    // Pack the view's stars first in seed order. The world anchor draws both ends of the same buffer.
+    const offset = (r <= viewRadius ? viewCount++ : --outer) * 3;
+    position[offset] = r * Math.cos(theta);
+    position[offset + 1] = r * Math.sin(theta);
+    position[offset + 2] = -spec.depth * random();
+    shape[offset] = (STAR_RADIUS_MIN_CELLS + STAR_RADIUS_SPAN_CELLS * random()) / spec.scale;
+    shape[offset + 1] = random();
+    shape[offset + 2] = STAR_BRIGHTNESS_FLOOR + (1 - STAR_BRIGHTNESS_FLOOR) * random();
   }
-  return { count, position, shape };
+  return { count, viewCount, position, shape };
 }

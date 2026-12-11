@@ -3,9 +3,11 @@ import { loadBuildingAssetKit, type BuildingAssetKit } from '../../../client/src
 import type { BuildingQuality } from '../../../client/src/state/buildingQualityPrefs.ts';
 import { buildingDrawScale } from './buildingScale.ts';
 import { AUTHORED_URLS } from './authoredUrls.ts';
+import { baseModelOf } from '../buildingKinds.ts';
 
 export async function preloadAuthoredStructures(quality: BuildingQuality): Promise<BuildingAssetKit> {
-  const kit = await loadBuildingAssetKit(AUTHORED_URLS[quality], ['flipper-shrimp']);
+  // Plain variants ship geometry and UVs only. Their base owns the matching material within this quality tier.
+  const kit = await loadBuildingAssetKit(AUTHORED_URLS[quality], ['flipper-shrimp'], baseModelOf);
   return {
     parts(id) {
       const parts = kit.parts(id);

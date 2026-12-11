@@ -32,7 +32,7 @@ import {
 } from 'three/tsl';
 import { FIRE_FLAME_INSTANCE_CAP } from '../../protocol.ts';
 import { fnoise } from '../valueNoise.ts';
-import { instanceMatrix } from '../../../../client/src/render/instanceMatrix.ts';
+import { createInstanceUpload, instanceMatrix } from '../../../../client/src/render/instanceMatrix.ts';
 import { radianceForDisplay } from '../../../../client/src/render/displayRadiance.ts';
 import type { FireInstance, FlameRenderer, FlameRendererBuilder } from './types.ts';
 
@@ -176,6 +176,7 @@ export const buildShaderPlumeFlames: FlameRendererBuilder = (): FlameRenderer =>
 
   const presences = new InstancedBufferAttribute(new Float32Array(FIRE_FLAME_INSTANCE_CAP), 1);
   geometry.setAttribute('aPresence', presences);
+  const upload = createInstanceUpload(mesh, seeds, intensities, presences);
 
   const matrix = new Matrix4();
   const position = new Vector3();
@@ -216,11 +217,7 @@ export const buildShaderPlumeFlames: FlameRendererBuilder = (): FlameRenderer =>
         presenceArray[i] = fire.presence === undefined ? 1 : Math.min(Math.max(fire.presence, 0), 1);
       }
 
-      mesh.count = count;
-      mesh.instanceMatrix.needsUpdate = true;
-      seeds.needsUpdate = true;
-      intensities.needsUpdate = true;
-      presences.needsUpdate = true;
+      upload(count);
     },
 
     update(_dt: number, elapsed: number): void {

@@ -42,6 +42,15 @@ const STATUS_TITLE: Record<ConnectionStatus, string> = {
   reconnecting: 'Reconnecting: edits now may be lost',
 };
 
+function PopupHeading(props: { title: string; onClose: () => void }): JSX.Element {
+  return (
+    <div class="hud-popup-heading">
+      <strong>{props.title}</strong>
+      <button type="button" onClick={() => props.onClose()}>Done</button>
+    </div>
+  );
+}
+
 export function HudSettings(props: {
   worlds: WorldActions;
   restartStack: () => void;
@@ -92,28 +101,24 @@ export function HudSettings(props: {
           role="dialog"
           aria-label="Control settings"
         >
+          <PopupHeading title="Control settings" onClose={() => openControls(false)} />
           <ControlsPanel />
           <CameraKeysPanel />
-          {
-}
           <AudioSettingsPanel />
           <BuildingQualityPanel />
-          {
-}
           <For each={pluginHudPanels().filter((p) => p.placement === 'settings')}>
             {(panel) => <Dynamic component={panel.component} />}
           </For>
         </div>
       </Show>
 
-      {
-}
       <Show when={showConnection()}>
         <div
           class="hud-panel hud-settings-popup hud-connection-popup"
           role="dialog"
           aria-label="Connection"
         >
+          <PopupHeading title="Connection" onClose={() => openConnection(false)} />
           <div class="hud-row">
             <span
               class="status-dot"
@@ -122,16 +127,12 @@ export function HudSettings(props: {
             <span class="status-label">{STATUS_LABEL[connectionStatus()]}</span>
           </div>
           <p class="hud-hint">{STATUS_TITLE[connectionStatus()]}</p>
-          {
-}
           <For each={pluginHudPanels().filter((p) => p.placement === 'connection')}>
             {(panel) => <Dynamic component={panel.component} />}
           </For>
         </div>
       </Show>
 
-      {
-}
       <button
         type="button"
         class="hud-panel hud-settings-button hud-connection-button"
@@ -147,8 +148,6 @@ export function HudSettings(props: {
           classList={{ [`status-${connectionStatus()}`]: true }}
         />
       </button>
-      {
-}
       <button
         type="button"
         class="hud-panel hud-settings-button"
@@ -164,9 +163,6 @@ export function HudSettings(props: {
           <path d="M9 4v14M15 6v14" />
         </svg>
       </button>
-      {
-
-}
       <button
         type="button"
         class="hud-panel hud-settings-button"
@@ -188,16 +184,12 @@ export function HudSettings(props: {
           })
         }
       >
-        {
-}
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="9" />
           <path d="M3 12h18" />
           <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18Z" />
         </svg>
       </button>
-      {
-}
       <button
         type="button"
         class="hud-panel hud-settings-button"
@@ -208,7 +200,6 @@ export function HudSettings(props: {
         title="Worlds: create, load and archive"
         onClick={() => setWorldPanelOpen(!worldPanelOpen())}
       >
-        {}
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3 3 7.5l9 4.5 9-4.5L12 3Z" />
           <path d="m3 12 9 4.5L21 12" />
@@ -249,8 +240,6 @@ export function HudSettings(props: {
           setShowConnection(false);
         }}
       />
-      {
-}
       <button
         type="button"
         class="hud-panel hud-settings-button"
@@ -263,9 +252,6 @@ export function HudSettings(props: {
           <path d="M12 3v8" />
         </svg>
       </button>
-      {
-
-}
       <button
         type="button"
         class="hud-panel hud-settings-button"
@@ -275,14 +261,10 @@ export function HudSettings(props: {
         title="Performance: frame time, resource counts (`)"
         onClick={() => setPerfOpen(!perfOpen())}
       >
-        {
-}
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 12h3.5l2.5-6 4 12 2.5-6H21" />
         </svg>
       </button>
-      {
-}
       <button
         type="button"
         class="hud-panel hud-settings-button"

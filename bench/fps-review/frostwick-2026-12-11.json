@@ -1,0 +1,6169 @@
+{
+  "fixture": "bench/webgpu-mesher/frostwick-gate.db",
+  "sha256": "fc2c51b2838c52ad512fc99cf901bd1868f27ea9e95c0f0ab6f1122f6dc925d7",
+  "base": "17fc8f6b7f9a9eb361f13a8d0be7596a4221d6d7",
+  "environment": {
+    "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36",
+    "adapter": [
+      "apple",
+      "metal-3",
+      false
+    ],
+    "timing": true,
+    "backend": "WebGPUBackend",
+    "msaa": 4,
+    "dpr": 1,
+    "size": [
+      1200,
+      900
+    ],
+    "world": 512,
+    "mesher": "gpu",
+    "camera": [
+      110.213237,
+      45.886115,
+      110.213237
+    ],
+    "target": [
+      63.875,
+      0,
+      63.875
+    ],
+    "active": "visible",
+    "focus": true
+  },
+  "game": {
+    "A": {
+      "sculptInfo": {
+        "sent": 165,
+        "site": {
+          "x": 306,
+          "y": 306
+        }
+      },
+      "overview": [
+        {
+          "uptimeS": 10.0271,
+          "frames": 240,
+          "windowMs": 5014.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 2,
+          "frameMsP50": 0.8,
+          "frameMsP95": 1.8,
+          "frameMsP99": 2.2,
+          "frameMsMax": 27.200001,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 27.299999,
+          "intervalMsP99": 104,
+          "intervalMsMax": 606.299988,
+          "gpuMsP50": 6.165073,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 64,
+            "triangles": 5140045,
+            "geometries": 183,
+            "textures": 186,
+            "programs": 112
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 732774.15
+        },
+        {
+          "uptimeS": 15.0272,
+          "frames": 286,
+          "windowMs": 5000.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 3,
+          "frameMsP50": 0.8,
+          "frameMsP95": 1.6,
+          "frameMsP99": 7.3,
+          "frameMsMax": 21.200001,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 19.4,
+          "intervalMsP99": 32.799999,
+          "intervalMsMax": 214.600006,
+          "gpuMsP50": 4.477182,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 64,
+            "triangles": 5140045,
+            "geometries": 249,
+            "textures": 201,
+            "programs": 157
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 43447.832168
+        },
+        {
+          "uptimeS": 20.0285,
+          "frames": 284,
+          "windowMs": 5001.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.2,
+          "frameMsP99": 5.9,
+          "frameMsMax": 28.5,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.799999,
+          "intervalMsP99": 35,
+          "intervalMsMax": 159.899994,
+          "gpuMsP50": 7.611885,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 122,
+            "triangles": 6449135,
+            "geometries": 250,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 157004.070423
+        },
+        {
+          "uptimeS": 25.0296,
+          "frames": 300,
+          "windowMs": 5001.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.5,
+          "frameMsP99": 5.3,
+          "frameMsMax": 5.9,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.9,
+          "intervalMsP99": 19.5,
+          "intervalMsMax": 19.9,
+          "gpuMsP50": 8.570954,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 128,
+            "triangles": 6489148,
+            "geometries": 250,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 165956.226667
+        },
+        {
+          "uptimeS": 30.0309,
+          "frames": 300,
+          "windowMs": 5001.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 3,
+          "frameMsP50": 3.2,
+          "frameMsP95": 4.8,
+          "frameMsP99": 7,
+          "frameMsMax": 8.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 19,
+          "intervalMsP99": 19.299999,
+          "intervalMsMax": 19.9,
+          "gpuMsP50": 8.019085,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 151,
+            "triangles": 6612169,
+            "geometries": 250,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 184074.906667
+        }
+      ],
+      "orbit": [
+        {
+          "uptimeS": 35.0465,
+          "frames": 301,
+          "windowMs": 5015.6,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 4.3,
+          "frameMsP99": 5.2,
+          "frameMsMax": 5.8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 19.1,
+          "intervalMsP99": 19.799999,
+          "intervalMsMax": 20.4,
+          "gpuMsP50": 7.661092,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 137,
+            "triangles": 6684724,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            86.134565,
+            45.886115,
+            125.510836
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 164419.495017
+        },
+        {
+          "uptimeS": 40.062,
+          "frames": 301,
+          "windowMs": 5015.5,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.5,
+          "frameMsP95": 3.2,
+          "frameMsP99": 4.2,
+          "frameMsMax": 5.1,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 19.9,
+          "intervalMsP99": 20.200001,
+          "intervalMsMax": 20.299999,
+          "gpuMsP50": 7.724797,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 135,
+            "triangles": 6602134,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            85.835957,
+            45.886115,
+            125.61786
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 160998.551495
+        },
+        {
+          "uptimeS": 45.0763,
+          "frames": 301,
+          "windowMs": 5014.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.2,
+          "frameMsP99": 4.4,
+          "frameMsMax": 5.5,
+          "intervalMsP50": 16.4,
+          "intervalMsP95": 19.9,
+          "intervalMsP99": 20.299999,
+          "intervalMsMax": 20.6,
+          "gpuMsP50": 6.107907,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 132,
+            "triangles": 6608506,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            109.7665,
+            45.886115,
+            110.655709
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 144093.076412
+        },
+        {
+          "uptimeS": 50.0784,
+          "frames": 300,
+          "windowMs": 5002.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3,
+          "frameMsP99": 3.9,
+          "frameMsMax": 4.7,
+          "intervalMsP50": 16.4,
+          "intervalMsP95": 19.799999,
+          "intervalMsP99": 20.200001,
+          "intervalMsMax": 20.299999,
+          "gpuMsP50": 6.252945,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 129,
+            "triangles": 6635084,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            125.28505,
+            45.886115,
+            86.7501
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 142775.466667
+        }
+      ],
+      "near": [
+        {
+          "uptimeS": 55.0947,
+          "frames": 301,
+          "windowMs": 5016.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 2.9,
+          "frameMsP99": 4,
+          "frameMsMax": 5.9,
+          "intervalMsP50": 16,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 20.5,
+          "intervalMsMax": 20.700001,
+          "gpuMsP50": 7.070475,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 102,
+            "triangles": 6320552,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 132854.61794
+        },
+        {
+          "uptimeS": 60.108,
+          "frames": 301,
+          "windowMs": 5013.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 3,
+          "frameMsP99": 4.1,
+          "frameMsMax": 4.5,
+          "intervalMsP50": 16.1,
+          "intervalMsP95": 20.299999,
+          "intervalMsP99": 20.5,
+          "intervalMsMax": 25.9,
+          "gpuMsP50": 7.465303,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 101,
+            "triangles": 6316730,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 170503.893688
+        },
+        {
+          "uptimeS": 65.1087,
+          "frames": 300,
+          "windowMs": 5000.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 3.1,
+          "frameMsP99": 4,
+          "frameMsMax": 4.4,
+          "intervalMsP50": 16.5,
+          "intervalMsP95": 19.9,
+          "intervalMsP99": 20.200001,
+          "intervalMsMax": 20.5,
+          "gpuMsP50": 8.322246,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 102,
+            "triangles": 6315510,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 141699.92
+        }
+      ],
+      "sculpt": [
+        {
+          "uptimeS": 70.1186,
+          "frames": 294,
+          "windowMs": 5009.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 41,
+          "frameMsP50": 4.8,
+          "frameMsP95": 7.8,
+          "frameMsP99": 8.799999,
+          "frameMsMax": 18,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 21.5,
+          "intervalMsP99": 26.9,
+          "intervalMsMax": 119,
+          "gpuMsP50": 3.998022,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 102,
+            "triangles": 6333643,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 28,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 202621.265306
+        },
+        {
+          "uptimeS": 75.1279,
+          "frames": 299,
+          "windowMs": 5009.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 63,
+          "frameMsP50": 6,
+          "frameMsP95": 8.2,
+          "frameMsP99": 11.3,
+          "frameMsMax": 13.4,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 21.6,
+          "intervalMsP99": 26.6,
+          "intervalMsMax": 43.799999,
+          "gpuMsP50": 4.992633,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 101,
+            "triangles": 6364774,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 38,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 233278.635452
+        },
+        {
+          "uptimeS": 80.1292,
+          "frames": 300,
+          "windowMs": 5001.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 68,
+          "frameMsP50": 6.2,
+          "frameMsP95": 7.7,
+          "frameMsP99": 8.299999,
+          "frameMsMax": 8.5,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 21.700001,
+          "intervalMsP99": 23.1,
+          "intervalMsMax": 26.299999,
+          "gpuMsP50": 5.912242,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 107,
+            "triangles": 6415704,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 37,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 251426.746667
+        },
+        {
+          "uptimeS": 85.1454,
+          "frames": 301,
+          "windowMs": 5016.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 68,
+          "frameMsP50": 6,
+          "frameMsP95": 7.8,
+          "frameMsP99": 8.299999,
+          "frameMsMax": 8.7,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 21.4,
+          "intervalMsP99": 23.200001,
+          "intervalMsMax": 26.299999,
+          "gpuMsP50": 4.888967,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 108,
+            "triangles": 6401148,
+            "geometries": 252,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 62,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 248324.372093
+        }
+      ]
+    },
+    "B": {
+      "sculptInfo": {
+        "sent": 165,
+        "site": {
+          "x": 306,
+          "y": 306
+        }
+      },
+      "overview": [
+        {
+          "uptimeS": 5.0071,
+          "frames": 246,
+          "windowMs": 5007.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 6,
+          "frameMsP50": 2.1,
+          "frameMsP95": 4.6,
+          "frameMsP99": 34.599998,
+          "frameMsMax": 185.100006,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 45.099998,
+          "intervalMsP99": 108.199997,
+          "intervalMsMax": 188.300003,
+          "gpuMsP50": 8.835575,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 135,
+            "triangles": 5348989,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 764614.487805
+        },
+        {
+          "uptimeS": 10.0199,
+          "frames": 300,
+          "windowMs": 5012.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2,
+          "frameMsP95": 2.6,
+          "frameMsP99": 4.5,
+          "frameMsMax": 5.3,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.5,
+          "intervalMsP99": 18.9,
+          "intervalMsMax": 37,
+          "gpuMsP50": 9.028904,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 119,
+            "triangles": 5357343,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 144398.04
+        },
+        {
+          "uptimeS": 15.0208,
+          "frames": 300,
+          "windowMs": 5000.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.1,
+          "frameMsP95": 2.8,
+          "frameMsP99": 3.4,
+          "frameMsMax": 4.7,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.4,
+          "intervalMsP99": 18.6,
+          "intervalMsMax": 28.799999,
+          "gpuMsP50": 10.873792,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 125,
+            "triangles": 5383885,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 154156.066667
+        },
+        {
+          "uptimeS": 20.0366,
+          "frames": 301,
+          "windowMs": 5015.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 3.9,
+          "frameMsP99": 4.4,
+          "frameMsMax": 4.8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17,
+          "intervalMsP99": 17.799999,
+          "intervalMsMax": 18.200001,
+          "gpuMsP50": 10.057305,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 127,
+            "triangles": 5385777,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 161793.196013
+        },
+        {
+          "uptimeS": 25.0368,
+          "frames": 300,
+          "windowMs": 5000.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.1,
+          "frameMsP95": 2.8,
+          "frameMsP99": 3.8,
+          "frameMsMax": 4.5,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 17.700001,
+          "intervalMsMax": 17.9,
+          "gpuMsP50": 9.794933,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 123,
+            "triangles": 5372742,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 158004.653333
+        }
+      ],
+      "orbit": [
+        {
+          "uptimeS": 30.0377,
+          "frames": 300,
+          "windowMs": 5000.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.7,
+          "frameMsP95": 3.8,
+          "frameMsP99": 5.2,
+          "frameMsMax": 6.1,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.9,
+          "intervalMsP99": 17.6,
+          "intervalMsMax": 17.799999,
+          "gpuMsP50": 10.330551,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 131,
+            "triangles": 5591966,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            84.318771,
+            45.886115,
+            126.136679
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 179898.24
+        },
+        {
+          "uptimeS": 35.0534,
+          "frames": 278,
+          "windowMs": 5015.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 3,
+          "frameMsP50": 2.4,
+          "frameMsP95": 5.5,
+          "frameMsP99": 10.8,
+          "frameMsMax": 372.299988,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.6,
+          "intervalMsP99": 22.6,
+          "intervalMsMax": 374.899994,
+          "gpuMsP50": 7.236599,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 131,
+            "triangles": 5476120,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            85.63108,
+            45.886115,
+            125.69035
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 168192.302158
+        },
+        {
+          "uptimeS": 40.0536,
+          "frames": 300,
+          "windowMs": 5000.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.1,
+          "frameMsP95": 4.5,
+          "frameMsP99": 5.8,
+          "frameMsMax": 8.6,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 17.700001,
+          "intervalMsMax": 22.700001,
+          "gpuMsP50": 7.460053,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 130,
+            "triangles": 5471840,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            109.092717,
+            45.886115,
+            111.307295
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 172394.533333
+        },
+        {
+          "uptimeS": 45.0703,
+          "frames": 301,
+          "windowMs": 5016.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.5,
+          "frameMsP99": 5.2,
+          "frameMsMax": 6.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 17.1,
+          "intervalMsMax": 21.299999,
+          "gpuMsP50": 11.592822,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 130,
+            "triangles": 5492408,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            125.866294,
+            45.886115,
+            85.124563
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 170376.82392
+        }
+      ],
+      "near": [
+        {
+          "uptimeS": 50.071,
+          "frames": 300,
+          "windowMs": 5000.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.2,
+          "frameMsP95": 4.4,
+          "frameMsP99": 5.3,
+          "frameMsMax": 7.6,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.200001,
+          "intervalMsP99": 20,
+          "intervalMsMax": 21.299999,
+          "gpuMsP50": 9.259776,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5241026,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 169461.28
+        },
+        {
+          "uptimeS": 55.0863,
+          "frames": 301,
+          "windowMs": 5015.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.1,
+          "frameMsP95": 3.3,
+          "frameMsP99": 5,
+          "frameMsMax": 8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.299999,
+          "intervalMsP99": 20.4,
+          "intervalMsMax": 22.299999,
+          "gpuMsP50": 6.18474,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 104,
+            "triangles": 5242818,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 168450.033223
+        },
+        {
+          "uptimeS": 60.1023,
+          "frames": 301,
+          "windowMs": 5016,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2,
+          "frameMsP95": 3.3,
+          "frameMsP99": 4.5,
+          "frameMsMax": 5.1,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 18.299999,
+          "intervalMsMax": 30.4,
+          "gpuMsP50": 6.187364,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 106,
+            "triangles": 5267046,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 205822.312292
+        }
+      ],
+      "sculpt": [
+        {
+          "uptimeS": 65.1056,
+          "frames": 300,
+          "windowMs": 5003.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.9,
+          "frameMsP95": 5.9,
+          "frameMsP99": 6.4,
+          "frameMsMax": 15.9,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.1,
+          "intervalMsP99": 21.4,
+          "intervalMsMax": 21.5,
+          "gpuMsP50": 4.091231,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 106,
+            "triangles": 5218834,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 4,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 237459.186667
+        },
+        {
+          "uptimeS": 70.107,
+          "frames": 300,
+          "windowMs": 5001.4,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 4,
+          "frameMsP95": 6,
+          "frameMsP99": 6.5,
+          "frameMsMax": 7.1,
+          "intervalMsP50": 16.5,
+          "intervalMsP95": 21.4,
+          "intervalMsP99": 21.5,
+          "intervalMsMax": 23.799999,
+          "gpuMsP50": 3.894565,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 106,
+            "triangles": 5220776,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 1,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 252218.84
+        },
+        {
+          "uptimeS": 75.1177,
+          "frames": 301,
+          "windowMs": 5010.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 4.1,
+          "frameMsP95": 6.1,
+          "frameMsP99": 6.4,
+          "frameMsMax": 6.9,
+          "intervalMsP50": 15.9,
+          "intervalMsP95": 21.4,
+          "intervalMsP99": 22,
+          "intervalMsMax": 23.4,
+          "gpuMsP50": 4.334807,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 106,
+            "triangles": 5235574,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 262792.372093
+        },
+        {
+          "uptimeS": 80.1194,
+          "frames": 300,
+          "windowMs": 5001.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 4.3,
+          "frameMsP95": 5.9,
+          "frameMsP99": 6.4,
+          "frameMsMax": 7.2,
+          "intervalMsP50": 16.4,
+          "intervalMsP95": 21.4,
+          "intervalMsP99": 22.200001,
+          "intervalMsMax": 25.200001,
+          "gpuMsP50": 4.179103,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 106,
+            "triangles": 5235818,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 1,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 266184.96
+        }
+      ]
+    },
+    "B2": {
+      "sculptInfo": {
+        "sent": 165,
+        "site": {
+          "x": 306,
+          "y": 306
+        }
+      },
+      "overview": [
+        {
+          "uptimeS": 5.039,
+          "frames": 251,
+          "windowMs": 5039,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 14,
+          "frameMsP50": 2.2,
+          "frameMsP95": 7.7,
+          "frameMsP99": 33.599998,
+          "frameMsMax": 156.800003,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 43.299999,
+          "intervalMsP99": 104.099998,
+          "intervalMsMax": 163.800003,
+          "gpuMsP50": 8.302331,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 118,
+            "triangles": 5326129,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 743231.49004
+        },
+        {
+          "uptimeS": 10.0484,
+          "frames": 301,
+          "windowMs": 5009.4,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.1,
+          "frameMsP95": 3,
+          "frameMsP99": 5.4,
+          "frameMsMax": 6.4,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 17.1,
+          "intervalMsMax": 21.700001,
+          "gpuMsP50": 8.839907,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 118,
+            "triangles": 5324033,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 147266.405316
+        },
+        {
+          "uptimeS": 15.0652,
+          "frames": 301,
+          "windowMs": 5016.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 2.9,
+          "frameMsP99": 3.9,
+          "frameMsMax": 4.7,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 20.299999,
+          "intervalMsMax": 20.4,
+          "gpuMsP50": 9.32669,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 129,
+            "triangles": 5402871,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 161530.750831
+        },
+        {
+          "uptimeS": 20.0812,
+          "frames": 301,
+          "windowMs": 5016,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 4,
+          "frameMsP99": 5,
+          "frameMsMax": 6.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 20.299999,
+          "intervalMsMax": 20.4,
+          "gpuMsP50": 9.161486,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 134,
+            "triangles": 5402117,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 160263.0299
+        },
+        {
+          "uptimeS": 25.0825,
+          "frames": 300,
+          "windowMs": 5001.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.4,
+          "frameMsP95": 4.7,
+          "frameMsP99": 5.7,
+          "frameMsMax": 6.7,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.700001,
+          "intervalMsP99": 21.9,
+          "intervalMsMax": 22.1,
+          "gpuMsP50": 8.829406,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 135,
+            "triangles": 5410238,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 157887.8
+        }
+      ],
+      "orbit": [
+        {
+          "uptimeS": 30.0852,
+          "frames": 300,
+          "windowMs": 5002.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.8,
+          "frameMsP95": 4.1,
+          "frameMsP99": 5.6,
+          "frameMsMax": 6.3,
+          "intervalMsP50": 15.5,
+          "intervalMsP95": 20.5,
+          "intervalMsP99": 21.700001,
+          "intervalMsMax": 22.5,
+          "gpuMsP50": 9.297357,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 155,
+            "triangles": 5603174,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            84.119613,
+            45.886115,
+            126.201721
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 162327.453333
+        },
+        {
+          "uptimeS": 35.1,
+          "frames": 301,
+          "windowMs": 5014.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.5,
+          "frameMsP95": 4.3,
+          "frameMsP99": 5.7,
+          "frameMsMax": 6.4,
+          "intervalMsP50": 16,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 21.299999,
+          "intervalMsMax": 21.700001,
+          "gpuMsP50": 8.584826,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 140,
+            "triangles": 5502768,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            85.295743,
+            45.886115,
+            125.807352
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 167370.046512
+        },
+        {
+          "uptimeS": 40.1177,
+          "frames": 301,
+          "windowMs": 5017.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.4,
+          "frameMsP95": 5.5,
+          "frameMsP99": 6.7,
+          "frameMsMax": 8.8,
+          "intervalMsP50": 15.6,
+          "intervalMsP95": 20.5,
+          "intervalMsP99": 20.700001,
+          "intervalMsMax": 20.9,
+          "gpuMsP50": 6.480276,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 139,
+            "triangles": 5505206,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            111.450686,
+            45.886115,
+            108.941823
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 178069.634551
+        },
+        {
+          "uptimeS": 45.1318,
+          "frames": 301,
+          "windowMs": 5014.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.4,
+          "frameMsP95": 4.2,
+          "frameMsP99": 5.3,
+          "frameMsMax": 6.8,
+          "intervalMsP50": 15.1,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 20.6,
+          "intervalMsMax": 21.299999,
+          "gpuMsP50": 7.189348,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 139,
+            "triangles": 5583794,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            125.62616,
+            45.886115,
+            85.812609
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 183544.026578
+        }
+      ],
+      "near": [
+        {
+          "uptimeS": 50.1483,
+          "frames": 301,
+          "windowMs": 5016.5,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.2,
+          "frameMsP95": 3.1,
+          "frameMsP99": 5.5,
+          "frameMsMax": 9.4,
+          "intervalMsP50": 15.8,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 20.6,
+          "intervalMsMax": 20.6,
+          "gpuMsP50": 4.358766,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 109,
+            "triangles": 5259606,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 164428.252492
+        },
+        {
+          "uptimeS": 55.15,
+          "frames": 300,
+          "windowMs": 5001.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 4.2,
+          "frameMsP99": 5.6,
+          "frameMsMax": 6,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 20.5,
+          "intervalMsMax": 20.6,
+          "gpuMsP50": 6.173155,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 109,
+            "triangles": 5260942,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 168192.106667
+        },
+        {
+          "uptimeS": 60.1608,
+          "frames": 301,
+          "windowMs": 5010.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 3.2,
+          "frameMsP99": 5.1,
+          "frameMsMax": 6.1,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 19.200001,
+          "intervalMsP99": 19.6,
+          "intervalMsMax": 20.5,
+          "gpuMsP50": 4.328851,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 109,
+            "triangles": 5259616,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 207958.564784
+        }
+      ],
+      "sculpt": [
+        {
+          "uptimeS": 65.1647,
+          "frames": 300,
+          "windowMs": 5003.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 3.1,
+          "frameMsP95": 6,
+          "frameMsP99": 6.3,
+          "frameMsMax": 21.5,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 19.200001,
+          "intervalMsP99": 20.299999,
+          "intervalMsMax": 27.299999,
+          "gpuMsP50": 5.14488,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 109,
+            "triangles": 5215713,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 2,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 233802.653333
+        },
+        {
+          "uptimeS": 70.1795,
+          "frames": 301,
+          "windowMs": 5014.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 4.2,
+          "frameMsP95": 6.3,
+          "frameMsP99": 6.9,
+          "frameMsMax": 7.9,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.700001,
+          "intervalMsP99": 19.6,
+          "intervalMsMax": 21.5,
+          "gpuMsP50": 4.818136,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 108,
+            "triangles": 5232251,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 260325.740864
+        },
+        {
+          "uptimeS": 75.1801,
+          "frames": 300,
+          "windowMs": 5000.6,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 4.1,
+          "frameMsP95": 6.2,
+          "frameMsP99": 6.5,
+          "frameMsMax": 6.8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.799999,
+          "intervalMsP99": 19.200001,
+          "intervalMsMax": 21.1,
+          "gpuMsP50": 5.122381,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 108,
+            "triangles": 5245071,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 4,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 269311.48
+        },
+        {
+          "uptimeS": 80.182,
+          "frames": 300,
+          "windowMs": 5001.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 4.2,
+          "frameMsP95": 5.9,
+          "frameMsP99": 6.3,
+          "frameMsMax": 7.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.200001,
+          "intervalMsP99": 19.200001,
+          "intervalMsMax": 20.200001,
+          "gpuMsP50": 5.372086,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 108,
+            "triangles": 5276287,
+            "geometries": 250,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 1,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 266273.173333
+        }
+      ]
+    }
+  },
+  "terrainGameplay": {
+    "strokeA1": {
+      "sculptInfo": {
+        "sent": 165,
+        "site": {
+          "x": 306,
+          "y": 306
+        }
+      },
+      "near": [
+        {
+          "uptimeS": 20.0321,
+          "frames": 300,
+          "windowMs": 5000.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 1.9,
+          "frameMsP95": 5.2,
+          "frameMsP99": 6.3,
+          "frameMsMax": 8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.299999,
+          "intervalMsP99": 18.5,
+          "intervalMsMax": 20.6,
+          "gpuMsP50": 7.679382,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 119,
+            "triangles": 5134849,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 155338.426667
+        },
+        {
+          "uptimeS": 25.0495,
+          "frames": 301,
+          "windowMs": 5017.4,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2,
+          "frameMsP95": 2.4,
+          "frameMsP99": 3.2,
+          "frameMsMax": 3.8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.1,
+          "intervalMsP99": 17.799999,
+          "intervalMsMax": 18.4,
+          "gpuMsP50": 6.148614,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 121,
+            "triangles": 5150638,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 156963.149502
+        }
+      ],
+      "sculpt": [
+        {
+          "uptimeS": 30.0524,
+          "frames": 300,
+          "windowMs": 5002.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 13,
+          "frameMsP50": 5,
+          "frameMsP95": 7.1,
+          "frameMsP99": 7.7,
+          "frameMsMax": 9,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 19.799999,
+          "intervalMsP99": 23,
+          "intervalMsMax": 25.4,
+          "gpuMsP50": 4.514306,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5337669,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 16,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 215195.786667
+        },
+        {
+          "uptimeS": 35.0687,
+          "frames": 301,
+          "windowMs": 5016.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 34,
+          "frameMsP50": 5.7,
+          "frameMsP95": 7.5,
+          "frameMsP99": 8.3,
+          "frameMsMax": 8.9,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.700001,
+          "intervalMsP99": 23.4,
+          "intervalMsMax": 24.6,
+          "gpuMsP50": 4.885676,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 102,
+            "triangles": 5376845,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 43,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 247624.41196
+        },
+        {
+          "uptimeS": 40.0695,
+          "frames": 300,
+          "windowMs": 5000.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 35,
+          "frameMsP50": 5.6,
+          "frameMsP95": 7.3,
+          "frameMsP99": 7.6,
+          "frameMsMax": 8.299999,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.6,
+          "intervalMsP99": 22.6,
+          "intervalMsMax": 24.700001,
+          "gpuMsP50": 4.459809,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 102,
+            "triangles": 5396056,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 27,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 261949.986667
+        },
+        {
+          "uptimeS": 45.0857,
+          "frames": 301,
+          "windowMs": 5016.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 57,
+          "frameMsP50": 6,
+          "frameMsP95": 7.6,
+          "frameMsP99": 8,
+          "frameMsMax": 8.4,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 21.700001,
+          "intervalMsP99": 23.9,
+          "intervalMsMax": 25.9,
+          "gpuMsP50": 4.302391,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5407858,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 20,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 249302.76412
+        }
+      ]
+    },
+    "strokeB1": {
+      "sculptInfo": {
+        "sent": 166,
+        "site": {
+          "x": 306,
+          "y": 306
+        }
+      },
+      "near": [
+        {
+          "uptimeS": 20.0567,
+          "frames": 301,
+          "windowMs": 5015,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.1,
+          "frameMsP95": 3.4,
+          "frameMsP99": 4,
+          "frameMsMax": 6.1,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.9,
+          "intervalMsP99": 20.299999,
+          "intervalMsMax": 21.6,
+          "gpuMsP50": 6.643399,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 102,
+            "triangles": 5140507,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 169680.837209
+        },
+        {
+          "uptimeS": 25.0575,
+          "frames": 300,
+          "windowMs": 5000.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 1.9,
+          "frameMsP95": 2.2,
+          "frameMsP99": 3,
+          "frameMsMax": 3.4,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 21.9,
+          "intervalMsMax": 22,
+          "gpuMsP50": 7.770629,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 120,
+            "triangles": 5145022,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 149740.24
+        }
+      ],
+      "sculpt": [
+        {
+          "uptimeS": 30.0736,
+          "frames": 301,
+          "windowMs": 5016.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.9,
+          "frameMsP95": 5.6,
+          "frameMsP99": 6,
+          "frameMsMax": 7.1,
+          "intervalMsP50": 16.4,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 21.700001,
+          "intervalMsMax": 28.700001,
+          "gpuMsP50": 4.958507,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 102,
+            "triangles": 5217786,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 4,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 219257.435216
+        },
+        {
+          "uptimeS": 35.0908,
+          "frames": 301,
+          "windowMs": 5017.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 4,
+          "frameMsP95": 5.7,
+          "frameMsP99": 6,
+          "frameMsMax": 6.8,
+          "intervalMsP50": 15.9,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 21.9,
+          "intervalMsMax": 24,
+          "gpuMsP50": 4.075105,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5230485,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 260058.910299
+        },
+        {
+          "uptimeS": 40.0918,
+          "frames": 300,
+          "windowMs": 5001,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 4,
+          "frameMsP95": 6,
+          "frameMsP99": 6.5,
+          "frameMsMax": 9.5,
+          "intervalMsP50": 15.799999,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 21.799999,
+          "intervalMsMax": 23.299999,
+          "gpuMsP50": 4.102437,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5263410,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 271448.96
+        },
+        {
+          "uptimeS": 45.1052,
+          "frames": 301,
+          "windowMs": 5013.4,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 4.2,
+          "frameMsP95": 5.8,
+          "frameMsP99": 6.2,
+          "frameMsMax": 7.1,
+          "intervalMsP50": 15.3,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 21.200001,
+          "intervalMsMax": 22.4,
+          "gpuMsP50": 4.310851,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 104,
+            "triangles": 5263320,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 3,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 276907.681063
+        }
+      ]
+    },
+    "strokeB2": {
+      "sculptInfo": {
+        "sent": 165,
+        "site": {
+          "x": 306,
+          "y": 306
+        }
+      },
+      "near": [
+        {
+          "uptimeS": 20.0342,
+          "frames": 301,
+          "windowMs": 5016.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 1.6,
+          "frameMsP95": 3.1,
+          "frameMsP99": 4.4,
+          "frameMsMax": 14.9,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 17.6,
+          "intervalMsMax": 21.4,
+          "gpuMsP50": 4.947758,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 95,
+            "triangles": 5105051,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 150799.242525
+        },
+        {
+          "uptimeS": 25.0356,
+          "frames": 300,
+          "windowMs": 5001.4,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 1.7,
+          "frameMsP95": 2.1,
+          "frameMsP99": 2.9,
+          "frameMsMax": 3.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 16.799999,
+          "intervalMsP99": 16.799999,
+          "intervalMsMax": 17,
+          "gpuMsP50": 4.616971,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 113,
+            "triangles": 5118518,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 147388.186667
+        }
+      ],
+      "sculpt": [
+        {
+          "uptimeS": 30.0538,
+          "frames": 301,
+          "windowMs": 5018.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.9,
+          "frameMsP95": 5.7,
+          "frameMsP99": 6.1,
+          "frameMsMax": 6.5,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.299999,
+          "intervalMsP99": 19.4,
+          "intervalMsMax": 21.4,
+          "gpuMsP50": 4.073063,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 112,
+            "triangles": 5194406,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 2,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 221677.23588
+        },
+        {
+          "uptimeS": 35.0689,
+          "frames": 301,
+          "windowMs": 5015.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 3.7,
+          "frameMsP95": 5.7,
+          "frameMsP99": 6.2,
+          "frameMsMax": 6.8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.299999,
+          "intervalMsP99": 19,
+          "intervalMsMax": 23.299999,
+          "gpuMsP50": 4.254853,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 96,
+            "triangles": 5196973,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 238606.325581
+        },
+        {
+          "uptimeS": 40.0707,
+          "frames": 300,
+          "windowMs": 5001.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 3.4,
+          "frameMsP95": 5.7,
+          "frameMsP99": 6,
+          "frameMsMax": 6.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.4,
+          "intervalMsP99": 19.1,
+          "intervalMsMax": 21.4,
+          "gpuMsP50": 4.426849,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 95,
+            "triangles": 5202652,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 4,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 236469.666667
+        },
+        {
+          "uptimeS": 45.0863,
+          "frames": 301,
+          "windowMs": 5015.6,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 3.9,
+          "frameMsP95": 5.7,
+          "frameMsP99": 6.1,
+          "frameMsMax": 6.9,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.1,
+          "intervalMsP99": 18.5,
+          "intervalMsMax": 19.200001,
+          "gpuMsP50": 4.737178,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 101,
+            "triangles": 5257754,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 1,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 215413.847176
+        }
+      ]
+    },
+    "strokeA2": {
+      "sculptInfo": {
+        "sent": 164,
+        "site": {
+          "x": 306,
+          "y": 306
+        }
+      },
+      "near": [
+        {
+          "uptimeS": 20.0644,
+          "frames": 301,
+          "windowMs": 5016.6,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2,
+          "frameMsP95": 5.1,
+          "frameMsP99": 6.3,
+          "frameMsMax": 8.700001,
+          "intervalMsP50": 15.9,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 20.4,
+          "intervalMsMax": 27.4,
+          "gpuMsP50": 6.29753,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5132975,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 142197.581395
+        },
+        {
+          "uptimeS": 25.0647,
+          "frames": 300,
+          "windowMs": 5000.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2,
+          "frameMsP95": 2.4,
+          "frameMsP99": 2.9,
+          "frameMsMax": 3.7,
+          "intervalMsP50": 15.4,
+          "intervalMsP95": 20.4,
+          "intervalMsP99": 20.4,
+          "intervalMsMax": 21,
+          "gpuMsP50": 5.567249,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 104,
+            "triangles": 5146238,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 151108.346667
+        }
+      ],
+      "sculpt": [
+        {
+          "uptimeS": 30.0681,
+          "frames": 300,
+          "windowMs": 5003.4,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 42,
+          "frameMsP50": 5.3,
+          "frameMsP95": 7.6,
+          "frameMsP99": 8.200001,
+          "frameMsMax": 8.7,
+          "intervalMsP50": 15.6,
+          "intervalMsP95": 20.5,
+          "intervalMsP99": 22.9,
+          "intervalMsMax": 25.299999,
+          "gpuMsP50": 4.334851,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5360917,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 22,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 217644.586667
+        },
+        {
+          "uptimeS": 35.0807,
+          "frames": 291,
+          "windowMs": 5012.6,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 65,
+          "frameMsP50": 6,
+          "frameMsP95": 8.1,
+          "frameMsP99": 10.200001,
+          "frameMsMax": 34,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 22.1,
+          "intervalMsP99": 27.799999,
+          "intervalMsMax": 161,
+          "gpuMsP50": 4.449349,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 104,
+            "triangles": 5359029,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 52,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 242280.810997
+        },
+        {
+          "uptimeS": 40.0807,
+          "frames": 300,
+          "windowMs": 5000,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 48,
+          "frameMsP50": 5.8,
+          "frameMsP95": 7.5,
+          "frameMsP99": 8,
+          "frameMsMax": 8.7,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 21.5,
+          "intervalMsP99": 23.4,
+          "intervalMsMax": 28.299999,
+          "gpuMsP50": 5.467334,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5385012,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 28,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 236056.866667
+        },
+        {
+          "uptimeS": 45.0831,
+          "frames": 300,
+          "windowMs": 5002.4,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 54,
+          "frameMsP50": 6,
+          "frameMsP95": 7.7,
+          "frameMsP99": 8.299999,
+          "frameMsMax": 9.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 21.9,
+          "intervalMsP99": 24.4,
+          "intervalMsMax": 25.6,
+          "gpuMsP50": 4.226977,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 12,
+            "drawCalls": 103,
+            "triangles": 5430608,
+            "geometries": 248,
+            "textures": 187,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 35,
+          "eye": [
+            83.450736,
+            22.632917,
+            83.450736
+          ],
+          "target": [
+            76.5,
+            15.75,
+            76.5
+          ],
+          "uploadBytesPerFrame": 227527.84
+        }
+      ]
+    }
+  },
+  "priorSculptDiagnostic": [
+    {
+      "uptimeS": 30.029,
+      "frames": 300,
+      "windowMs": 5000.2,
+      "frameBudgetMs": 7.142857,
+      "workOverBudgetFrames": 23,
+      "frameMsP50": 5.3,
+      "frameMsP95": 7.4,
+      "frameMsP99": 7.9,
+      "frameMsMax": 10,
+      "intervalMsP50": 16.700001,
+      "intervalMsP95": 21.1,
+      "intervalMsP99": 24.200001,
+      "intervalMsMax": 24.9,
+      "gpuMsP50": 5.994117,
+      "counters": {
+        "pixelWidth": 1200,
+        "pixelHeight": 900,
+        "cameraDistance": 12,
+        "drawCalls": 107,
+        "triangles": 5369734,
+        "geometries": 248,
+        "textures": 187,
+        "programs": 164
+      },
+      "focus": true,
+      "visible": true,
+      "held": false,
+      "pending": 11,
+      "eye": [
+        83.450736,
+        22.632917,
+        83.450736
+      ],
+      "target": [
+        76.5,
+        15.75,
+        76.5
+      ],
+      "uploadBytesPerFrame": 202403.226667
+    },
+    {
+      "uptimeS": 35.0441,
+      "frames": 301,
+      "windowMs": 5015.1,
+      "frameBudgetMs": 7.142857,
+      "workOverBudgetFrames": 29,
+      "frameMsP50": 5.7,
+      "frameMsP95": 7.4,
+      "frameMsP99": 8.1,
+      "frameMsMax": 9.9,
+      "intervalMsP50": 16.700001,
+      "intervalMsP95": 21,
+      "intervalMsP99": 23,
+      "intervalMsMax": 25.299999,
+      "gpuMsP50": 4.700177,
+      "counters": {
+        "pixelWidth": 1200,
+        "pixelHeight": 900,
+        "cameraDistance": 12,
+        "drawCalls": 108,
+        "triangles": 5408294,
+        "geometries": 248,
+        "textures": 187,
+        "programs": 164
+      },
+      "focus": true,
+      "visible": true,
+      "held": false,
+      "pending": 32,
+      "eye": [
+        83.450736,
+        22.632917,
+        83.450736
+      ],
+      "target": [
+        76.5,
+        15.75,
+        76.5
+      ],
+      "uploadBytesPerFrame": 243118.20598
+    },
+    {
+      "uptimeS": 40.0459,
+      "frames": 300,
+      "windowMs": 5001.8,
+      "frameBudgetMs": 7.142857,
+      "workOverBudgetFrames": 39,
+      "frameMsP50": 5.9,
+      "frameMsP95": 7.5,
+      "frameMsP99": 8.299999,
+      "frameMsMax": 8.8,
+      "intervalMsP50": 16.700001,
+      "intervalMsP95": 21.1,
+      "intervalMsP99": 23.6,
+      "intervalMsMax": 26.5,
+      "gpuMsP50": 4.664012,
+      "counters": {
+        "pixelWidth": 1200,
+        "pixelHeight": 900,
+        "cameraDistance": 12,
+        "drawCalls": 107,
+        "triangles": 5363928,
+        "geometries": 248,
+        "textures": 187,
+        "programs": 164
+      },
+      "focus": true,
+      "visible": true,
+      "held": false,
+      "pending": 3,
+      "eye": [
+        83.450736,
+        22.632917,
+        83.450736
+      ],
+      "target": [
+        76.5,
+        15.75,
+        76.5
+      ],
+      "uploadBytesPerFrame": 237071.706667
+    },
+    {
+      "uptimeS": 45.0625,
+      "frames": 293,
+      "windowMs": 5016.6,
+      "frameBudgetMs": 7.142857,
+      "workOverBudgetFrames": 75,
+      "frameMsP50": 6.3,
+      "frameMsP95": 8.1,
+      "frameMsP99": 9.5,
+      "frameMsMax": 147.699997,
+      "intervalMsP50": 16.700001,
+      "intervalMsP95": 22.1,
+      "intervalMsP99": 24.9,
+      "intervalMsMax": 154.699997,
+      "gpuMsP50": 4.236811,
+      "counters": {
+        "pixelWidth": 1200,
+        "pixelHeight": 900,
+        "cameraDistance": 12,
+        "drawCalls": 104,
+        "triangles": 5332210,
+        "geometries": 248,
+        "textures": 187,
+        "programs": 164
+      },
+      "focus": true,
+      "visible": true,
+      "held": false,
+      "pending": 31,
+      "eye": [
+        83.450736,
+        22.632917,
+        83.450736
+      ],
+      "target": [
+        76.5,
+        15.75,
+        76.5
+      ],
+      "uploadBytesPerFrame": 233683.959044
+    }
+  ],
+  "stars": {
+    "stars": [
+      [
+        479183,
+        90611
+      ],
+      [
+        359714,
+        191116
+      ]
+    ],
+    "gpu": true,
+    "clock": true,
+    "gpuBlocks": [
+      {
+        "arm": "A",
+        "times": [
+          0.982519,
+          0.97652,
+          0.977437,
+          0.979978,
+          0.971853,
+          2.08207,
+          0.980894,
+          0.976269,
+          0.999893,
+          1.944584,
+          0.984729,
+          0.978103,
+          0.973979,
+          0.997186,
+          0.97173,
+          2.045073,
+          0.975436,
+          0.973897,
+          0.973271,
+          1.002061,
+          1.173709,
+          0.973438,
+          2.246175,
+          0.982273,
+          0.977314,
+          0.97519,
+          1.965963,
+          0.986105,
+          0.977899,
+          0.976232,
+          0.976108,
+          0.977941,
+          0.976106,
+          2.010295,
+          1.989213,
+          0.979524,
+          0.982691,
+          0.984732,
+          0.977398,
+          0.977355,
+          0.977731,
+          0.981357,
+          0.982232,
+          0.975025,
+          1.972254,
+          0.975483,
+          0.982523,
+          0.973313,
+          0.9719,
+          2.145744,
+          0.978105,
+          0.981981,
+          0.978315,
+          0.984771,
+          0.975439,
+          0.978065,
+          0.974316,
+          1.890386,
+          0.977622,
+          0.982497
+        ]
+      },
+      {
+        "arm": "B",
+        "times": [
+          0.505436,
+          0.504227,
+          0.50156,
+          0.498561,
+          0.49781,
+          0.49806,
+          2.076281,
+          0.505101,
+          0.498477,
+          0.499934,
+          0.499642,
+          0.498309,
+          0.500892,
+          0.503643,
+          1.570385,
+          0.512435,
+          0.499728,
+          0.50577,
+          0.503812,
+          0.500394,
+          0.503311,
+          0.50148,
+          0.500226,
+          0.499771,
+          0.500101,
+          0.512184,
+          1.05662,
+          0.80113,
+          0.500979,
+          0.499935,
+          0.49952,
+          0.508019,
+          0.497853,
+          2.364059,
+          0.504935,
+          0.502353,
+          0.50581,
+          0.505394,
+          0.502893,
+          0.497937,
+          0.497187,
+          0.502185,
+          0.506895,
+          0.506309,
+          0.500059,
+          0.506351,
+          0.497771,
+          2.107654,
+          0.504811,
+          0.497654,
+          0.500568,
+          0.506069,
+          0.500275,
+          0.506985,
+          0.498944,
+          2.266224,
+          0.506233,
+          0.497902,
+          0.499694,
+          0.504818
+        ]
+      },
+      {
+        "arm": "B",
+        "times": [
+          0.499901,
+          1.724156,
+          0.507859,
+          0.508902,
+          0.504859,
+          0.497318,
+          0.498277,
+          0.500485,
+          0.501235,
+          1.549995,
+          0.499984,
+          0.544067,
+          0.501401,
+          0.505027,
+          0.498776,
+          0.502194,
+          0.499069,
+          0.506693,
+          0.494777,
+          1.144505,
+          0.625147,
+          0.500693,
+          0.498527,
+          0.501401,
+          0.504276,
+          0.50111,
+          0.500277,
+          1.543537,
+          0.504152,
+          0.505485,
+          0.498318,
+          0.501443,
+          0.50036,
+          0.508734,
+          0.499734,
+          0.503859,
+          0.498817,
+          0.499194,
+          0.503735,
+          0.505901,
+          1.591952,
+          0.508776,
+          0.500527,
+          0.505651,
+          0.501277,
+          0.498777,
+          1.420082,
+          0.505109,
+          0.503736,
+          0.496943,
+          0.5044,
+          0.497653,
+          0.502067,
+          0.505109,
+          0.503403,
+          0.506444,
+          0.499527,
+          0.497567,
+          0.49986,
+          0.508776
+        ]
+      },
+      {
+        "arm": "A",
+        "times": [
+          0.980387,
+          0.975179,
+          0.98268,
+          0.97043,
+          2.036271,
+          0.984469,
+          0.983928,
+          0.982594,
+          0.980553,
+          0.974676,
+          0.978762,
+          1.97898,
+          0.976928,
+          1.07355,
+          0.976512,
+          0.981926,
+          0.978304,
+          0.982511,
+          0.974637,
+          0.974678,
+          1.85711,
+          0.987844,
+          0.976139,
+          0.979053,
+          0.979637,
+          0.976221,
+          0.973513,
+          1.366499,
+          0.982429,
+          0.98322,
+          0.981303,
+          0.979303,
+          0.979345,
+          0.981638,
+          0.975803,
+          0.970512,
+          1.773487,
+          0.978136,
+          0.976636,
+          0.973428,
+          0.976055,
+          0.974262,
+          0.974804,
+          1.885443,
+          0.964179,
+          0.988177,
+          0.981968,
+          0.981968,
+          0.974763,
+          0.978263,
+          0.977345,
+          0.985637,
+          1.96369,
+          0.98372,
+          0.978137,
+          0.981471,
+          0.975888,
+          0.982679,
+          0.975928,
+          0.971928
+        ]
+      },
+      {
+        "arm": "A",
+        "times": [
+          0.975387,
+          0.986803,
+          0.982887,
+          0.977052,
+          0.982777,
+          0.976069,
+          2.038844,
+          0.984317,
+          0.98211,
+          0.983234,
+          0.979361,
+          0.979861,
+          0.972402,
+          0.974277,
+          0.97411,
+          1.887555,
+          0.97686,
+          0.978444,
+          0.977651,
+          0.980276,
+          0.971276,
+          1.898264,
+          0.981942,
+          0.977735,
+          0.981359,
+          0.981361,
+          0.977775,
+          0.982902,
+          0.975151,
+          0.980152,
+          0.979777,
+          1.88143,
+          0.98361,
+          0.983318,
+          0.975195,
+          0.980236,
+          0.972443,
+          1.958846,
+          0.985361,
+          0.981902,
+          0.981402,
+          0.983652,
+          0.975276,
+          0.975943,
+          0.974819,
+          0.982444,
+          0.97761,
+          1.902931,
+          0.98586,
+          0.979443,
+          0.978984,
+          0.977569,
+          1.992846,
+          0.977361,
+          0.980985,
+          0.97861,
+          0.982152,
+          0.977693,
+          0.978402,
+          0.98307
+        ]
+      },
+      {
+        "arm": "B",
+        "times": [
+          0.506826,
+          0.499534,
+          2.146635,
+          0.508701,
+          0.498785,
+          0.505533,
+          0.505034,
+          0.498034,
+          0.502284,
+          0.49766,
+          0.503117,
+          0.503993,
+          0.500868,
+          0.498742,
+          0.497867,
+          0.502702,
+          0.502075,
+          0.50716,
+          0.498616,
+          1.885929,
+          0.520118,
+          0.511492,
+          0.497325,
+          0.507159,
+          0.498368,
+          0.504117,
+          0.503076,
+          0.509577,
+          0.507868,
+          0.498701,
+          1.501353,
+          0.500284,
+          0.50895,
+          0.508034,
+          0.506661,
+          0.507118,
+          0.498994,
+          0.506825,
+          0.5037,
+          0.499451,
+          0.506492,
+          0.506494,
+          0.503117,
+          0.501535,
+          0.506367,
+          0.500034,
+          2.270383,
+          0.512492,
+          0.510742,
+          0.499701,
+          0.506574,
+          0.498409,
+          0.505576,
+          0.507826,
+          0.507241,
+          0.497118,
+          0.501825,
+          2.190134,
+          0.503158,
+          0.499744
+        ]
+      },
+      {
+        "arm": "B",
+        "times": [
+          0.502283,
+          0.508368,
+          0.505868,
+          0.494783,
+          2.149468,
+          0.501619,
+          0.5087,
+          0.502618,
+          0.497868,
+          0.506451,
+          0.506284,
+          0.501408,
+          0.508118,
+          0.499576,
+          0.504492,
+          0.500034,
+          2.142217,
+          0.503659,
+          0.501867,
+          0.510741,
+          0.514908,
+          0.503825,
+          0.503823,
+          0.507535,
+          0.497659,
+          0.498616,
+          0.509493,
+          0.504616,
+          0.503617,
+          0.507284,
+          0.499742,
+          1.138858,
+          0.689115,
+          0.503034,
+          0.504409,
+          0.497702,
+          0.506117,
+          0.500325,
+          0.506909,
+          0.50741,
+          0.509035,
+          0.49645,
+          1.561603,
+          0.501244,
+          0.509909,
+          0.507993,
+          0.501201,
+          0.500535,
+          0.501159,
+          0.507617,
+          0.496993,
+          0.502408,
+          0.498951,
+          0.506826,
+          0.505825,
+          0.507242,
+          0.506701,
+          0.504741,
+          0.493535,
+          1.559685
+        ]
+      },
+      {
+        "arm": "A",
+        "times": [
+          0.986026,
+          0.979986,
+          0.983942,
+          0.97811,
+          0.98757,
+          0.973487,
+          1.582812,
+          0.990235,
+          0.985859,
+          0.985027,
+          0.986694,
+          0.978652,
+          0.987443,
+          0.970652,
+          2.028636,
+          0.981067,
+          0.983568,
+          0.976567,
+          0.97786,
+          0.976277,
+          0.975026,
+          1.911096,
+          0.98636,
+          0.987567,
+          0.984068,
+          0.981442,
+          0.978985,
+          0.978819,
+          0.973986,
+          0.978194,
+          0.973569,
+          1.964638,
+          1.220939,
+          0.987611,
+          0.981192,
+          0.984984,
+          0.983526,
+          0.986109,
+          0.97761,
+          1.975012,
+          0.983484,
+          0.984985,
+          0.989609,
+          0.980153,
+          0.981193,
+          0.985529,
+          0.970777,
+          1.610683,
+          0.976983,
+          0.984569,
+          0.983402,
+          0.98515,
+          0.983527,
+          0.984861,
+          0.977611,
+          0.970319,
+          1.456562,
+          0.987567,
+          0.979068,
+          0.978944
+        ]
+      }
+    ],
+    "wholeGame": {
+      "A0": [
+        {
+          "uptimeS": 20.024,
+          "frames": 298,
+          "windowMs": 5000.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 5.1,
+          "frameMsP99": 6.1,
+          "frameMsMax": 6.4,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 19.6,
+          "intervalMsP99": 23.200001,
+          "intervalMsMax": 70.800003,
+          "gpuMsP50": 6.436485,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 124,
+            "triangles": 6448205,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 150708.510067
+        },
+        {
+          "uptimeS": 25.024,
+          "frames": 300,
+          "windowMs": 5000,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.1,
+          "frameMsP99": 4.1,
+          "frameMsMax": 5.2,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 19.4,
+          "intervalMsP99": 21.299999,
+          "intervalMsMax": 23.6,
+          "gpuMsP50": 7.326305,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 125,
+            "triangles": 6461468,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 148586.613333
+        },
+        {
+          "uptimeS": 30.04,
+          "frames": 301,
+          "windowMs": 5016,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 3,
+          "frameMsP95": 5.1,
+          "frameMsP99": 6.6,
+          "frameMsMax": 8,
+          "intervalMsP50": 16.6,
+          "intervalMsP95": 19.4,
+          "intervalMsP99": 20.9,
+          "intervalMsMax": 22.4,
+          "gpuMsP50": 9.438357,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 125,
+            "triangles": 6583906,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 177321.833887
+        },
+        {
+          "uptimeS": 35.0548,
+          "frames": 301,
+          "windowMs": 5014.8,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.4,
+          "frameMsP95": 3.5,
+          "frameMsP99": 4.2,
+          "frameMsMax": 4.8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.799999,
+          "intervalMsP99": 20.799999,
+          "intervalMsMax": 22.299999,
+          "gpuMsP50": 8.563829,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 127,
+            "triangles": 6545010,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 168608
+        }
+      ],
+      "B1": [
+        {
+          "uptimeS": 40.0549,
+          "frames": 300,
+          "windowMs": 5000.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.4,
+          "frameMsP95": 3.7,
+          "frameMsP99": 4.9,
+          "frameMsMax": 5.8,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.6,
+          "intervalMsP99": 20.6,
+          "intervalMsMax": 21.700001,
+          "gpuMsP50": 9.540021,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 128,
+            "triangles": 5434000,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 172377.92
+        },
+        {
+          "uptimeS": 45.055,
+          "frames": 300,
+          "windowMs": 5000.1,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.4,
+          "frameMsP95": 3.4,
+          "frameMsP99": 3.9,
+          "frameMsMax": 6.4,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.6,
+          "intervalMsP99": 18.700001,
+          "intervalMsMax": 21.799999,
+          "gpuMsP50": 9.535439,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 132,
+            "triangles": 5499838,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 168040.933333
+        },
+        {
+          "uptimeS": 50.0716,
+          "frames": 301,
+          "windowMs": 5016.6,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.5,
+          "frameMsP95": 3.4,
+          "frameMsP99": 4.4,
+          "frameMsMax": 5.7,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.5,
+          "intervalMsP99": 19.5,
+          "intervalMsMax": 21.9,
+          "gpuMsP50": 7.471887,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 132,
+            "triangles": 5496614,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 172438.059801
+        },
+        {
+          "uptimeS": 55.0718,
+          "frames": 300,
+          "windowMs": 5000.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.6,
+          "frameMsP95": 4.1,
+          "frameMsP99": 5.6,
+          "frameMsMax": 7.7,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18,
+          "intervalMsP99": 19.200001,
+          "intervalMsMax": 21.1,
+          "gpuMsP50": 8.353914,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 131,
+            "triangles": 5479380,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 164816.546667
+        }
+      ],
+      "B2": [
+        {
+          "uptimeS": 60.0718,
+          "frames": 300,
+          "windowMs": 5000,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.2,
+          "frameMsP99": 4.2,
+          "frameMsMax": 5.2,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 17.9,
+          "intervalMsP99": 19,
+          "intervalMsMax": 26.6,
+          "gpuMsP50": 7.552385,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 131,
+            "triangles": 5477530,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 188852.586667
+        },
+        {
+          "uptimeS": 65.0885,
+          "frames": 301,
+          "windowMs": 5016.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.7,
+          "frameMsP99": 5,
+          "frameMsMax": 6.4,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.700001,
+          "intervalMsP99": 23.5,
+          "intervalMsMax": 24.1,
+          "gpuMsP50": 8.354623,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 128,
+            "triangles": 5464798,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 157751.973422
+        },
+        {
+          "uptimeS": 70.0885,
+          "frames": 300,
+          "windowMs": 5000,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.5,
+          "frameMsP95": 4.4,
+          "frameMsP99": 5.2,
+          "frameMsMax": 5.3,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 18.700001,
+          "intervalMsP99": 19.700001,
+          "intervalMsMax": 21,
+          "gpuMsP50": 7.884339,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 128,
+            "triangles": 5461006,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 162214.893333
+        },
+        {
+          "uptimeS": 75.1082,
+          "frames": 301,
+          "windowMs": 5019.7,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.3,
+          "frameMsP95": 3.4,
+          "frameMsP99": 4.3,
+          "frameMsMax": 5.7,
+          "intervalMsP50": 16.700001,
+          "intervalMsP95": 20.5,
+          "intervalMsP99": 22.700001,
+          "intervalMsMax": 23.6,
+          "gpuMsP50": 7.492594,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 126,
+            "triangles": 5458224,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 168438.418605
+        }
+      ],
+      "A3": [
+        {
+          "uptimeS": 80.1244,
+          "frames": 301,
+          "windowMs": 5016.2,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.3,
+          "frameMsP95": 5,
+          "frameMsP99": 6.5,
+          "frameMsMax": 7.4,
+          "intervalMsP50": 16.200001,
+          "intervalMsP95": 22.4,
+          "intervalMsP99": 22.9,
+          "intervalMsMax": 24.5,
+          "gpuMsP50": 8.403954,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 127,
+            "triangles": 6568970,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 167068.850498
+        },
+        {
+          "uptimeS": 85.1367,
+          "frames": 301,
+          "windowMs": 5012.3,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 0,
+          "frameMsP50": 2.2,
+          "frameMsP95": 4.2,
+          "frameMsP99": 6.4,
+          "frameMsMax": 6.9,
+          "intervalMsP50": 16.1,
+          "intervalMsP95": 21.299999,
+          "intervalMsP99": 22.4,
+          "intervalMsMax": 22.799999,
+          "gpuMsP50": 7.914046,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 129,
+            "triangles": 6593862,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 171943.906977
+        },
+        {
+          "uptimeS": 90.1376,
+          "frames": 300,
+          "windowMs": 5000.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 5,
+          "frameMsP50": 2.4,
+          "frameMsP95": 6.1,
+          "frameMsP99": 7.3,
+          "frameMsMax": 8.2,
+          "intervalMsP50": 15.6,
+          "intervalMsP95": 20.9,
+          "intervalMsP99": 22.5,
+          "intervalMsMax": 24.799999,
+          "gpuMsP50": 8.058501,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 129,
+            "triangles": 6662820,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 186841.28
+        },
+        {
+          "uptimeS": 95.1385,
+          "frames": 300,
+          "windowMs": 5000.9,
+          "frameBudgetMs": 7.142857,
+          "workOverBudgetFrames": 1,
+          "frameMsP50": 2.5,
+          "frameMsP95": 3.8,
+          "frameMsP99": 6.6,
+          "frameMsMax": 13.799999,
+          "intervalMsP50": 15.6,
+          "intervalMsP95": 21,
+          "intervalMsP99": 22.1,
+          "intervalMsMax": 22.299999,
+          "gpuMsP50": 8.509746,
+          "counters": {
+            "pixelWidth": 1200,
+            "pixelHeight": 900,
+            "cameraDistance": 80,
+            "drawCalls": 130,
+            "triangles": 6670348,
+            "geometries": 248,
+            "textures": 202,
+            "programs": 164
+          },
+          "focus": true,
+          "visible": true,
+          "held": false,
+          "pending": 0,
+          "eye": [
+            110.213237,
+            45.886115,
+            110.213237
+          ],
+          "target": [
+            63.875,
+            0,
+            63.875
+          ],
+          "uploadBytesPerFrame": 178044.866667
+        }
+      ]
+    }
+  },
+  "graphics": {
+    "gfxA2": {
+      "nanChannels": [
+        [
+          2048,
+          2048,
+          256
+        ],
+        [
+          2048,
+          2048,
+          0
+        ],
+        [
+          1200,
+          900,
+          0
+        ],
+        [
+          600,
+          450,
+          16768
+        ]
+      ],
+      "fireUploadBytes": [
+        0,
+        606208,
+        606208,
+        606208,
+        606208,
+        606208,
+        606208,
+        606208
+      ],
+      "fireWrites": [
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ]
+      ],
+      "hashes": {
+        "wheel": "68ec425179b6ef7009a1f211a5a4399d00c66b1feb11fa842b49ac67e605c9ce",
+        "world": "11347379904d5e70080fa156c4b57564ab5a703110ae802c981aabd60e8f2263",
+        "view": "68ec425179b6ef7009a1f211a5a4399d00c66b1feb11fa842b49ac67e605c9ce",
+        "burn": "0f396b883a22678eefa631e95a0c1ced8e2c76cbc40d053fe4c51977782177b5"
+      }
+    },
+    "gasB": {
+      "nanChannels": [
+        [
+          2048,
+          2048,
+          0
+        ],
+        [
+          2048,
+          2048,
+          0
+        ],
+        [
+          1200,
+          900,
+          0
+        ],
+        [
+          600,
+          450,
+          0
+        ]
+      ],
+      "fireUploadBytes": [
+        0,
+        606208,
+        606208,
+        606208,
+        606208,
+        606208,
+        606208,
+        606208
+      ],
+      "fireWrites": [
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          8192,
+          8192
+        ],
+        [
+          131072,
+          131072
+        ]
+      ],
+      "hashes": {
+        "wheel": "f7d670444f85b32e4124bae9c67b104041a6b91dd1097f3aff188b23e01166a2",
+        "world": "430f824b338c812cd2b06336ea4c47ff96cce8a6b8bde54b5bf84896c9c21d77",
+        "view": "f7d670444f85b32e4124bae9c67b104041a6b91dd1097f3aff188b23e01166a2",
+        "burn": "0f396b883a22678eefa631e95a0c1ced8e2c76cbc40d053fe4c51977782177b5"
+      }
+    },
+    "gfxB": {
+      "nanChannels": [
+        [
+          2048,
+          2048,
+          0
+        ],
+        [
+          2048,
+          2048,
+          0
+        ],
+        [
+          1200,
+          900,
+          0
+        ],
+        [
+          600,
+          450,
+          0
+        ]
+      ],
+      "fireUploadBytes": [
+        0,
+        296,
+        296,
+        296,
+        296,
+        296,
+        296,
+        296
+      ],
+      "fireWrites": [
+        [
+          8192,
+          4
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          131072,
+          64
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          131072,
+          64
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          131072,
+          64
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          8192,
+          4
+        ],
+        [
+          131072,
+          64
+        ]
+      ],
+      "hashes": {
+        "wheel": "f7d670444f85b32e4124bae9c67b104041a6b91dd1097f3aff188b23e01166a2",
+        "world": "430f824b338c812cd2b06336ea4c47ff96cce8a6b8bde54b5bf84896c9c21d77",
+        "view": "f7d670444f85b32e4124bae9c67b104041a6b91dd1097f3aff188b23e01166a2",
+        "burn": "0f396b883a22678eefa631e95a0c1ced8e2c76cbc40d053fe4c51977782177b5"
+      }
+    }
+  },
+  "terrain": {
+    "fieldA": {
+      "blocks": [
+        {
+          "mode": "all",
+          "times": [
+            34.6,
+            34.7,
+            34.3,
+            34.4,
+            34,
+            34.4,
+            34.1,
+            34.4,
+            34.4,
+            34.3
+          ],
+          "reads": 36745,
+          "frac": 14683,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        },
+        {
+          "mode": "local",
+          "times": [
+            6.5,
+            7,
+            6.6,
+            6.9,
+            6.6,
+            6.4,
+            6.7,
+            6.4,
+            6.5,
+            7
+          ],
+          "reads": 8799,
+          "frac": 1012,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        }
+      ],
+      "field": {
+        "drawn": 101761,
+        "times": [
+          74.5,
+          79.6,
+          74,
+          73.9
+        ],
+        "hash": "202.95.97.26.86.89.170.152.213.109.133.69.242.156.116.68.73.216.50.28.199.122.178.242.118.209.65.157.79.210.121.32"
+      }
+    },
+    "fieldB": {
+      "blocks": [
+        {
+          "mode": "all",
+          "times": [
+            23.7,
+            25.3,
+            25.3,
+            23.8,
+            24.7,
+            23.7,
+            24,
+            23.8,
+            22.8,
+            22.9
+          ],
+          "reads": 36745,
+          "frac": 14683,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        },
+        {
+          "mode": "local",
+          "times": [
+            4,
+            3.4,
+            3.2,
+            3.2,
+            3.3,
+            3.5,
+            3.6,
+            4.4,
+            4.5,
+            6.6
+          ],
+          "reads": 8799,
+          "frac": 1012,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        }
+      ],
+      "field": {
+        "drawn": 101761,
+        "times": [
+          19.5,
+          20.2,
+          19.8,
+          20.2
+        ],
+        "hash": "202.95.97.26.86.89.170.152.213.109.133.69.242.156.116.68.73.216.50.28.199.122.178.242.118.209.65.157.79.210.121.32"
+      }
+    },
+    "fieldB2": {
+      "blocks": [
+        {
+          "mode": "all",
+          "times": [
+            23.1,
+            23.5,
+            23.1,
+            23.4,
+            23.2,
+            23.1,
+            23.7,
+            22.9,
+            23.1,
+            23.4
+          ],
+          "reads": 36745,
+          "frac": 14683,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        },
+        {
+          "mode": "local",
+          "times": [
+            3.3,
+            3.1,
+            3.2,
+            3.6,
+            3.1,
+            3.4,
+            3.2,
+            3.1,
+            3.2,
+            4.5
+          ],
+          "reads": 8799,
+          "frac": 1012,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        }
+      ],
+      "field": {
+        "drawn": 101761,
+        "times": [
+          19.7,
+          20.5,
+          20.5,
+          20.2
+        ],
+        "hash": "202.95.97.26.86.89.170.152.213.109.133.69.242.156.116.68.73.216.50.28.199.122.178.242.118.209.65.157.79.210.121.32"
+      }
+    },
+    "fieldA2": {
+      "blocks": [
+        {
+          "mode": "all",
+          "times": [
+            34.6,
+            35.7,
+            35.5,
+            35.3,
+            35.6,
+            35,
+            34.7,
+            35.9,
+            35.4,
+            35.1
+          ],
+          "reads": 36745,
+          "frac": 14683,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        },
+        {
+          "mode": "local",
+          "times": [
+            6.4,
+            6.9,
+            6.6,
+            6.9,
+            7.1,
+            10.8,
+            6.8,
+            6.5,
+            6.8,
+            6.6
+          ],
+          "reads": 8799,
+          "frac": 1012,
+          "sites": 133,
+          "skiffs": 14,
+          "pending": 188,
+          "hash": "142.112.76.193.152.88.135.236.125.124.144.92.172.34.234.94.154.239.147.23.185.49.130.158.166.39.74.158.121.209.97.31"
+        }
+      ],
+      "field": {
+        "drawn": 101761,
+        "times": [
+          73.9,
+          74.8,
+          74.8,
+          75.1
+        ],
+        "hash": "202.95.97.26.86.89.170.152.213.109.133.69.242.156.116.68.73.216.50.28.199.122.178.242.118.209.65.157.79.210.121.32"
+      }
+    }
+  },
+  "buildings": {
+    "buildingsA2": [
+      {
+        "tier": "low",
+        "parts": 65,
+        "perPartDigest": "4921af6985d2ef6c2c768deaba027adce1cde918a11524cf21a2bbf48fab8c5e",
+        "unique": 124,
+        "mipmapBytes": 120239008
+      },
+      {
+        "tier": "original",
+        "parts": 65,
+        "perPartDigest": "d20a9e06dfb34e7cb23202e204266942b529261ac7f20cae4f60555a18ebbd42",
+        "unique": 124,
+        "mipmapBytes": 480949152
+      },
+      {
+        "tier": "original",
+        "parts": 65,
+        "perPartDigest": "d20a9e06dfb34e7cb23202e204266942b529261ac7f20cae4f60555a18ebbd42",
+        "unique": 124,
+        "mipmapBytes": 480949152
+      },
+      {
+        "tier": "low",
+        "parts": 65,
+        "perPartDigest": "4921af6985d2ef6c2c768deaba027adce1cde918a11524cf21a2bbf48fab8c5e",
+        "unique": 124,
+        "mipmapBytes": 120239008
+      }
+    ],
+    "buildingsB": [
+      {
+        "tier": "low",
+        "parts": 65,
+        "perPartDigest": "4921af6985d2ef6c2c768deaba027adce1cde918a11524cf21a2bbf48fab8c5e",
+        "unique": 109,
+        "mipmapBytes": 99267088
+      },
+      {
+        "tier": "original",
+        "parts": 65,
+        "perPartDigest": "d20a9e06dfb34e7cb23202e204266942b529261ac7f20cae4f60555a18ebbd42",
+        "unique": 109,
+        "mipmapBytes": 397062672
+      },
+      {
+        "tier": "original",
+        "parts": 65,
+        "perPartDigest": "d20a9e06dfb34e7cb23202e204266942b529261ac7f20cae4f60555a18ebbd42",
+        "unique": 109,
+        "mipmapBytes": 397062672
+      },
+      {
+        "tier": "low",
+        "parts": 65,
+        "perPartDigest": "4921af6985d2ef6c2c768deaba027adce1cde918a11524cf21a2bbf48fab8c5e",
+        "unique": 109,
+        "mipmapBytes": 99267088
+      }
+    ]
+  },
+  "hud": {
+    "layoutA": [
+      {
+        "width": 320,
+        "height": 640,
+        "buttons": 23,
+        "missed": [
+          "Nudge tool",
+          "Drag tool",
+          "Hard edge",
+          "Sculpt direction: Raise"
+        ],
+        "settingsHeight": 148
+      },
+      {
+        "width": 360,
+        "height": 780,
+        "buttons": 23,
+        "missed": [
+          "Drag tool",
+          "Carve tool",
+          "Sculpt direction: Raise"
+        ],
+        "settingsHeight": 288
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "buttons": 23,
+        "missed": [
+          "Carve tool",
+          "Sculpt direction: Raise"
+        ],
+        "settingsHeight": 352
+      },
+      {
+        "width": 568,
+        "height": 320,
+        "buttons": 23,
+        "missed": [
+          "Sculpt direction: Raise",
+          "Restart client and server",
+          "Performance meter",
+          "Admin: world events"
+        ],
+        "settingsHeight": 26
+      },
+      {
+        "width": 640,
+        "height": 360,
+        "buttons": 23,
+        "missed": [
+          "Performance meter",
+          "Admin: world events"
+        ],
+        "settingsHeight": 26
+      },
+      {
+        "width": 768,
+        "height": 1024,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 532
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "buttons": 23,
+        "missed": [
+          "Performance meter",
+          "Admin: world events"
+        ],
+        "settingsHeight": 26
+      },
+      {
+        "width": 965,
+        "height": 430,
+        "buttons": 23,
+        "missed": [
+          "Admin: world events"
+        ],
+        "settingsHeight": 26
+      },
+      {
+        "width": 1024,
+        "height": 768,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 276
+      },
+      {
+        "width": 1280,
+        "height": 800,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 308
+      }
+    ],
+    "finalHUD": [
+      {
+        "width": 320,
+        "height": 568,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 544,
+        "scroll": [
+          294,
+          294,
+          1018,
+          1018
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 321,
+        "height": 568,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 544,
+        "scroll": [
+          295,
+          295,
+          1018,
+          1018
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 360,
+        "height": 780,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 756,
+        "scroll": [
+          334,
+          334,
+          793,
+          793
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 375,
+        "height": 667,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 643,
+        "scroll": [
+          349,
+          349,
+          888,
+          888
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 384,
+        "height": 640,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 616,
+        "scroll": [
+          358,
+          358,
+          915,
+          915
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 820,
+        "scroll": [
+          364,
+          364,
+          711,
+          711
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 393,
+        "height": 852,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 828,
+        "scroll": [
+          367,
+          367,
+          703,
+          703
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 412,
+        "height": 915,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 891,
+        "scroll": [
+          378,
+          378,
+          640,
+          640
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 430,
+        "height": 932,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 908,
+        "scroll": [
+          378,
+          378,
+          623,
+          623
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 568,
+        "height": 320,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 296,
+        "scroll": [
+          378,
+          378,
+          1235,
+          1235
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 600,
+        "height": 800,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 776,
+        "scroll": [
+          378,
+          378,
+          755,
+          755
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 601,
+        "height": 800,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 776,
+        "scroll": [
+          378,
+          378,
+          755,
+          755
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 640,
+        "height": 360,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 336,
+        "scroll": [
+          378,
+          378,
+          1195,
+          1195
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 667,
+        "height": 375,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 351,
+        "scroll": [
+          378,
+          378,
+          1180,
+          1180
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 768,
+        "height": 1024,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 1000,
+        "scroll": [
+          378,
+          378,
+          531,
+          531
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 812,
+        "height": 375,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 351,
+        "scroll": [
+          378,
+          378,
+          1180,
+          1180
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 820,
+        "height": 375,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 351,
+        "scroll": [
+          378,
+          378,
+          1180,
+          1180
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 821,
+        "height": 380,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 356,
+        "scroll": [
+          378,
+          378,
+          1134,
+          1134
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 844,
+        "height": 390,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 366,
+        "scroll": [
+          378,
+          378,
+          1124,
+          1124
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 853,
+        "height": 393,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 369,
+        "scroll": [
+          378,
+          378,
+          1121,
+          1121
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 965,
+        "height": 430,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 406,
+        "scroll": [
+          378,
+          378,
+          1084,
+          1084
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 1024,
+        "height": 768,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 744,
+        "scroll": [
+          378,
+          378,
+          746,
+          746
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 1025,
+        "height": 720,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 696,
+        "scroll": [
+          378,
+          378,
+          794,
+          794
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 1280,
+        "height": 800,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 308,
+        "scroll": [
+          372,
+          372,
+          1182,
+          1182
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      },
+      {
+        "width": 1366,
+        "height": 768,
+        "buttons": 23,
+        "missed": [],
+        "settingsHeight": 276,
+        "scroll": [
+          415,
+          415,
+          1214,
+          1214
+        ],
+        "dismissed": true,
+        "modes": {
+          "Smooth": {
+            "count": 20,
+            "misses": []
+          },
+          "Nudge": {
+            "count": 21,
+            "misses": []
+          },
+          "Carve": {
+            "count": 20,
+            "misses": []
+          },
+          "Drag": {
+            "count": 20,
+            "misses": []
+          },
+          "Stamp": {
+            "count": 23,
+            "misses": []
+          }
+        }
+      }
+    ],
+    "compactFollowup": [
+      {
+        "size": "480x230",
+        "previousLeft": -172,
+        "left": 88,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "568x230",
+        "previousLeft": -84,
+        "left": 176,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "600x245",
+        "previousLeft": -52,
+        "left": 208,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "640x243",
+        "previousLeft": -12,
+        "left": 248,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "670x230",
+        "previousLeft": 18,
+        "left": 278,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "480x320",
+        "previousLeft": -68,
+        "left": 88,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "390x320",
+        "previousLeft": -144,
+        "left": 12,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "844x390",
+        "previousLeft": 348,
+        "left": 348,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "320x568",
+        "previousLeft": 12,
+        "left": 12,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "390x844",
+        "previousLeft": 12,
+        "left": 12,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "812x375",
+        "previousLeft": 316,
+        "left": 420,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "1024x768",
+        "previousLeft": 580,
+        "left": 580,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      }
+    ]
+  }
+}

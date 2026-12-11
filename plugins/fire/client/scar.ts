@@ -29,7 +29,7 @@ import {
 import { CELL_WORLD_SIZE } from '@terrace/shared';
 import { FIRE_FLAME_INSTANCE_CAP } from '../protocol.ts';
 import { fnoise } from './valueNoise.ts';
-import { instanceMatrix } from '../../../client/src/render/instanceMatrix.ts';
+import { createInstanceUpload, instanceMatrix } from '../../../client/src/render/instanceMatrix.ts';
 import { radianceForDisplay } from '../../../client/src/render/displayRadiance.ts';
 import {
   SMOKE_AFTERLIFE_SECONDS,
@@ -167,6 +167,7 @@ export const createFireScar = (): FireScar => {
   const strengths = new InstancedBufferAttribute(new Float32Array(SCAR_CAP), 1);
   geometry.setAttribute('aSeed', seeds);
   geometry.setAttribute('aStrength', strengths);
+  const upload = createInstanceUpload(mesh, seeds, strengths);
 
   const scars = new Map<number, BurnScar>();
 
@@ -253,10 +254,7 @@ export const createFireScar = (): FireScar => {
         drawn++;
       }
 
-      mesh.count = drawn;
-      mesh.instanceMatrix.needsUpdate = true;
-      seeds.needsUpdate = true;
-      strengths.needsUpdate = true;
+      upload(drawn);
     },
 
     refreshGround(groundAt: DrawnGroundAt): void {
