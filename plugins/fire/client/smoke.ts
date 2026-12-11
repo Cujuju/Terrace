@@ -42,7 +42,7 @@ import {
 } from 'three/tsl';
 import { FIRE_FLAME_INSTANCE_CAP } from '../protocol.ts';
 import { fnoise, hash21 } from './valueNoise.ts';
-import { instanceMatrix } from '../../../client/src/render/instanceMatrix.ts';
+import { createInstanceUpload, instanceMatrix } from '../../../client/src/render/instanceMatrix.ts';
 import { radianceForDisplay } from '../../../client/src/render/displayRadiance.ts';
 import { evictFaintest } from './faintestEviction.ts';
 import type { FireInstance } from './flames/types.ts';
@@ -280,6 +280,7 @@ export const createFireSmoke = (): FireSmoke => {
   const strengths = new InstancedBufferAttribute(new Float32Array(SMOKE_COLUMN_CAP), 1);
   geometry.setAttribute('aSeed', seeds);
   geometry.setAttribute('aStrength', strengths);
+  const upload = createInstanceUpload(mesh, seeds, strengths);
 
   const columns = new Map<number, SmokeColumn>();
 
@@ -370,10 +371,7 @@ export const createFireSmoke = (): FireSmoke => {
         drawn++;
       }
 
-      mesh.count = drawn;
-      mesh.instanceMatrix.needsUpdate = true;
-      seeds.needsUpdate = true;
-      strengths.needsUpdate = true;
+      upload(drawn);
     },
 
     clear(): void {

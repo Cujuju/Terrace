@@ -496,7 +496,9 @@ function gasPattern(rf: Node<'vec2'>): GasPattern {
   const s = log(r.add(S_LOG_EPS));
   const wobble = fbmLow(rf.div(WOBBLE_SCALE).add(vec2(3.0, 8.0))).sub(0.5).mul(2.0 * ARM_WOBBLE);
   const phase = th.mul(ARMS).sub(s.mul(WIND)).add(wobble);
-  const arm = mix(pow(float(0.5).add(cos(phase).mul(0.5)), ARM_SHARPNESS), 1.0, ARM_BLEED);
+  // Metal can undershoot -1 at a cosine trough. A negative fractional power poisons the bake and every coarser mip.
+  const armWeight = max(0, float(0.5).add(cos(phase).mul(0.5)));
+  const arm = mix(pow(armWeight, ARM_SHARPNESS), 1.0, ARM_BLEED);
   // Unwind by minus the arm's own twist so the wound angle is constant along an arm.
   const wound = rot(rf, s.mul(WIND).sub(wobble).div(ARMS).negate());
   const thw = atan(wound.y, wound.x);
@@ -981,7 +983,7 @@ export function createCelestialVoid(
     renderer.setRenderTarget(previousTarget, previousCubeFace, previousMipmap);
   };
 
-  let starPoints: Sprite[] = [];
+  let starPoints: { points: Sprite; count: number; viewCount: number }[] = [];
 
   const createStarPoints = (): void => {
     if (gasTarget === null) {
@@ -991,8 +993,11 @@ export function createCelestialVoid(
     const { renderer } = viewport;
     renderer.getDrawingBufferSize(drawingBuffer);
     const pointSizeMax = uniform(Math.max(drawingBuffer.x, drawingBuffer.y));
+    const eye = viewAnchorFrame('wheel').origin;
     starPoints = STAR_GRIDS.map((spec, grid) => {
-      const buffers = generateStarGrid(spec);
+      // At the deepest star, the fade cone reaches farthest. Rotation preserves distance from the hub.
+      const viewRadius = Math.hypot(eye.x, eye.y) + (eye.z + spec.depth) * FADE_GROUND_REACH;
+      const buffers = generateStarGrid(spec, viewRadius);
       const starGeometry = new PlaneGeometry(STAR_SPRITE_QUAD_SIZE, STAR_SPRITE_QUAD_SIZE);
       starGeometry.setAttribute('starPosition', new InstancedBufferAttribute(buffers.position, 3));
       starGeometry.setAttribute('starShape', new InstancedBufferAttribute(buffers.shape, 3));
@@ -1012,14 +1017,14 @@ export function createCelestialVoid(
       // The typings take SpriteMaterial alone; three's Sprite takes a SpriteNodeMaterial too.
       const points = new Sprite(material as unknown as SpriteMaterial);
       points.geometry = starGeometry;
-      points.count = buffers.count;
+      points.count = anchor === 'view' ? buffers.viewCount : buffers.count;
       points.frustumCulled = false;
       points.matrixAutoUpdate = false;
       points.renderOrder = STARS_RENDER_ORDER;
       points.visible = style === 'wheel';
       points.name = `${CORE_RIG_STARS_NAME}-${String(grid)}`;
       viewport.scene.add(points);
-      return points;
+      return { points, count: buffers.count, viewCount: buffers.viewCount };
     });
   };
 
@@ -1031,7 +1036,7 @@ export function createCelestialVoid(
     const focal = u.focal.value;
     const fine =
       origin.z < (focal * res.y) / (STAR_FINE_CELLS_PER_UNIT * CELL_FADE_PX);
-    starPoints.forEach((points, grid) => {
+    starPoints.forEach(({ points }, grid) => {
       points.visible = wheel && (grid === 0 || fine);
     });
   };
@@ -1089,6 +1094,9 @@ export function createCelestialVoid(
     },
     setAnchor(next: VoidAnchor): void {
       anchor = next;
+      for (const { points, count, viewCount } of starPoints) {
+        points.count = anchor === 'view' ? viewCount : count;
+      }
       applyAnchor();
     },
     dispose(): void {
@@ -1105,7 +1113,7 @@ export function createCelestialVoid(
       gasScene?.clear();
       gasScene = null;
       gasCamera = null;
-      for (const points of starPoints) {
+      for (const { points } of starPoints) {
         viewport.scene.remove(points);
         points.geometry.dispose();
         points.material.dispose();
