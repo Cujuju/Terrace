@@ -299,8 +299,14 @@ function bandSolidAt(map: Heightmap, qx: number, qz: number, band: number): bool
 export function drawnBandAt(map: Heightmap, x: number, z: number): number {
   const qx = quantizeDrawnCoord(x);
   const qz = quantizeDrawnCoord(z);
-  const top = highestCornerBand(map, qx, qz);
   const layered = map.columnSpans.size !== 0 && anyCellLayered(map, qx, qz);
+  // At a sample centre the other three weights vanish, and even fanned contours stay clear of the corner.
+  if (!layered && qx % DRAWN_GROUND_COORD_DENOM === 0 && qz % DRAWN_GROUND_COORD_DENOM === 0) {
+    const cx = clampCell(drawnCornerIndex(qx), map.size);
+    const cz = clampCell(drawnCornerIndex(qz), map.size);
+    return drawnBandOfSample(sampleOf(map, cx, cz, TOP_CEILING_FIELD));
+  }
+  const top = highestCornerBand(map, qx, qz);
   // Every corner covers the lowest corner band, so nothing below it needs a test.
   const lowest = layered ? lowestDrawnBandNear(map, qx, qz) : lowestCornerBand(map, qx, qz);
   for (let band = top; band > lowest; band--) {
