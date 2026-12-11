@@ -46,7 +46,7 @@ function PopupHeading(props: { title: string; onClose: () => void }): JSX.Elemen
   return (
     <div class="hud-popup-heading">
       <strong>{props.title}</strong>
-      <button type="button" onClick={props.onClose}>Done</button>
+      <button type="button" onClick={() => props.onClose()}>Done</button>
     </div>
   );
 }
