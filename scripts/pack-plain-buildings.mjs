@@ -1,5 +1,5 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import { baseModelOf } from '../plugins/structures/buildingKinds.ts';
 
@@ -27,20 +27,31 @@ function readModel(path) {
   return { file, json, bin, images };
 }
 
+const materialKeys = ['materials', 'textures', 'samplers'];
+
+function materialDigest({ json, images }) {
+  const hash = createHash('sha256');
+  hash.update(JSON.stringify(materialKeys.map((key) => json[key])));
+  hash.update(JSON.stringify(images.map((image) => image.length)));
+  for (const image of images) hash.update(image);
+  return hash.digest('hex');
+}
+
 function pack(path, source) {
-  const { file, json, bin, images } = readModel(path);
-  if (!json.materials && !json.images) return;
-  const base = readModel(source);
-  const materialKeys = ['materials', 'textures', 'samplers'];
-  if (!images.length || !isDeepStrictEqual(images, base.images) ||
-      materialKeys.some((key) => !isDeepStrictEqual(json[key], base.json[key]))) {
-    throw new Error(`Plain and base materials differ at ${path}`);
+  const model = readModel(path);
+  const { file, json, bin, images } = model;
+  const packed = !json.materials && !json.images;
+  const digest = materialDigest(readModel(source));
+  const original = packed ? json.extras?.sharedMaterialSha256 : materialDigest(model);
+  if (original !== digest) {
+    throw new Error(`Material mismatch at ${path}. Refresh both exports before packing.`);
   }
+  if (packed) return;
 
   // The authored exporter places all geometry first, then one buffer view per KTX2 map.
   const first = json.bufferViews.length - images.length;
   const primitives = json.meshes.flatMap((mesh) => mesh.primitives);
-  if (json.buffers.length !== 1 || primitives.length !== 1 || primitives[0].material !== 0 ||
+  if (!images.length || json.buffers.length !== 1 || primitives.length !== 1 || primitives[0].material !== 0 ||
       json.images.some((image, i) => image.bufferView !== first + i || image.mimeType !== 'image/ktx2') ||
       json.accessors.some((a) => a.bufferView >= first || a.sparse) ||
       json.extensionsUsed.some((ext) => ext !== TEXTURE_EXTENSION)) {
@@ -52,6 +63,7 @@ function pack(path, source) {
   }
   json.bufferViews.length = first;
   json.buffers[0].byteLength = geometryLength;
+  json.extras = { ...json.extras, sharedMaterialSha256: digest };
   for (const key of [...materialKeys, 'images', 'extensionsUsed', 'extensionsRequired']) delete json[key];
   delete primitives[0].material;
 
