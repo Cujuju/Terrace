@@ -654,6 +654,10 @@ body {
   max-height: calc(100vh - var(--hud-strip-inset) - var(--hud-strip-top-margin));
 }
 
+.hud-popup-heading {
+  display: none;
+}
+
 .hud-settings > * {
   pointer-events: auto;
 }
@@ -2516,7 +2520,7 @@ button.world-header {
   }
 
   .hud-settings-popup:not(.hud-connection-popup) {
-    max-width: min(380px, 100vw - 2 * var(--hud-side-inset) - var(--hud-action-size) - var(--hud-action-gap));
+    max-width: min(380px, 100vw - 2 * var(--hud-side-inset));
   }
 }
 
@@ -2605,9 +2609,34 @@ button.world-header {
   .hud-settings-popup {
     position: fixed;
     bottom: var(--hud-strip-inset);
-    right: calc(var(--hud-side-inset) + var(--hud-action-size) + var(--hud-action-gap));
+    right: var(--hud-side-inset);
     min-width: 0;
-    max-width: calc(100vw - 2 * var(--hud-side-inset) - var(--hud-action-size) - var(--hud-action-gap));
+    padding-top: 0;
+    max-width: calc(100vw - 2 * var(--hud-side-inset));
+  }
+
+  /* A wrapping rail can put the original toggle behind the popup. */
+  .hud-popup-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--hud-bg);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--hud-border);
+    margin-bottom: 8px;
+  }
+
+  .hud-popup-heading button {
+    min-height: var(--hud-action-size);
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--hud-accent);
+    font: inherit;
+    cursor: pointer;
   }
 
   .hud-bottom-center,
@@ -2623,11 +2652,7 @@ button.world-header {
 
 /* The touch row fits at 388px with 340px of controls, two 6px gaps and 36px of insets. */
 @media (max-width: 387px) {
-  .hud-settings-popup {
-    padding-inline: 8px;
-  }
-
-  .brush-picker:first-child {
+  .brush-picker:first-child:has(+ .brush-picker) {
     flex: 1 0 100%;
     box-sizing: border-box;
     justify-content: space-around;
