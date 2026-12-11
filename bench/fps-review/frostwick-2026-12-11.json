@@ -5475,8 +5475,8 @@
         "scroll": [
           378,
           378,
-          1194,
-          1194
+          1235,
+          1235
         ],
         "dismissed": true,
         "modes": {
@@ -5547,8 +5547,8 @@
         "scroll": [
           378,
           378,
-          714,
-          714
+          755,
+          755
         ],
         "dismissed": true,
         "modes": {
@@ -5583,8 +5583,8 @@
         "scroll": [
           378,
           378,
-          1154,
-          1154
+          1195,
+          1195
         ],
         "dismissed": true,
         "modes": {
@@ -5619,8 +5619,8 @@
         "scroll": [
           378,
           378,
-          1139,
-          1139
+          1180,
+          1180
         ],
         "dismissed": true,
         "modes": {
@@ -5655,8 +5655,8 @@
         "scroll": [
           378,
           378,
-          490,
-          490
+          531,
+          531
         ],
         "dismissed": true,
         "modes": {
@@ -5691,8 +5691,8 @@
         "scroll": [
           378,
           378,
-          1139,
-          1139
+          1180,
+          1180
         ],
         "dismissed": true,
         "modes": {
@@ -5727,8 +5727,8 @@
         "scroll": [
           378,
           378,
-          1139,
-          1139
+          1180,
+          1180
         ],
         "dismissed": true,
         "modes": {
@@ -6041,6 +6041,128 @@
             "misses": []
           }
         }
+      }
+    ],
+    "compactFollowup": [
+      {
+        "size": "480x230",
+        "previousLeft": -172,
+        "left": 88,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "568x230",
+        "previousLeft": -84,
+        "left": 176,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "600x245",
+        "previousLeft": -52,
+        "left": 208,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "640x243",
+        "previousLeft": -12,
+        "left": 248,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "670x230",
+        "previousLeft": 18,
+        "left": 278,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "480x320",
+        "previousLeft": -68,
+        "left": 88,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "390x320",
+        "previousLeft": -144,
+        "left": 12,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "844x390",
+        "previousLeft": 348,
+        "left": 348,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "320x568",
+        "previousLeft": 12,
+        "left": 12,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "390x844",
+        "previousLeft": 12,
+        "left": 12,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "812x375",
+        "previousLeft": 316,
+        "left": 420,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
+      },
+      {
+        "size": "1024x768",
+        "previousLeft": 580,
+        "left": 580,
+        "trigger": true,
+        "dismissed": true,
+        "scrolled": true,
+        "controls": 104,
+        "misses": []
       }
     ]
   }

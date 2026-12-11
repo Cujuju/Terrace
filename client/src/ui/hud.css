@@ -2606,6 +2606,78 @@ button.world-header {
     --hud-action-gap: 6px;
   }
 
+  .hud-bottom-center,
+  .hud-gauges {
+    grid-row: 2;
+  }
+
+  .hud-modeler {
+    grid-row: 3;
+    justify-self: stretch;
+  }
+}
+
+/* The touch row fits at 388px with 340px of controls, two 6px gaps and 36px of insets. */
+@media (max-width: 387px) {
+  .brush-picker:first-child:has(+ .brush-picker) {
+    flex: 1 0 100%;
+    box-sizing: border-box;
+    justify-content: space-around;
+  }
+}
+
+@media (max-width: 600px) and (orientation: landscape) {
+  .hud-anchor-top-left { left: 8px; }
+  .hud-version { font-size: 9px; }
+}
+
+@media (max-width: 547px) and (orientation: landscape) {
+  .hud-panel--compact {
+    padding-inline: 6px;
+  }
+
+  .hud-panel--compact .hud-label {
+    width: auto;
+  }
+
+  .hud-top-center {
+    left: auto;
+    right: var(--hud-side-inset);
+    transform: none;
+  }
+
+  .hud-version {
+    left: 8px;
+    right: auto;
+    top: 56px;
+    align-items: start;
+  }
+}
+
+/* A 368px brush, three 44px action columns, gaps and insets need 548px.
+   Below 320px tall the second slider can also push the gear out of view. */
+@media (max-width: 547px) and (orientation: landscape), (max-width: 820px) and (max-height: 319px) {
+  .hud-bottom-strip {
+    top: auto;
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    pointer-events: auto;
+  }
+
+  .hud-bottom-strip :is(.hud-modeler, .hud-bottom-center, .hud-settings, .hud-gauges) {
+    flex: none;
+    max-width: none;
+  }
+
+  .hud-settings {
+    grid-template-rows: repeat(2, var(--hud-action-size));
+    max-height: none;
+  }
+}
+
+/* Keep dialogs inside the viewport even if the action rail wraps or scrolls. */
+@media (max-width: 820px), (max-height: 319px) {
   .hud-settings-popup {
     position: fixed;
     bottom: var(--hud-strip-inset);
@@ -2638,28 +2710,4 @@ button.world-header {
     font: inherit;
     cursor: pointer;
   }
-
-  .hud-bottom-center,
-  .hud-gauges {
-    grid-row: 2;
-  }
-
-  .hud-modeler {
-    grid-row: 3;
-    justify-self: stretch;
-  }
-}
-
-/* The touch row fits at 388px with 340px of controls, two 6px gaps and 36px of insets. */
-@media (max-width: 387px) {
-  .brush-picker:first-child:has(+ .brush-picker) {
-    flex: 1 0 100%;
-    box-sizing: border-box;
-    justify-content: space-around;
-  }
-}
-
-@media (max-width: 600px) and (orientation: landscape) {
-  .hud-anchor-top-left { left: 8px; }
-  .hud-version { font-size: 9px; }
 }

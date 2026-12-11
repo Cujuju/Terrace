@@ -75,3 +75,5 @@ Across the retained windows, 293 of 1,793 control frames exceeded the CPU budget
 ### HUD
 
 Chrome touch emulation found 18 obstructed button centers across ten baseline viewports. At 390 × 844 both Carve and direction were obscured. At 844 × 390 control settings had 26 px of height and now have 366 px. The final sweep covered 25 sizes and five brush modes with 2,600 button and slider center checks. All passed. Every controls dialog scrolled to its end and could be dismissed. Physical phone behavior remains unmeasured.
+
+A follow-up sweep of 12 sizes found six settings panels crossing the left edge. At 480 × 230 the panel moved from x = −172 to x = 88. Short landscape screens now scroll the tool strip horizontally. All 1,248 control centers were reachable after scrolling, and every panel opened, scrolled to the end and closed.
