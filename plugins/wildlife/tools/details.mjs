@@ -126,10 +126,8 @@ export function wolfFur(doc, compactPrimitive) {
     .getRoot()
     .listNodes()
     .find((n) => n.getName() === 'Wolf_Main');
-  const names = original
-    .getSkin()
-    .listJoints()
-    .map((n) => n.getName());
+  const bones = original.getSkin().listJoints();
+  const names = bones.map((n) => n.getName());
   function index(name) {
     const joint = names.indexOf(name);
     if (joint < 0) throw Error('Missing joint ' + name);
@@ -151,33 +149,34 @@ export function wolfFur(doc, compactPrimitive) {
   const joints = [],
     weights = [],
     coat = new OrganicSurface();
-  const positions = [-0.104, -0.138, -0.169, -0.206, -0.241, -0.287];
+  const tail = bones
+    .filter((bone) => /^Tail\d+$/.test(bone.getName()))
+    .map((bone) => ({ joint: index(bone.getName()), x: bone.getWorldTranslation()[0] }))
+    .sort((a, b) => b.x - a.x);
+  const tip = doc.getRoot().listNodes().find((node) => node.getName() === 'tail_tip');
+  const length = tail[0].x - tip.getWorldTranslation()[0];
   coat.grid(17, 10, true, (t, u) => {
-    const x = -0.071 - 0.228 * t,
-      y = 0.238 - 0.089 * pow(t, 1.46) + 0.013 * cos(t * PI * 1.35);
+    const x = tail[0].x - length * t,
+      y = 0.238 - 0.103 * pow(t, 1.46) + 0.013 * cos(t * PI * 1.35);
     const joint = Math.max(
       0,
       Math.min(
-        positions.length - 2,
-        positions.findLastIndex((v) => v >= x),
+        tail.length - 2,
+        tail.findLastIndex((bone) => bone.x >= x),
       ),
     );
     const a = tau * u,
       r =
         (0.012 + 0.026 * pow(sin(PI * t), 0.68) + 0.019 * band(t - 0.12, 0.2) + 0.003 * cos(a * 3 + t * 4)) *
-          sat((1 - t) * 6) +
+          pow(sat((1 - t) * 6), 0.65) +
         0.001;
     const p = V(x + 0.15 * r * cos(a), y + r * cos(a), r * 0.79 * sin(a));
     const shade = ink(0x393638, 0xd9c6aa, sat(-cos(a) + 0.13 * sin(t * 25 + u * 19)) * 0.68);
     shade.lerp(tint(0x1a1e28), 0.85 * ease(0.55, 0.83, t));
     coat.vertex(p, shade);
-    const mix = ease(-positions[joint], -positions[joint + 1], -x);
-    joints.push(
-      mix === 1 ? 0 : index('Tail' + (joint + 1)),
-      mix === 0 ? 0 : index('Tail' + (joint + 2)),
-      0,
-      0,
-    );
+    const from = tail[joint], to = tail[joint + 1];
+    const mix = ease(-from.x, -to.x, -x);
+    joints.push(mix === 1 ? 0 : from.joint, mix === 0 ? 0 : to.joint, 0, 0);
     weights.push(1 - mix, mix, 0, 0);
   });
   for (const s of [-1, 1]) {

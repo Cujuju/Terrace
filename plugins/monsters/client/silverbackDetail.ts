@@ -32,7 +32,7 @@ export function silverbackDetail(side: number, part: SilverbackDetail, layer = 0
     // Broad hands with a curled first joint and an opposing thumb.
     muscle(at(0.39, 0.036, 0.264), [0.074, 0.046, 0.069], 0x353440);
     const finger = (t: number, n: Vector3) =>
-      ink(0x171520, 0x594e4c, 0.31 + 0.22 * n.y + 0.19 * band(t - 0.46, 0.21));
+      ink(0x171520, 0x594e4c, 0.31 + 0.28 * n.y + 0.22 * band(t - 0.46, 0.21) - 0.19 * abs(n.z));
     for (let j = 0; j < 4; j++) {
       const z = 0.221 + j * 0.028;
       const reach = 0.464 - 0.008 * abs(j - 1.6);
@@ -188,7 +188,7 @@ export function silverbackDetail(side: number, part: SilverbackDetail, layer = 0
   return surface.geometry().scale(scale, scale, scale);
 }
 
-export function silverbackFinish(head: boolean, surface: YetiSurface): VertexFinish {
+export function silverbackFinish(head: boolean, surface: YetiSurface | 'detail'): VertexFinish {
   return (p, _normal, rgb) => {
     p.divideScalar(scale);
     const { x, y } = p,
@@ -205,8 +205,13 @@ export function silverbackFinish(head: boolean, surface: YetiSurface): VertexFin
         p.y += 0.21 * (z - 0.032) + 0.001;
         p.z *= 1.03;
       }
-      if (surface === 'face' && y > 0.632 && z < 0.04) rgb.lerp(tint(0x808da1), 0.84 * ease(0.63, 0.66, y));
-      if (surface === 'face' && x >= 0.343) rgb.lerp(tint(0x554a4b), 0.41 * band(y - 0.57, 0.022));
+      if (surface === 'face') {
+        const browShadow = band(y - 0.614, 0.019) * band(z - 0.033, 0.031);
+        rgb.lerp(tint(0x556b78), 0.46 * band(y - 0.565, 0.039)).multiplyScalar(1 - 0.42 * browShadow);
+        if (x >= 0.343) rgb.lerp(tint(0x554a4b), 0.41 * band(y - 0.57, 0.022));
+      }
+      if ((surface === 'face' || surface === 'detail') && z < 0.04 && y > 0.63)
+        rgb.lerp(tint(0x808da1), 0.84 * ease(0.63, 0.66, y));
     } else {
       const wave = 0.44 * sin(x * 43 + z * 48 + 3 * sin(y * 21)) + 0.28 * cos(x * 83 - y * 41 + z * 71);
       const ridge = ease(0.16, 0.29, z) * ease(0.3, 0.55, y);

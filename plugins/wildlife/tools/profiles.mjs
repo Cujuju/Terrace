@@ -39,15 +39,15 @@ export function goldfish({ p, rgb, part }, angel = false) {
       s = abs(y) / (angel ? 0.1 : 0.13);
     p.x -= edge * (0.045 * s * s + 0.012);
     p.y += 0.012 + edge * pow(s, 1.2) * (y > 0 ? 0.031 : -0.01);
-    p.z += edge * 0.014 * sin(29 * y);
+    // Taper the buried fin root under the scales on both sides of the tail stroke.
+    p.z = p.z * (0.45 + 0.55 * edge) + edge * edge * 0.014 * sin(29 * y);
     rgb.multiplyScalar(0.77 + 0.31 * ease(0.52, 1, s));
     rgb.b *= 0.8;
   }
   if (part === 'anal' || part === 'dorsal') {
     const along = ease(0.053, angel ? 0.33 : 0.19, abs(y));
     p.x -= along * (angel ? 0.132 : 0.06) * (0.56 + 0.48 * along);
-    // Keep the goldfish slender when the tallest fins are fitted to the rest envelope.
-    if (!angel) p.y += 0.007 + Math.sign(y) * 0.027 * along;
+    if (!angel) p.y += 0.007 + Math.sign(y) * 0.018 * along;
     p.z += 0.012 * along * sin(40 * x);
     rgb.r *= 1.03 - 0.49 * along;
     rgb.g *= 0.94 - 0.34 * along;
@@ -75,7 +75,7 @@ export function shark({ p, rgb, part }) {
     p.x -= 0.052 * snout * snout;
     p.y += 0.021 * snout - 0.023 * ease(0.35, 0.65, -x);
   } else if (part === 'dorsal') {
-    p.y += 0.03 - 0.03 * sweep;
+    p.y += 0.03 - 0.045 * sweep;
     p.x += 0.043 * sin(sweep * PI) - 0.046 * sweep;
     rgb.lerp(tint(0x152636), 0.69 * ease(0.2, 0.4, y));
   } else if (part.startsWith('eye_')) {
@@ -95,7 +95,7 @@ export function shark({ p, rgb, part }) {
     p.y += 0.064 * spread;
     rgb.lerp(tint(0x122533), 0.77 * spread);
   } else if (part === 'caudal') {
-    p.y -= 0.022 + 0.06 * ease(0.1, 0.2, -y);
+    p.y -= 0.022 + 0.07 * ease(0.1, 0.16, -y);
     p.x += 0.061 * ease(0.16, 0.35, y) - 0.071 * ease(0.02, 0.145, -y);
     rgb.lerp(tint(0x142938), 0.86 * ease(0.06, 0.35, abs(y)));
   } else if (part === 'anal' || part === 'dorsal_second') p.y -= 0.017;
@@ -104,8 +104,8 @@ export function angler({ p, rgb, part, n }) {
   const { x, y } = p,
     z = abs(p.z);
   if (part === 'lure_bulb') {
-    p.x = 0.489 + (x - 0.42) * 0.57;
-    p.y = 0.205 + (y - 0.23) * 0.65;
+    p.x = 0.489 + (x - 0.42) * 0.62;
+    p.y = 0.205 + (y - 0.23) * 0.62;
     p.z *= 0.62;
     return;
   }
@@ -127,7 +127,7 @@ export function angler({ p, rgb, part, n }) {
   } else if (part === 'stalk') {
     const w = ease(0.228, 0.411, x);
     p.x += 0.069 * w;
-    p.y += 0.082 * sin(PI * w) - 0.033 + 0.008 * w;
+    p.y += 0.063 * sin(PI * w) - 0.033 + 0.008 * w;
   } else if (['caudal', 'dorsal', 'anal'].includes(part)) {
     p.x -= part === 'caudal' ? 0.084 * ease(0.02, 0.13, abs(y)) : 0.019 * ease(0.02, 0.13, abs(y));
     if (part !== 'caudal') p.y *= 0.88;
@@ -137,24 +137,27 @@ export function angler({ p, rgb, part, n }) {
 export function ray({ p, rgb, part }) {
   const { x, y } = p,
     z = abs(p.z);
+  const socket = band(x - 0.16, 0.05) * band(z - 0.095, 0.043);
   if (part.startsWith('wing_')) {
     const toward = ease(0.115, 0.591, z);
     p.x -= 0.18 * toward * toward;
     p.y +=
-      0.074 * toward * toward -
+      0.046 * toward * toward -
       0.026 * band(z - 0.39, 0.116) +
       0.005 * sin(33 * z) +
-      0.016 * band(x - 0.142, 0.1) * band(z - 0.081, 0.079);
-    rgb.lerp(tint(0x252d37), 0.73 * ease(0.33, 0.59, z));
+      0.009 * socket;
+    const root = band(z - 0.135, 0.037);
+    rgb.lerp(tint(0x252d37), 0.73 * ease(0.33, 0.59, z)).multiplyScalar(1 - 0.8 * root);
   } else if (part === 'whip') {
     const h = ease(0.23, 0.76, -x);
     p.x -= 0.127 * h;
     p.z += 0.085 * h * h;
     p.y += 0.019 * h;
   } else if (part === 'disc') {
-    p.y += 0.016 * band(x - 0.142, 0.1) * band(z - 0.081, 0.079);
-    rgb.multiplyScalar(1 - 0.18 * band(z, 0.028));
-  } else if (part.startsWith('eye_')) p.y += 0.017;
+    p.y += 0.009 * socket;
+    const rim = ease(0.115, 0.158, z);
+    rgb.multiplyScalar(1 - 0.18 * band(z, 0.028) - 0.32 * socket - 0.43 * rim);
+  } else if (part.startsWith('eye_')) p.y += 0.009;
   else if (part.startsWith('lobe_')) p.z *= 1.1;
 }
 export function deer({ p, rgb, part }) {

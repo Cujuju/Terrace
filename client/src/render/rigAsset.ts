@@ -1,6 +1,9 @@
 import {
   Box3,
+  DataTexture,
   MeshStandardMaterial,
+  RGBAFormat,
+  TextureSource,
   Vector3,
   type CompressedTexture,
   type Material,
@@ -12,7 +15,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import {
   applyMapColourSpaces,
+  SHADING_MAP_SLOTS,
+  textureOfSlot,
   texturesOf,
+  type MapSlot,
   uvAttributeName,
   uvChannelsUsed,
 } from './materialMaps.ts';
@@ -54,11 +60,23 @@ function fullMipChainLength(texture: CompressedTexture): number {
   return Math.floor(Math.log2(Math.max(width, height))) + 1;
 }
 
+// Without block compression, KTX2Loader returns RGBA pixels in a CompressedTexture. WebGPU selects its uploader by texture class.
+function rgbaFallback(texture: CompressedTexture): Texture {
+  const base = texture.mipmaps[0];
+  if (!base) throw new Error(`rigAsset: missing RGBA pixels for "${texture.name}"`);
+  const pixels: Texture = new DataTexture();
+  pixels.copy(texture);
+  pixels.source = new TextureSource(base);
+  pixels.needsUpdate = true;
+  return pixels;
+}
+
 function createRigAsset(label: string, scene: Object3D, environment: Texture | null): RigAsset {
   scene.updateMatrixWorld(true);
 
   let meshes = 0;
   const textures = new Set<Texture>();
+  const fallbacks = new Map<Texture, Texture>();
   scene.traverse((child) => {
     const mesh = child as Partial<Mesh> & Object3D;
     if (mesh.isMesh !== true) return;
@@ -84,7 +102,16 @@ function createRigAsset(label: string, scene: Object3D, environment: Texture | n
       material.envMap = environment;
     }
     applyMapColourSpaces(material);
-    for (const texture of texturesOf(material)) textures.add(texture);
+    for (const slot of SHADING_MAP_SLOTS) {
+      const texture = textureOfSlot(material, slot);
+      if (texture === null) continue;
+      if (texture.format === RGBAFormat && (texture as CompressedTexture).isCompressedTexture) {
+        const pixels = fallbacks.get(texture) ?? rgbaFallback(texture as CompressedTexture);
+        fallbacks.set(texture, pixels);
+        (material as Material & Partial<Record<MapSlot, Texture>>)[slot] = pixels;
+        textures.add(pixels);
+      } else textures.add(texture);
+    }
   });
   if (meshes === 0) {
     throw new Error(`rigAsset "${label}": the file contains no meshes`);
@@ -100,7 +127,7 @@ function createRigAsset(label: string, scene: Object3D, environment: Texture | n
             `${texture.mipmaps.length} of ${levels} mip levels — encode it with --genmipmap`,
         );
       }
-    } else {
+    } else if (texture.mipmaps.length === 0) {
       texture.generateMipmaps = true;
     }
     texture.anisotropy = RIG_TEXTURE_ANISOTROPY;

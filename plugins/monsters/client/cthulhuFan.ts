@@ -157,7 +157,7 @@ export function feelerGeometry(index: number, base: number, tip: number) {
       const mottling = 0.12 * sin(37 * t + 7 * u) * cos(19 * u - 20 * t);
       return ink(0x113039, 0x5e967b, 0.32 + 0.27 * n.x + 0.15 * n.y + 0.19 * t + mottling)
         .lerp(new Color(0xc8b069), 0.57 * sat(-n.y + 0.1) * (0.65 + 0.35 * sin(t * 64)))
-        .multiplyScalar(0.49 + 0.51 * ease(0.14, 0.67, t) + 0.16 * n.x * (1 - t));
+        .multiplyScalar(0.29 + 0.71 * ease(0.14, 0.67, t) + 0.23 * n.x * (1 - t));
     },
     base,
     20,
