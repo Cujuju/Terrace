@@ -8,8 +8,6 @@ import {
   STRUCTURES_PLUGIN_NAME,
   parseAllPayload,
   parseChangesPayload,
-  structureKey,
-  type StructureCell,
 } from '../protocol.ts';
 import { buildingQuality, registerBuildingQualityConsumer } from '../../../client/src/state/buildingQualityPrefs.ts';
 import type { BuildingAssetKit } from '../../../client/src/render/buildingAssetKit.ts';
@@ -19,12 +17,7 @@ import {
   createStructureModels,
   type StructureModels,
 } from './models.ts';
-import { placementsFor } from './placement.ts';
-import {
-  createSiteSurveyCache,
-  neighbourhoodRevision,
-  type SiteSurveyCache,
-} from './site.ts';
+import { createPlacementIndex, type PlacementResult } from './placement.ts';
 import skiffUrl from './assets/skiff.glb?url';
 import {
   createSkiffModels,
@@ -39,51 +32,11 @@ let assetKit: BuildingAssetKit | null = null;
 const pendingKits = createPreloadAssets<BuildingAssetKit>();
 let unsubscribeQuality: (() => void) | null = null;
 let skiffModels: SkiffModels | null = null;
-let siteSurveys: SiteSurveyCache | null = null;
 let unsubscribeMessages: Array<() => void> = [];
 let unsubscribeFrames: (() => void) | null = null;
 let unsubscribeTerrain: (() => void) | null = null;
 let unsubscribeReset: (() => void) | null = null;
 let unmarkBuildings: (() => void) | null = null;
-
-const buildings = new Map<number, StructureCell>();
-
-let placementRevision = 0;
-
-function placementRevisionOf(ctx: ClientPluginCtx): number {
-  let sum = 0;
-  for (const cell of buildings.values()) {
-    sum += neighbourhoodRevision((x, y) => ctx.terrainRevisionAt(x, y), cell.x, cell.y);
-  }
-  return sum;
-}
-
-function rebuild(ctx: ClientPluginCtx): void {
-  if (models === null) return;
-  const result = placementsFor(
-    buildings.values(),
-    (x, y) => ctx.drawnGroundYAt(x, y),
-    siteSurveys ?? undefined,
-  );
-  models.apply(result.placements);
-  skiffModels?.apply(result.skiffs);
-  placementRevision = placementRevisionOf(ctx);
-}
-
-function replaceAll(cells: readonly StructureCell[]): void {
-  buildings.clear();
-  for (const cell of cells) buildings.set(structureKey(cell.x, cell.y), cell);
-}
-
-function applyChanges(
-  founded: readonly StructureCell[],
-  upgraded: readonly StructureCell[],
-  demolished: ReadonlyArray<{ x: number; y: number }>,
-): void {
-  for (const cell of demolished) buildings.delete(structureKey(cell.x, cell.y));
-  for (const cell of founded) buildings.set(structureKey(cell.x, cell.y), cell);
-  for (const cell of upgraded) buildings.set(structureKey(cell.x, cell.y), cell);
-}
 
 const STRUCTURE_SURFACE_DRAW_OBJECTS = 36;
 
@@ -105,10 +58,14 @@ export const clientPlugin: TerraceClientPlugin = {
     if (ctx.signal.aborted) return;
     assetKit = pendingKits.take(ctx.signal) ?? null;
     installSkiffForMount(ctx.signal);
-    buildings.clear();
-    placementRevision = 0;
+    const sites = createPlacementIndex(ctx.worldSize, ctx.drawnGroundYAt, ctx.terrainRevisionAt);
+    let current: PlacementResult | null = null;
+    function publish(result: PlacementResult): void {
+      current = result;
+      models?.apply(result.placements);
+      skiffModels?.apply(result.skiffs);
+    }
 
-    siteSurveys = createSiteSurveyCache((x, y) => ctx.terrainRevisionAt(x, y));
     models = createStructureModels(assetKit ?? undefined);
     ctx.layer.add(models.root);
     unmarkBuildings = ctx.markPickable(models.root, undefined, (hit) => models?.cellAtHit(hit) ?? null);
@@ -131,7 +88,7 @@ export const clientPlugin: TerraceClientPlugin = {
           unmarkBuildings?.();
           unmarkBuildings = ctx.markPickable(models.root, undefined, (hit) => models?.cellAtHit(hit) ?? null);
           if (previousModels !== null) ctx.layer.remove(previousModels.root);
-          rebuild(ctx);
+          if (current) models.apply(current.placements);
           previousModels?.dispose();
           previousKit?.dispose();
           ctx.requestShaderWarmup();
@@ -146,29 +103,24 @@ export const clientPlugin: TerraceClientPlugin = {
       ctx.onMessage(STRUCTURES_ALL_MESSAGE, (payload) => {
         const cells = parseAllPayload(payload);
         if (cells === null) return;
-        replaceAll(cells);
-        rebuild(ctx);
+        publish(sites.replace(cells));
       }),
 
       ctx.onMessage(STRUCTURES_CHANGES_MESSAGE, (payload) => {
         const changes = parseChangesPayload(payload);
         if (changes === null) return;
-        applyChanges(changes.founded, changes.upgraded, changes.demolished);
-        rebuild(ctx);
+        publish(sites.change(changes));
       }),
     ];
 
     // The server skips an empty full-state message, so a new world must clear the old one.
     unsubscribeReset = ctx.onWorldReset(() => {
-      replaceAll([]);
-      siteSurveys?.clear();
-      rebuild(ctx);
+      publish(sites.replace([]));
     });
 
-    unsubscribeTerrain = ctx.onTerrainChanged(() => {
-      if (buildings.size === 0) return;
-      if (placementRevisionOf(ctx) === placementRevision) return;
-      rebuild(ctx);
+    unsubscribeTerrain = ctx.onTerrainChanged((dirty) => {
+      const result = sites.terrainChanged(dirty);
+      if (result) publish(result);
     });
 
     unsubscribeFrames = ctx.onFrame((dt) => {
@@ -191,11 +143,6 @@ export const clientPlugin: TerraceClientPlugin = {
     unsubscribeFrames?.();
     unsubscribeFrames = null;
 
-    buildings.clear();
-    placementRevision = 0;
-
-    siteSurveys?.clear();
-    siteSurveys = null;
     models?.dispose();
     models = null;
     assetKit?.dispose();
