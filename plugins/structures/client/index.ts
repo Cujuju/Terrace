@@ -93,6 +93,7 @@ export const clientPlugin: TerraceClientPlugin = {
   name: STRUCTURES_PLUGIN_NAME,
 
   drawBudget: STRUCTURE_SURFACE_DRAW_OBJECTS + SKIFF_SURFACE_DRAW_OBJECTS,
+  batchTerrainChanges: true,
 
   preload(ctx: ClientPluginCtx): Promise<void> {
     return Promise.all([

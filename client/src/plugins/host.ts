@@ -396,7 +396,9 @@ export function createClientPluginHost(
   let buildHeld = false;
   const holding = (): boolean => buildHeld || world.terrainBuildHeld();
   const pluginLayers = new Set<Group>();
-  const heldTerrainChanges = new Map<(dirty: ReadonlySet<number>) => void, Set<number>>();
+  type TerrainHandler = (dirty: ReadonlySet<number>) => void;
+  const heldTerrainChanges = new Map<TerrainHandler, Set<number>>();
+  const frameTerrainChanges = new Map<TerrainHandler, Set<number>>();
   // A warmup begun after the terrain was drawn; its finish lets the next frame release.
   let releaseWarmup: Promise<void> | null = null;
   let releaseReady = false;
@@ -432,10 +434,10 @@ export function createClientPluginHost(
     return warmupQueued;
   };
 
-  const flushHeldTerrainChanges = (): void => {
-    const changes = [...heldTerrainChanges];
-    heldTerrainChanges.clear();
-    for (const [deliver, dirty] of changes) deliver(dirty);
+  const flushTerrainChanges = (pending: Map<TerrainHandler, Set<number>>): void => {
+    for (const [deliver, dirty] of [...pending]) {
+      if (pending.delete(deliver)) deliver(dirty);
+    }
   };
 
   // Skips drawing, never visibility: a hidden layer takes its light bank out of the lit
@@ -460,7 +462,7 @@ export function createClientPluginHost(
     releaseWarmup = null;
     releaseReady = false;
     viewport.renderer.setRenderObjectFunction(null);
-    flushHeldTerrainChanges();
+    flushTerrainChanges(heldTerrainChanges);
   };
 
   const mountPlugin = (plugin: TerraceClientPlugin): void => {
@@ -505,23 +507,26 @@ export function createClientPluginHost(
             recordPluginAsync(name, performance.now() - startMs);
           }
         };
-        // The world may pass a reused set, so a held change is copied, never kept.
+        const frameQueue = plugin.batchTerrainChanges ? frameTerrainChanges : null;
+        // The world reuses its set between chunk publications.
         const wrapped = (dirty: ReadonlySet<number>): void => {
-          if (!holding()) {
+          const pending = holding() ? heldTerrainChanges : frameQueue;
+          if (pending === null) {
             deliver(dirty);
             return;
           }
-          let held = heldTerrainChanges.get(deliver);
-          if (held === undefined) {
-            held = new Set();
-            heldTerrainChanges.set(deliver, held);
+          const batch = pending.get(deliver);
+          if (batch === undefined) {
+            pending.set(deliver, new Set(dirty));
+            return;
           }
-          for (const chunkIdx of dirty) held.add(chunkIdx);
+          for (const chunkIdx of dirty) batch.add(chunkIdx);
         };
         const unsubscribe = world.onTerrainChanged(wrapped);
         return track(() => {
           unsubscribe();
           heldTerrainChanges.delete(deliver);
+          frameTerrainChanges.delete(deliver);
         });
       },
       onMessage(type, handler) {
@@ -922,7 +927,7 @@ export function createClientPluginHost(
     }
     if (!buildHeld) {
       // The world armed and disarmed between two frames: deliver whatever it held.
-      if (heldTerrainChanges.size > 0) flushHeldTerrainChanges();
+      if (heldTerrainChanges.size > 0) flushTerrainChanges(heldTerrainChanges);
       return;
     }
     // One subscriber's batch per frame, still undrawn, so the release warmup below
@@ -947,6 +952,11 @@ export function createClientPluginHost(
       if (releaseWarmup === warmed) releaseReady = true;
     });
   }, 'pose');
+
+  // Terrain drains in draw, even when a plugin's animation runner skips this frame.
+  const stopTerrainFlush = viewport.onFrame(() => {
+    if (frameTerrainChanges.size > 0 && !holding()) flushTerrainChanges(frameTerrainChanges);
+  }, 'beforeRender');
 
   for (const plugin of plugins) mountPlugin(plugin);
 
@@ -1028,6 +1038,8 @@ export function createClientPluginHost(
     // A snapshot from a new plugin world generation restarts every id, so
     // id-keyed client state must go; a re-snapshot of the same world keeps it.
     resetWorld(worldGeneration?: number): void {
+      // Every snapshot replaces the terrain. Its notifications are already in the hold queue.
+      frameTerrainChanges.clear();
       if (worldGeneration !== undefined && worldGeneration === joinedGeneration) return;
       joinedGeneration = worldGeneration;
       toolInput.reset();
@@ -1067,8 +1079,10 @@ export function createClientPluginHost(
       stopGroundShade();
       stopSkyRigRefresh();
       stopBuildHold();
+      stopTerrainFlush();
       if (buildHeld) viewport.renderer.setRenderObjectFunction(null);
       heldTerrainChanges.clear();
+      frameTerrainChanges.clear();
       for (const name of [...mounted.keys()]) unmountPlugin(name);
       for (const name of [...pendingMounts]) {
         mountGenerations.set(name, (mountGenerations.get(name) ?? 0) + 1);
