@@ -62,11 +62,17 @@ export const LOOKAHEAD_SECONDS = 0.6;
 
 export const ARRIVAL_RADIUS_CELLS = cellsAcross(0.75);
 
-/** Dispatch expansions per tick, across every pair; a search that outlasts it resumes next tick. */
-export const PILGRIM_DISPATCH_EXPANSION_POOL = ROUTE_NODE_BUDGET;
-
 /** Whole-search reach of one dispatch pair, however many ticks it spans. */
 export const PILGRIM_DISPATCH_SEARCH_EXPANSIONS = ROUTE_NODE_BUDGET;
+
+/** Ticks a full-cap search spreads over: the measured ~210 ms hard query becomes
+ * ~26 ms slices, finishing within one simulated second at 10 Hz. */
+export const PILGRIM_DISPATCH_SLICES_PER_SEARCH = 8;
+
+/** Dispatch expansions per tick, across every pair; a search that outlasts it resumes next tick. */
+export const PILGRIM_DISPATCH_EXPANSION_POOL = Math.ceil(
+  PILGRIM_DISPATCH_SEARCH_EXPANSIONS / PILGRIM_DISPATCH_SLICES_PER_SEARCH,
+);
 
 /** Marks that no freshwater identity has been recorded yet. */
 const UNSEEN_FRESHWATER: unique symbol = Symbol('unseen freshwater');
@@ -93,7 +99,8 @@ interface CatchmentMemo extends DispatchTarget {
 /** The one dispatch search carried between ticks when the pool runs dry. */
 interface PendingDispatch extends DispatchTarget {
   readonly monsterId: number;
-  readonly settlementKey: number;
+  readonly homeX: number;
+  readonly homeY: number;
   readonly search: ResumableRouteSearch;
 }
 
@@ -573,116 +580,12 @@ export class Pilgrimage {
       pilgrim.routeIndex = 0;
     }
 
-    // Freshwater is rebuilt on its own schedule, after the terrain edit that moved it.
-    const freshwater = world.freshwater;
-    if (freshwater !== this.routeFreshwater) {
-      this.forgetRouteFailures();
-      this.routeFreshwater = freshwater;
-    }
-    const routeWorld: PilgrimWorld = {
-      worldSize: world.worldSize,
-      heightAt: (x, y) => world.heightAt(x, y),
-      freshwater,
-    };
-
-    const dispatchBudget = createRouteBudget(PILGRIM_DISPATCH_EXPANSION_POOL);
     for (const monsterId of this.catchmentMemos.keys()) {
       if (!settledById.has(monsterId)) this.catchmentMemos.delete(monsterId);
     }
-    if (this.pendingDispatch !== null && !settledById.has(this.pendingDispatch.monsterId)) {
-      this.pendingDispatch = null;
-    }
-
-    let dispatchAllowanceSpent = false;
-
-    for (const monster of settled) {
-      if (dispatchAllowanceSpent) break;
-      const viewpoint = pickViewpoint(world, monster.x, monster.y);
-      if (viewpoint === null) continue;
-      const target: DispatchTarget = {
-        anchorX: monster.x,
-        anchorY: monster.y,
-        viewpointX: viewpoint.x,
-        viewpointY: viewpoint.y,
-      };
-
-      let memo = this.catchmentMemos.get(monster.monsterId);
-      if (memo !== undefined && !sameTarget(memo, target)) {
-        this.catchmentMemos.delete(monster.monsterId);
-        memo = undefined;
-      }
-
-      const candidates = settlements
-        .map((cell) => {
-          const dx = cell.x - monster.x;
-          const dy = cell.y - monster.y;
-          return { cell, distanceSq: dx * dx + dy * dy };
-        })
-        .filter((c) => c.distanceSq <= PILGRIMAGE_CATCHMENT_CELLS * PILGRIMAGE_CATCHMENT_CELLS)
-        .sort(
-          (a, b) =>
-            a.distanceSq - b.distanceSq ||
-            a.cell.y - b.cell.y ||
-            a.cell.x - b.cell.x,
-        );
-
-      for (const { cell } of candidates) {
-        if (this.pilgrims.size >= PILGRIMS_CAP) break;
-        if (!isWalkableCell(world, cell.x, cell.y)) continue;
-        if (this.hasPilgrimFrom(cell.x, cell.y, monster.monsterId)) continue;
-
-        const settlementKey = cell.y * SETTLEMENT_KEY_STRIDE + cell.x;
-        if (memo !== undefined && memo.unroutable.has(settlementKey)) continue;
-
-        if (dispatchBudget.remaining <= 0) {
-          dispatchAllowanceSpent = true;
-          break;
-        }
-
-        const homeX = cell.x + 0.5;
-        const homeY = cell.y + 0.5;
-        const search = this.dispatchSearch(routeWorld, monster.monsterId, settlementKey, target, homeX, homeY);
-        const outcome = search.advance(dispatchBudget);
-        if (outcome.status === 'pending') {
-          dispatchAllowanceSpent = true;
-          break;
-        }
-        this.pendingDispatch = null;
-        if (outcome.plan === null) {
-          if (memo === undefined) {
-            memo = { ...target, unroutable: new Set<number>() };
-            this.catchmentMemos.set(monster.monsterId, memo);
-          }
-          memo.unroutable.add(settlementKey);
-          continue;
-        }
-
-        const id = this.ids.allocate();
-        this.pilgrims.set(id, {
-          id,
-          race: settlementRace(cell.x, cell.y),
-          homeX: cell.x,
-          homeY: cell.y,
-          monsterId: monster.monsterId,
-          x: homeX,
-          y: homeY,
-          heading: Math.atan2(viewpoint.y - homeY, viewpoint.x - homeX),
-          leg: 'outbound',
-          goalX: viewpoint.x,
-          goalY: viewpoint.y,
-          lingerSeconds: 0,
-          stuckSeconds: 0,
-          ...newStillness(homeX, homeY),
-          panicSecondsRemaining: 0,
-          panicFromX: 0,
-          panicFromY: 0,
-          route: [...outcome.plan.cells],
-          routeIndex: 0,
-          climb: null,
-          climbCount: 0,
-        });
-      }
-    }
+    // Reading freshwater may rebuild it, so only a tick with dispatch work does.
+    if (settled.length === 0) this.pendingDispatch = null;
+    else this.dispatch(this.dispatchWorld(world), settled, settledById, settlements);
 
     const own = [...this.pilgrims.values()];
     const ownCrowd = walkerOccupants(own);
@@ -742,20 +645,168 @@ export class Pilgrimage {
     }
   }
 
+  /** One freshwater read per dispatch tick; memos and the carried search must share it.
+   * Freshwater is rebuilt on its own schedule, after the terrain edit that moved it. */
+  private dispatchWorld(world: PilgrimWorld): PilgrimWorld {
+    const freshwater = world.freshwater;
+    if (freshwater !== this.routeFreshwater) {
+      this.forgetRouteFailures();
+      this.routeFreshwater = freshwater;
+    }
+    return {
+      worldSize: world.worldSize,
+      heightAt: (x, y) => world.heightAt(x, y),
+      freshwater,
+    };
+  }
+
+  /** Starts pilgrims toward settled monsters within this tick's expansion pool.
+   * `world` is the tick's snapshot: target, eligibility and A* all read it. */
+  private dispatch(
+    world: PilgrimWorld,
+    settled: readonly SettledMonster[],
+    settledById: ReadonlyMap<number, SettledMonster>,
+    settlements: ReadonlyArray<{ readonly x: number; readonly y: number }>,
+  ): void {
+    this.dropIneligiblePending(world, settledById, settlements);
+    const dispatchBudget = createRouteBudget(PILGRIM_DISPATCH_EXPANSION_POOL);
+    let dispatchAllowanceSpent = false;
+
+    for (const monster of settled) {
+      if (dispatchAllowanceSpent) break;
+      const viewpoint = pickViewpoint(world, monster.x, monster.y);
+      if (viewpoint === null) continue;
+      const target: DispatchTarget = {
+        anchorX: monster.x,
+        anchorY: monster.y,
+        viewpointX: viewpoint.x,
+        viewpointY: viewpoint.y,
+      };
+
+      let memo = this.catchmentMemos.get(monster.monsterId);
+      if (memo !== undefined && !sameTarget(memo, target)) {
+        this.catchmentMemos.delete(monster.monsterId);
+        memo = undefined;
+      }
+
+      const candidates = settlements
+        .map((cell) => {
+          const dx = cell.x - monster.x;
+          const dy = cell.y - monster.y;
+          return { cell, distanceSq: dx * dx + dy * dy };
+        })
+        .filter((c) => c.distanceSq <= PILGRIMAGE_CATCHMENT_CELLS * PILGRIMAGE_CATCHMENT_CELLS)
+        .sort(
+          (a, b) =>
+            a.distanceSq - b.distanceSq ||
+            a.cell.y - b.cell.y ||
+            a.cell.x - b.cell.x,
+        );
+
+      for (const { cell } of candidates) {
+        if (this.pilgrims.size >= PILGRIMS_CAP) break;
+        if (!this.isDispatchableHome(world, monster, cell)) continue;
+
+        const settlementKey = cell.y * SETTLEMENT_KEY_STRIDE + cell.x;
+        if (memo !== undefined && memo.unroutable.has(settlementKey)) continue;
+
+        if (dispatchBudget.remaining <= 0) {
+          dispatchAllowanceSpent = true;
+          break;
+        }
+
+        const homeX = cell.x + 0.5;
+        const homeY = cell.y + 0.5;
+        const search = this.dispatchSearch(world, monster.monsterId, cell, target);
+        const outcome = search.advance(dispatchBudget);
+        if (outcome.status === 'pending') {
+          dispatchAllowanceSpent = true;
+          break;
+        }
+        this.pendingDispatch = null;
+        if (outcome.plan === null) {
+          if (memo === undefined) {
+            memo = { ...target, unroutable: new Set<number>() };
+            this.catchmentMemos.set(monster.monsterId, memo);
+          }
+          memo.unroutable.add(settlementKey);
+          continue;
+        }
+
+        const id = this.ids.allocate();
+        this.pilgrims.set(id, {
+          id,
+          race: settlementRace(cell.x, cell.y),
+          homeX: cell.x,
+          homeY: cell.y,
+          monsterId: monster.monsterId,
+          x: homeX,
+          y: homeY,
+          heading: Math.atan2(viewpoint.y - homeY, viewpoint.x - homeX),
+          leg: 'outbound',
+          goalX: viewpoint.x,
+          goalY: viewpoint.y,
+          lingerSeconds: 0,
+          stuckSeconds: 0,
+          ...newStillness(homeX, homeY),
+          panicSecondsRemaining: 0,
+          panicFromX: 0,
+          panicFromY: 0,
+          route: [...outcome.plan.cells],
+          routeIndex: 0,
+          climb: null,
+          climbCount: 0,
+        });
+      }
+    }
+  }
+
+  private isDispatchableHome(
+    world: PilgrimWorld,
+    monster: SettledMonster,
+    home: { readonly x: number; readonly y: number },
+  ): boolean {
+    const dx = home.x - monster.x;
+    const dy = home.y - monster.y;
+    return (
+      dx * dx + dy * dy <= PILGRIMAGE_CATCHMENT_CELLS * PILGRIMAGE_CATCHMENT_CELLS &&
+      isWalkableCell(world, home.x, home.y) &&
+      !this.hasPilgrimFrom(home.x, home.y, monster.monsterId)
+    );
+  }
+
+  /** Frees carried work whose monster, home, target or eligibility is gone. */
+  private dropIneligiblePending(
+    world: PilgrimWorld,
+    settledById: ReadonlyMap<number, SettledMonster>,
+    settlements: ReadonlyArray<{ readonly x: number; readonly y: number }>,
+  ): void {
+    const pending = this.pendingDispatch;
+    if (pending === null) return;
+    const monster = settledById.get(pending.monsterId);
+    const viewpoint = monster === undefined ? null : pickViewpoint(world, monster.x, monster.y);
+    const stillValid =
+      monster !== undefined &&
+      viewpoint !== null &&
+      sameTarget(pending, { anchorX: monster.x, anchorY: monster.y, viewpointX: viewpoint.x, viewpointY: viewpoint.y }) &&
+      settlements.some((cell) => cell.x === pending.homeX && cell.y === pending.homeY) &&
+      this.isDispatchableHome(world, monster, { x: pending.homeX, y: pending.homeY });
+    if (!stillValid) this.pendingDispatch = null;
+  }
+
   /** Resumes the carried search for this exact pair, else starts one in its place. */
   private dispatchSearch(
     world: PilgrimWorld,
     monsterId: number,
-    settlementKey: number,
+    home: { readonly x: number; readonly y: number },
     target: DispatchTarget,
-    homeX: number,
-    homeY: number,
   ): ResumableRouteSearch {
     const pending = this.pendingDispatch;
     if (
       pending !== null &&
       pending.monsterId === monsterId &&
-      pending.settlementKey === settlementKey &&
+      pending.homeX === home.x &&
+      pending.homeY === home.y &&
       sameTarget(pending, target)
     ) {
       return pending.search;
@@ -763,11 +814,11 @@ export class Pilgrimage {
     const search = new ResumableRouteSearch(
       world,
       PILGRIM_WALKER_PROFILE,
-      { x: homeX, y: homeY },
+      { x: home.x + 0.5, y: home.y + 0.5 },
       { x: target.viewpointX, y: target.viewpointY },
       PILGRIM_DISPATCH_SEARCH_EXPANSIONS,
     );
-    this.pendingDispatch = { ...target, monsterId, settlementKey, search };
+    this.pendingDispatch = { ...target, monsterId, homeX: home.x, homeY: home.y, search };
     return search;
   }
 
