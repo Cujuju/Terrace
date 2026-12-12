@@ -483,7 +483,8 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
   } => {
     predictions = null;
     clearExpiryTimer();
-    terrainEpoch++;
+    // Each chunk can advance at most once per change. Start above every previous chunk revision.
+    terrainEpoch = ++terrainChanges;
     chunkRevisions = new Int32Array(chunksPerEdge(worldSize) ** 2);
     carveMemo = null;
     const nextMirror = createTerrainMirror(worldSize);
@@ -574,6 +575,7 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
       setServerVersion(msg.serverVersion);
       noteBuildIdentity(msg.buildIdentity);
 
+      const previous = mirror?.map.size === msg.worldSize ? mirror.received : null;
       const fresh = resetWorld(msg.worldSize);
       const snapshotDirty = fresh.predictions.applyAuthoritative(
         (m) => {
@@ -582,7 +584,8 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
         nowMs(),
       );
       fresh.meshes.update(snapshotDirty);
-      noteTerrainRevisions(snapshotDirty);
+      // Returning from whole-world view also invalidates chunks that disappeared.
+      noteTerrainRevisions(previous ? new Set([...previous, ...snapshotDirty]) : snapshotDirty);
       fog.sync(fresh.mirror);
       frontierLine.sync(fresh.mirror);
       revealMask.sync(fresh.mirror);
