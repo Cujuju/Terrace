@@ -1,6 +1,7 @@
 import {
   CELL_WORLD_SIZE,
   CHUNK_SIZE,
+  chunkIndexOfCell,
   WORLD_UNIT_CELLS,
   cellsAcross,
   cellsOverArea,
@@ -137,8 +138,6 @@ export function surveySite(
   return { kind: 'inland', pending: true, moorings: [] };
 }
 
-const UNCACHEABLE_REVISION = -1;
-
 export type TerrainRevisionLookup = (x: number, y: number) => number;
 
 function buildChunkProbeOffsets(radius: number): readonly number[] {
@@ -148,12 +147,24 @@ function buildChunkProbeOffsets(radius: number): readonly number[] {
   return offsets;
 }
 
-// A survey reads mooring clearance samples beyond the search radius.
+// The tight disc stops one cell short of the radius. Drawn ground also checks the
+// next sample east and south, including across chunk boundaries.
 const SURVEY_REACH_CELLS = COASTAL_SEARCH_RADIUS_CELLS + SKIFF_MOORING_CLEARANCE_CELLS;
 
 const CHUNK_PROBE_OFFSETS = buildChunkProbeOffsets(SURVEY_REACH_CELLS);
 
-export function neighbourhoodRevision(revisionAt: TerrainRevisionLookup, x: number, y: number): number {
+export function surveyChunks(worldSize: number, x: number, y: number): ReadonlySet<number> {
+  const clamp = (cell: number): number => Math.max(0, Math.min(worldSize - 1, cell));
+  const chunks = new Set<number>();
+  for (const dy of CHUNK_PROBE_OFFSETS) {
+    for (const dx of CHUNK_PROBE_OFFSETS) {
+      chunks.add(chunkIndexOfCell(worldSize, clamp(x + dx), clamp(y + dy)));
+    }
+  }
+  return chunks;
+}
+
+function neighbourhoodRevision(revisionAt: TerrainRevisionLookup, x: number, y: number): number {
   let sum = 0;
   for (const dy of CHUNK_PROBE_OFFSETS) {
     for (const dx of CHUNK_PROBE_OFFSETS) sum += revisionAt(x + dx, y + dy);
@@ -164,7 +175,6 @@ export function neighbourhoodRevision(revisionAt: TerrainRevisionLookup, x: numb
 interface CachedSurvey {
   revision: number;
   survey: SiteSurvey;
-  pass: number;
 }
 
 export interface SiteSurveyCache {
@@ -172,12 +182,11 @@ export interface SiteSurveyCache {
   surveyAt(drawnAt: GroundLookup, x: number, y: number): SiteSurvey;
   endPass(): void;
   clear(): void;
-  size(): number;
+  forget(key: number): void;
 }
 
 export function createSiteSurveyCache(revisionAt: TerrainRevisionLookup): SiteSurveyCache {
   const entries = new Map<number, CachedSurvey>();
-  let pass = 0;
   // Ground cannot move inside a synchronous pass, and neighbouring surveys read the
   // same cells: one lookup per cell per pass.
   const ground = new Map<number, number | null>();
@@ -196,7 +205,6 @@ export function createSiteSurveyCache(revisionAt: TerrainRevisionLookup): SiteSu
 
   return {
     beginPass(): void {
-      pass++;
       ground.clear();
       inPass = true;
     },
@@ -206,31 +214,15 @@ export function createSiteSurveyCache(revisionAt: TerrainRevisionLookup): SiteSu
       const revision = neighbourhoodRevision(revisionAt, x, y);
       const cached = entries.get(key);
       if (cached !== undefined && cached.revision === revision) {
-        cached.pass = pass;
         return cached.survey;
       }
       const survey = surveySite(inPass ? memoized(drawnAt) : drawnAt, x, y);
-      if (survey.pending) {
-        if (cached !== undefined) {
-          cached.revision = UNCACHEABLE_REVISION;
-          cached.survey = survey;
-          cached.pass = pass;
-        } else {
-          entries.set(key, { revision: UNCACHEABLE_REVISION, survey, pass });
-        }
-        return survey;
-      }
-      if (cached === undefined) entries.set(key, { revision, survey, pass });
-      else {
-        cached.revision = revision;
-        cached.survey = survey;
-        cached.pass = pass;
-      }
+      // Pending sites retry on the same revisions as resolved ones, including chunk arrival.
+      entries.set(key, { revision, survey });
       return survey;
     },
 
     endPass(): void {
-      for (const [key, entry] of entries) if (entry.pass !== pass) entries.delete(key);
       ground.clear();
       inPass = false;
     },
@@ -239,8 +231,8 @@ export function createSiteSurveyCache(revisionAt: TerrainRevisionLookup): SiteSu
       entries.clear();
     },
 
-    size(): number {
-      return entries.size;
+    forget(key: number): void {
+      entries.delete(key);
     },
   };
 }
