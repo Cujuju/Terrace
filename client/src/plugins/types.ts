@@ -205,6 +205,12 @@ export interface TerraceClientPlugin {
 
   readonly drawBudget: number;
 
+  /**
+   * Each onTerrainChanged subscriber receives the union of dirty chunks once per changed frame
+   * before rendering. Snapshot batches still run before release warmup.
+   */
+  readonly batchTerrainChanges?: boolean;
+
   readonly groundShadeBudget?: number;
 
   readonly clientOnly?: boolean;

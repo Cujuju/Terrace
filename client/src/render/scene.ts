@@ -65,7 +65,8 @@ export interface SkyLightingRig {
   readonly ambient: AmbientLight;
 }
 
-export type FramePhase = 'pose' | 'draw';
+const FRAME_PHASES = ['pose', 'draw', 'beforeRender'] as const;
+export type FramePhase = (typeof FRAME_PHASES)[number];
 
 export interface Viewport {
   readonly scene: Scene;
@@ -208,8 +209,11 @@ export async function createViewport(
     renderer.setSize(width, height, false);
   };
 
-  const frameCallbacks = new Set<(dt: number) => void>();
-  const poseFrameCallbacks = new Set<(dt: number) => void>();
+  const frameCallbacks: Record<FramePhase, Set<(dt: number) => void>> = {
+    pose: new Set(),
+    draw: new Set(),
+    beforeRender: new Set(),
+  };
 
   let groundHeightSampler: GroundHeightSampler | null = null;
 
@@ -246,8 +250,9 @@ export async function createViewport(
     const firstFrame = lastFrameMs === 0;
     const dt = firstFrame ? 0 : Math.min((nowMs - lastFrameMs) / 1000, FRAME_DELTA_CAP_S);
     lastFrameMs = nowMs;
-    for (const cb of poseFrameCallbacks) runFrameCallback(cb, dt);
-    for (const cb of frameCallbacks) runFrameCallback(cb, dt);
+    for (const phase of FRAME_PHASES) {
+      for (const cb of frameCallbacks[phase]) runFrameCallback(cb, dt);
+    }
     controls.update();
     if (groundHeightSampler !== null) {
       applyGroundClearance(camera.position, groundHeightSampler);
@@ -337,7 +342,7 @@ export async function createViewport(
     skyEnvironment,
     restoreOrFocus,
     onFrame(handler: (dt: number) => void, phase: FramePhase = 'draw'): () => void {
-      const set = phase === 'pose' ? poseFrameCallbacks : frameCallbacks;
+      const set = frameCallbacks[phase];
       set.add(handler);
       return () => set.delete(handler);
     },
@@ -362,8 +367,7 @@ export async function createViewport(
     dispose(): void {
       cancelAnimationFrame(frameHandle);
       frameHandle = 0;
-      frameCallbacks.clear();
-      poseFrameCallbacks.clear();
+      for (const phase of FRAME_PHASES) frameCallbacks[phase].clear();
       resizeObserver.disconnect();
       savePoseNow();
       controls.removeEventListener('end', savePoseNow);
