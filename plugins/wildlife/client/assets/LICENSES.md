@@ -43,8 +43,10 @@ node plugins/wildlife/tools/finish.mjs <source-dir> <maps-dir> <output-dir>
 
 The first command paints and compresses the fish, angelfish and ray atlases.
 The second projects their UVs, bakes pigmentation and contact shadows into
-vertex colours, and softens coat normals. It retains the original skeletons
-and the shark and anglerfish detail maps. Copy the finished GLBs into this
+vertex colours, and fits the sculpted profiles to the original anchors.
+It builds the wolf’s brush and ruff, replaces the anglerfish jaws and teeth,
+and curves the stalk to meet the bulb on the existing lure rig. The shark and
+anglerfish keep their detail maps. Copy the finished GLBs into this
 directory after checking the rig envelopes.
 
 ## grazer-deer.glb — the grazer

@@ -1,3 +1,5 @@
+import { finishRigidParts, type VertexFinish } from '../../../client/src/render/rigFinish.ts';
+import { silverbackDetail, silverbackFinish, type SilverbackDetail } from './silverbackDetail.ts';
 import { silverbackCoat } from './silverback.ts';
 import { bakeRig, instantiateRig } from '../../../client/src/render/rigSkin.ts';
 import { applyMoverBodyTilt } from '../../../client/src/plugins/kit/moverBodyTilt.ts';
@@ -219,6 +221,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
   };
 
   for (const part of body.parts) {
+    if (silverback && part.joint === 'arm' && part.surface === 'hide') continue;
     const target = targetOf(part);
     addTo(
       `${target}|${part.surface}`,
@@ -243,6 +246,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
     }
   }
 
+  const finishes = new Map<Mesh, VertexFinish>();
   const authored = (() => {
     const root = new Group();
     const rig = new Group();
@@ -307,12 +311,42 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       const mesh = new Mesh(organicSurface(group.parts, skin), group.material);
       if (group.target === 'head') mesh.position.copy(head.position).negate();
       target.add(mesh);
+      const mantle = (target === upper || armJoints.includes(target)) && FURRED_SURFACES.has(group.surface);
+      if (silverback && (target === head || mantle)) {
+        finishes.set(mesh, silverbackFinish(target === head, group.surface));
+      }
     }
 
+    if (silverback) {
+      const bare = lambert(vertexTint);
+      for (const [index, side] of SIDES.entries()) {
+        const arm = armJoints[index]!;
+        const add = (part: SilverbackDetail, material: ReturnType<typeof lambert>, layer = 0) => {
+          const target = part === 'arm' || part === 'hand' ? arm : head;
+          const geometry = workshop.templateSurface(['silverback', part, side, layer].join('/'), () =>
+            silverbackDetail(side, part, layer),
+          );
+          const mesh = new Mesh(geometry, material);
+          mesh.position.copy(target.position).negate();
+          target.add(mesh);
+          if (part !== 'hand')
+            finishes.set(mesh, silverbackFinish(target === head, part === 'face' ? 'face' : 'coat'));
+        };
+        add('hand', bare);
+        add('face', bare);
+        for (let layer = 0; layer <= spec.shellLayers; layer++) {
+          const material =
+            layer === 0 ? materials.coat : shellMaterialFor(spec.coat, layer, spec.shellLayers);
+          add('arm', material, layer);
+          add('mane', material, layer);
+        }
+      }
+    }
     return { root, rig, upper, head, legJoints, ankles, armJoints };
   })();
 
   const blueprint = workshop.keepRig(bakeRig(authored.root));
+  if (silverback) finishRigidParts(authored.root, blueprint, (mesh) => finishes.get(mesh));
   const rootJoint = blueprint.jointIndex(authored.root);
   const rigJoint = blueprint.jointIndex(authored.rig);
   const upperJoint = blueprint.jointIndex(authored.upper);

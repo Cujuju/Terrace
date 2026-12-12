@@ -164,7 +164,7 @@ export const buildIbex: SpeciesModelBuilder = (pool) => {
   return {
     root,
     joints: { rig, head: headPivot, ...legs },
-    finish: ibexCoat({ hull, neck, head, muzzle, horns }),
+    finish: ibexCoat({ hull, neck, head, muzzle, horns, nose, beard }),
     posesByGait: true,
     animate(joints, seconds, phase, gait) {
       poseAttention(joints, seconds, phase, gait);
