@@ -11,8 +11,10 @@ const VENTRAL_START = 0.16;
 const LIGHT_FROM_ABOVE = 0.36;
 
 export function bindSwimmer(
-  skin: RigBlueprint, { root, joints }: AuthoredSpecies,
+  skin: RigBlueprint,
+  { root, joints }: Pick<AuthoredSpecies, 'root' | 'joints'>,
 ): void {
+  if (!joints.caudal && !joints.wing_port && !joints.lure && !joints.spine0) return;
   const parts = new Map<number, string>();
   root.traverse((node) => parts.set(skin.jointIndex(node), node.name));
   const tail = joints.tail;

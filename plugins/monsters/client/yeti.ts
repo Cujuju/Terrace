@@ -299,13 +299,14 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
     };
     const origin = new Vector3();
     for (const group of groups.values()) {
-      const offset = group.target === 'head' ? origin : targets[group.target].position;
+      const target = targets[group.target];
+      const offset = target === head ? origin : target.getWorldPosition(new Vector3());
       const skin = silverback && FURRED_SURFACES.has(group.surface)
         ? silverbackCoat(group.skin, offset, group.surface === 'saddle')
         : group.skin;
       const mesh = new Mesh(organicSurface(group.parts, skin), group.material);
       if (group.target === 'head') mesh.position.copy(head.position).negate();
-      targets[group.target].add(mesh);
+      target.add(mesh);
     }
 
     return { root, rig, upper, head, legJoints, ankles, armJoints };
