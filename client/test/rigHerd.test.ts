@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BoxGeometry,
+  BufferAttribute,
   DataArrayTexture,
   Euler,
   Group,
@@ -204,6 +205,176 @@ describe('staticPoses', () => {
     expect(uploadedAfterFrame(null)).toBe(settled);
     expect(uploadedAfterFrame(null)).toBe(settled);
     expect(uploadedAfterFrame(0)).toBe(settled);
+
+    herd.dispose();
+  });
+});
+
+const MATRIX_TEXELS = 4;
+
+const SKIN_INFLUENCES = 4;
+
+// Distinct, non-uniform so a mis-mapped column changes the blend.
+const INFLUENCE_WEIGHTS = [0.1, 0.2, 0.3, 0.4] as const;
+
+// Float32 palette texels; positions of a sub-metre rig agree far tighter than this.
+const SKIN_EPSILON = 1e-5;
+
+const POSE_FRAMES = 4;
+
+// root → mid (static, transformed) → hand (driven) → { tip (static), body mesh (static) }.
+function bakeChainRig() {
+  const root = new Group();
+  const mid = new Group();
+  mid.position.set(0, 0.5, 0);
+  mid.rotation.set(0, 0, 0.4);
+  mid.scale.set(1.2, 0.8, 1);
+  root.add(mid);
+  const hand = new Group();
+  hand.position.set(0.3, 0.2, 0);
+  hand.rotation.set(0.3, 0, 0);
+  mid.add(hand);
+  const tip = new Group();
+  tip.position.set(0, 0.25, 0.1);
+  tip.rotation.set(0, 0.5, 0);
+  hand.add(tip);
+  const body = new Mesh(new BoxGeometry(0.2, 0.3, 0.2), new MeshLambertMaterial());
+  body.position.set(0, 0.1, 0);
+  hand.add(body);
+
+  const blueprint = bakeRig(root);
+  const ids = {
+    root: blueprint.jointIndex(root),
+    mid: blueprint.jointIndex(mid),
+    hand: blueprint.jointIndex(hand),
+    tip: blueprint.jointIndex(tip),
+    body: blueprint.jointIndex(body),
+  };
+
+  // Every vertex blends four of the five joints, rotating through them.
+  const pool = [ids.root, ids.mid, ids.hand, ids.tip, ids.body];
+  const geometry = blueprint.surfaces[0]!.geometry;
+  const count = geometry.getAttribute('position').count;
+  const indices = new Uint16Array(count * SKIN_INFLUENCES);
+  const weights = new Float32Array(count * SKIN_INFLUENCES);
+  for (let v = 0; v < count; v++) {
+    for (let i = 0; i < SKIN_INFLUENCES; i++) {
+      indices[v * SKIN_INFLUENCES + i] = pool[(v + i) % pool.length]!;
+      weights[v * SKIN_INFLUENCES + i] = INFLUENCE_WEIGHTS[i]!;
+    }
+  }
+  geometry.setAttribute('skinIndex', new BufferAttribute(indices, SKIN_INFLUENCES));
+  geometry.setAttribute('skinWeight', new BufferAttribute(weights, SKIN_INFLUENCES));
+  return { blueprint, ids };
+}
+
+// Only joints a compact herd drives are posed, so both herds see the same skeleton.
+function poseFrame(
+  herd: ReturnType<typeof createRigHerd>,
+  ids: { root: number; hand: number },
+  k: number,
+): void {
+  const root = herd.joints[ids.root]!;
+  root.position.set(0.1 * k, 0, -0.05 * k);
+  root.rotation.set(0, 0.3 * k, 0);
+  const hand = herd.joints[ids.hand]!;
+  hand.position.set(0.3, 0.2 + 0.05 * k, 0);
+  hand.rotation.set(0.4 * k - 0.5, 0.2, -0.3 * k);
+}
+
+// CPU mirror of poseMatrix: weighted palette columns named by indexAttribute.
+function skinnedPositions(
+  herd: ReturnType<typeof createRigHerd>,
+  blueprint: RigBlueprint,
+  indexAttribute: string,
+  slot: number,
+): number[] {
+  const { data, width } = paletteOf(herd).image as { data: Float32Array; width: number };
+  const rowStart = slot * (width / MATRIX_TEXELS) * MATRIX_ELEMENTS;
+  const geometry = blueprint.surfaces[0]!.geometry;
+  const positions = geometry.getAttribute('position');
+  const index = geometry.getAttribute(indexAttribute);
+  const weight = geometry.getAttribute('skinWeight');
+  const blended = new Matrix4();
+  const vertex = new Vector3();
+  const out: number[] = [];
+  for (let v = 0; v < positions.count; v++) {
+    blended.elements.fill(0);
+    for (let i = 0; i < SKIN_INFLUENCES; i++) {
+      const at = rowStart + index.getComponent(v, i) * MATRIX_ELEMENTS;
+      const w = weight.getComponent(v, i);
+      for (let e = 0; e < MATRIX_ELEMENTS; e++) blended.elements[e]! += data[at + e]! * w;
+    }
+    vertex.fromBufferAttribute(positions, v).applyMatrix4(blended);
+    out.push(vertex.x, vertex.y, vertex.z);
+  }
+  return out;
+}
+
+describe('drivenJoints', () => {
+  it('skins every animated pose exactly as the full palette does', () => {
+    const fullRig = bakeChainRig();
+    const compactRig = bakeChainRig();
+    const full = createRigHerd(fullRig.blueprint, { capacity: 1, poseSlots: POSE_FRAMES });
+    const compact = createRigHerd(compactRig.blueprint, {
+      capacity: 1,
+      poseSlots: POSE_FRAMES,
+      drivenJoints: [compactRig.ids.hand],
+    });
+
+    full.beginFrame();
+    compact.beginFrame();
+    for (let k = 0; k < POSE_FRAMES; k++) {
+      poseFrame(full, fullRig.ids, k);
+      poseFrame(compact, compactRig.ids, k);
+      full.capturePose(k);
+      compact.capturePose(k);
+    }
+
+    for (let k = 0; k < POSE_FRAMES; k++) {
+      const expected = skinnedPositions(full, fullRig.blueprint, 'skinIndex', k);
+      const actual = skinnedPositions(compact, compactRig.blueprint, 'rigPoseColumn', k);
+      actual.forEach((value, i) => {
+        expect(Math.abs(value - expected[i]!)).toBeLessThan(SKIN_EPSILON);
+      });
+    }
+
+    full.dispose();
+    compact.dispose();
+  });
+
+  it('sizes the palette to driven columns and remaps without touching blueprint indices', () => {
+    const { blueprint, ids } = bakeChainRig();
+    const geometry = blueprint.surfaces[0]!.geometry;
+    const blueprintIndices = Array.from(geometry.getAttribute('skinIndex').array);
+
+    const herd = createRigHerd(blueprint, { capacity: 1, poseSlots: 1, drivenJoints: [ids.hand] });
+
+    const drivenColumns = 2;
+    expect(paletteOf(herd).image.width).toBe(drivenColumns * MATRIX_TEXELS);
+    expect(herd.joints).toHaveLength(blueprint.jointCount);
+    expect(Array.from(geometry.getAttribute('skinIndex').array)).toEqual(blueprintIndices);
+
+    const columnOf = new Map([
+      [ids.root, 0],
+      [ids.mid, 0],
+      [ids.hand, 1],
+      [ids.tip, 1],
+      [ids.body, 1],
+    ]);
+    const remapped = geometry.getAttribute('rigPoseColumn');
+    const expectedColumns = blueprintIndices.map((joint) => columnOf.get(joint));
+    expect(Array.from(remapped.array)).toEqual(expectedColumns);
+
+    herd.dispose();
+  });
+
+  it('keeps the full palette and blueprint skinIndex when every joint is driven', () => {
+    const { blueprint } = bakeChainRig();
+    const herd = createRigHerd(blueprint, { capacity: 1, poseSlots: 1 });
+
+    expect(paletteOf(herd).image.width).toBe(blueprint.jointCount * MATRIX_TEXELS);
+    expect(blueprint.surfaces[0]!.geometry.getAttribute('rigPoseColumn')).toBeUndefined();
 
     herd.dispose();
   });

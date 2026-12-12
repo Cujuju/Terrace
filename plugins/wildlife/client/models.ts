@@ -172,6 +172,8 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
       capacity: instanceCapacity,
       poseSlots: POSE_SLOTS_PER_HERD,
       poseVariants: posesByGait ? MOVER_GAITS.length : 1,
+      // animate reaches only the named joints; body tilt only the root.
+      drivenJoints: [rig.rootJoint, ...Object.values(rig.jointIndices)],
     });
     speciesRigs.push(rig);
     herds.push(herd);
