@@ -13,7 +13,6 @@ import {
   SphereGeometry,
   Vector3,
   type BufferGeometry,
-  type InstancedBufferAttribute,
   type Intersection,
   type Material,
 } from 'three';
@@ -38,6 +37,7 @@ import {
   type StructurePart,
 } from './parts.ts';
 import type { SiteKind } from './site.ts';
+import { BuildingSlots, prepareBuildingMesh, uploadSlots } from './buildingSlots.ts';
 import { bakeSolidColor } from '../../../client/src/render/bakeSolidColor.ts';
 
 const Z_AXIS = new Vector3(0, 0, 1);
@@ -1803,21 +1803,6 @@ export interface StructureModels {
   dispose(): void;
 }
 
-const MATRIX_ELEMENT_COUNT = 16;
-
-const COLOR_ELEMENT_COUNT = 3;
-
-function uploadInstancePrefix(
-  attribute: InstancedBufferAttribute,
-  instanceCount: number,
-  elementsPerInstance: number,
-): void {
-  if (instanceCount === 0) return;
-  attribute.clearUpdateRanges();
-  attribute.addUpdateRange(0, instanceCount * elementsPerInstance);
-  attribute.needsUpdate = true;
-}
-
 // Landmarks keep their own paint; every other building takes its settlers' race tint.
 const UNTINTED_BUILDINGS: ReadonlySet<string> = new Set(['durands', 'ricks', 'flipper-shrimp']);
 
@@ -1864,11 +1849,13 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
   root.name = 'structures:buildings';
   const instanceCells = new Map<InstancedMesh, Array<{ x: number; y: number }>>();
 
+  const kindSlots = kindParts.map(() => new BuildingSlots());
   const kindMeshes: InstancedMesh[][] = kindParts.map((parts, kind) =>
     parts.map((part, partIndex) => {
       geometries.push(part.geometry);
       materials.push(part.material);
       const mesh = new InstancedMesh(part.geometry, part.material, STRUCTURES_CAP * part.localMatrices.length);
+      prepareBuildingMesh(mesh, !UNTINTED_BUILDINGS.has(buildingIdOf(kind)));
       mesh.name = `structures:${buildingIdOf(kind)}:part${String(partIndex)}`;
       mesh.count = 0;
       instanceCells.set(mesh, []);
@@ -1876,7 +1863,7 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
       return mesh;
     }),
   );
-  const kindTinted: boolean[] = kindParts.map((_, kind) => !UNTINTED_BUILDINGS.has(buildingIdOf(kind)));
+  const kindCounts = kindMeshes.map((meshes) => meshes.map(() => 0));
 
   const buildingPosition = new Vector3();
   const buildingRotation = new Quaternion();
@@ -1890,25 +1877,51 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
 
   let durandsFlashElapsedSeconds = 0;
 
-  function writeInstances(
-    parts: StructurePart[],
-    meshes: InstancedMesh[],
-    counts: number[],
-    tint: Color | null,
-    cell: { x: number; y: number },
-  ): void {
-    for (let partIndex = 0; partIndex < parts.length; partIndex++) {
-      const part = parts[partIndex];
-      const mesh = meshes[partIndex];
-      let count = counts[partIndex];
-      for (const local of part.localMatrices) {
-        instanceMatrix.multiplyMatrices(buildingMatrix, local);
-        if (tint !== null) mesh.setColorAt(count, tint);
-        instanceCells.get(mesh)![count] = cell;
-        mesh.setMatrixAt(count++, instanceMatrix);
+  function updateKind(kind: number): void {
+    const slots = kindSlots[kind];
+    const previousCount = slots.count;
+    slots.reconcile();
+    const boundsChanged = previousCount !== slots.count || slots.matrices.length > 0;
+    if (!boundsChanged && slots.cells.length === 0 && slots.colors.length === 0) return;
+
+    const parts = kindParts[kind];
+    const meshes = kindMeshes[kind];
+    const counts = kindCounts[kind];
+    for (const slot of slots.matrices) {
+      const placement = slots.at(slot);
+      buildingPosition.set(placement.x, placement.groundY, placement.z);
+      buildingRotation.setFromAxisAngle(Y_AXIS, placement.yaw);
+      buildingScale.setScalar(placement.scale);
+      buildingMatrix.compose(buildingPosition, buildingRotation, buildingScale);
+      for (let i = 0; i < parts.length; i++) {
+        const locals = parts[i].localMatrices;
+        let index = slot * locals.length;
+        for (const local of locals) {
+          instanceMatrix.multiplyMatrices(buildingMatrix, local);
+          meshes[i].setMatrixAt(index++, instanceMatrix);
+        }
       }
-      counts[partIndex] = count;
     }
+    for (let i = 0; i < parts.length; i++) {
+      const mesh = meshes[i];
+      const stride = parts[i].localMatrices.length;
+      counts[i] = slots.count * stride;
+      const cells = instanceCells.get(mesh)!;
+      for (const slot of slots.cells) {
+        const { cellX, cellY } = slots.at(slot);
+        const cell = { x: cellX, y: cellY };
+        for (let j = 0; j < stride; j++) cells[slot * stride + j] = cell;
+      }
+      uploadSlots(mesh.instanceMatrix, slots.matrices, stride);
+      if (mesh.instanceColor !== null) {
+        for (const slot of slots.colors) {
+          const tint = raceTints[slots.at(slot).race];
+          for (let j = 0; j < stride; j++) mesh.setColorAt(slot * stride + j, tint);
+        }
+        uploadSlots(mesh.instanceColor, slots.colors, stride);
+      }
+    }
+    if (boundsChanged) finalizeMeshes(meshes, counts);
   }
 
   function finalizeMeshes(meshes: InstancedMesh[], counts: number[]): void {
@@ -1916,11 +1929,8 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
       const mesh = meshes[partIndex];
       mesh.count = counts[partIndex];
       instanceCells.get(mesh)!.length = mesh.count;
-      uploadInstancePrefix(mesh.instanceMatrix, mesh.count, MATRIX_ELEMENT_COUNT);
-      if (mesh.instanceColor !== null) {
-        uploadInstancePrefix(mesh.instanceColor, mesh.count, COLOR_ELEMENT_COUNT);
-      }
       mesh.computeBoundingSphere();
+      if (mesh.boundingBox !== null) mesh.computeBoundingBox();
     }
   }
 
@@ -1933,25 +1943,8 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
     },
 
     apply(placements: readonly StructurePlacement[]): void {
-      const counts = kindMeshes.map((meshes) => meshes.map(() => 0));
-
-      for (const placement of placements) {
-        const parts = kindParts[placement.kind];
-        if (parts === undefined) continue;
-        buildingPosition.set(placement.x, placement.groundY, placement.z);
-        buildingRotation.setFromAxisAngle(Y_AXIS, placement.yaw);
-        buildingScale.setScalar(placement.scale);
-        buildingMatrix.compose(buildingPosition, buildingRotation, buildingScale);
-        writeInstances(
-          parts,
-          kindMeshes[placement.kind]!,
-          counts[placement.kind]!,
-          kindTinted[placement.kind] ? raceTints[placement.race] : null,
-          { x: placement.cellX, y: placement.cellY },
-        );
-      }
-
-      for (let kind = 0; kind < kindMeshes.length; kind++) finalizeMeshes(kindMeshes[kind]!, counts[kind]!);
+      for (const placement of placements) kindSlots[placement.kind]?.include(placement);
+      for (let kind = 0; kind < kindSlots.length; kind++) updateKind(kind);
     },
 
     animate(dt: number): void {
