@@ -18,6 +18,7 @@ import {
   type Material,
 } from 'three';
 import type { BuildingAssetKit } from '../../../client/src/render/buildingAssetKit.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import {
   STRUCTURES_CAP,
   STRUCTURE_FOOTPRINT_SPAN_WORLD_UNITS,
@@ -1870,7 +1871,7 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
       materials.push(part.material);
       const mesh = new InstancedMesh(part.geometry, part.material, STRUCTURES_CAP * part.localMatrices.length);
       mesh.name = `structures:${buildingIdOf(kind)}:part${String(partIndex)}`;
-      mesh.count = 0;
+      setInstanceCount(mesh, 0);
       instanceCells.set(mesh, []);
       root.add(mesh);
       return mesh;
@@ -1914,7 +1915,7 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
   function finalizeMeshes(meshes: InstancedMesh[], counts: number[]): void {
     for (let partIndex = 0; partIndex < meshes.length; partIndex++) {
       const mesh = meshes[partIndex];
-      mesh.count = counts[partIndex];
+      setInstanceCount(mesh, counts[partIndex]);
       instanceCells.get(mesh)!.length = mesh.count;
       uploadInstancePrefix(mesh.instanceMatrix, mesh.count, MATRIX_ELEMENT_COUNT);
       if (mesh.instanceColor !== null) {

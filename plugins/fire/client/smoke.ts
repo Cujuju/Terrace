@@ -139,7 +139,6 @@ export const createFireSmoke = (): FireSmoke => {
 
   const mesh = new InstancedMesh(geometry, material, SMOKE_COLUMN_CAP);
   mesh.name = 'fire:smoke:columns';
-  mesh.count = 0;
   mesh.renderOrder = SMOKE_RENDER_ORDER;
   mesh.frustumCulled = false;
   root.add(mesh);
@@ -335,7 +334,7 @@ export const createFireSmoke = (): FireSmoke => {
 
     update(dt: number, elapsed: number): void {
       if (columns.size === 0) {
-        mesh.count = 0;
+        upload(0);
         return;
       }
 
@@ -377,7 +376,7 @@ export const createFireSmoke = (): FireSmoke => {
     clear(): void {
       columns.clear();
       pending.length = 0;
-      mesh.count = 0;
+      upload(0);
     },
 
     dispose(): void {
