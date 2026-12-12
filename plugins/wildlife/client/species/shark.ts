@@ -1,4 +1,4 @@
-import { TWO_PI } from './speciesModel.ts';
+import { swim } from './swimming.ts';
 import { SWIM_PACE_SCALE } from '../../protocol.ts';
 import { SHARK_AUTHORED_BOUNDS } from '../../swimmerBounds.ts';
 import {
@@ -30,7 +30,5 @@ export const SHARK_ASSET: SpeciesAssetSpec = {
 };
 
 export const buildShark = assetSpeciesBuilder(SHARK_ASSET, (joints, seconds, phase) => {
-  const swing = Math.sin(seconds * TAIL_HZ * TWO_PI + phase);
-  joints.tail!.rotation.y = swing * TAIL_SWING_RADIANS;
-  joints.rig!.rotation.y = -swing * TAIL_SWING_RADIANS * BODY_COUNTER_YAW_FRACTION;
+  swim(joints, seconds, phase, TAIL_HZ, TAIL_SWING_RADIANS, BODY_COUNTER_YAW_FRACTION, true);
 });

@@ -75,6 +75,7 @@ export interface YetiSweepPart extends YetiPartCommon {
 export type YetiPart = YetiMassPart | YetiLimbPart | YetiSweepPart;
 
 export interface YetiJointRest {
+  readonly neck: YetiPoint;
   readonly leg: YetiPoint;
   readonly ankle: YetiPoint;
   readonly arm: YetiPoint;
@@ -326,7 +327,7 @@ export const YETI_MAW_COLOR = 0x241416;
 export const YETI_NOSE_COLOR = 0x1c1a1c;
 export const YETI_EYE_COLOR = 0x0c0e12;
 export const YETI_GLINT_COLOR = 0xcfe6f5;
-export const YETI_EYE_EMISSIVE = 0x16283a;
+export const YETI_EYE_EMISSIVE = 0x2c5770;
 export const YETI_IVORY_COLOR = 0xf2ead8;
 export const YETI_HORN_COLOR = 0x6b5c4b;
 export const YETI_IBEX_HORN_COLOR = 0x54473a;
@@ -411,13 +412,13 @@ export function yetiHornColor(style: YetiHornStyle): number {
 
 const SIDES = [1, -1] as const;
 
-const BROW_HEIGHT_IN_SKULL = 0.25;
+const BROW_HEIGHT_IN_SKULL = 0.31;
 const BROW_FORWARD_IN_SKULL = 0.72;
 const BROW_RADII_IN_SKULL = { forward: 0.3, height: 0.22, lateral: 0.85 };
 const FACE_PLATE_FORWARD_IN_SKULL = 0.8;
 const FACE_PLATE_HEIGHT_IN_SKULL = -0.12;
 const FACE_PLATE_DEPTH_IN_SKULL = 0.28;
-const FACE_PLATE_HEIGHT_RADIUS_IN_SKULL = 0.62;
+const FACE_PLATE_HEIGHT_RADIUS_IN_SKULL = 0.72;
 const MUZZLE_HEIGHT_IN_SKULL = -0.28;
 const MUZZLE_RADII_IN_SKULL = { forward: 0.42, height: 0.36, lateral: 0.5 };
 const NOSE_RADII_IN_SKULL = { forward: 0.13, height: 0.14, lateral: 0.26 };
@@ -426,11 +427,11 @@ const JAW_RADII_IN_SKULL = { forward: 0.36, height: 0.24, lateral: 0.42 };
 const EYE_RADII_IN_SKULL = { forward: 0.1, height: 0.11, lateral: 0.12 };
 const EYE_LATERAL_IN_SKULL = 0.34;
 const EYE_HEIGHT_IN_SKULL = 0.06;
-const GLINT_RADIUS_IN_SKULL = 0.028;
+const GLINT_RADIUS_IN_SKULL = 0.038;
 const GLINT_HEIGHT_IN_SKULL = 0.13;
 const GLINT_LATERAL_IN_SKULL = 0.38;
-const EYE_FORWARD_IN_SKULL = 0.24;
-const GLINT_FORWARD_IN_SKULL = 0.32;
+const EYE_FORWARD_IN_SKULL = 0.27;
+const GLINT_FORWARD_IN_SKULL = 0.36;
 const CREST_HEIGHT_IN_SKULL = 0.7;
 const CREST_RADII_IN_SKULL = { forward: 0.6, lateral: 0.55 };
 const SADDLE_LENGTH_OF_TORSO = 0.34;
@@ -447,7 +448,7 @@ const ARM_COAT_LENGTH = 1.3;
 const CREST_COAT_LENGTH = 1.1;
 const MUZZLE_COAT_LENGTH = 0.5;
 const JAW_COAT_LENGTH = 0.9;
-const BROW_COAT_LENGTH = 1.3;
+const BROW_COAT_LENGTH = 0.65;
 
 const FINGER_SPREAD_IN_WRIST = 0.55;
 const FINGER_ROOT_RADIUS_IN_WRIST = 0.24;
@@ -994,7 +995,7 @@ export function yetiParts(spec: YetiVariantSpec): YetiBody {
     leg.kneeFlare,
   );
 
-  return { parts, joints: { leg: legJoint, ankle: ankleJoint, arm: armJoint } };
+  return { parts, joints: { neck: point(shoulderForward, shoulderHeight, 0), leg: legJoint, ankle: ankleJoint, arm: armJoint } };
 }
 
 export const YETI_LEAN_RADIANS = 0.05;
@@ -1216,6 +1217,7 @@ export function yetiWorldParts(variant: YetiVariant): YetiBody {
       };
     }),
     joints: {
+      neck: scaleRadii(body.joints.neck),
       leg: scaleRadii(body.joints.leg),
       ankle: scaleRadii(body.joints.ankle),
       arm: scaleRadii(body.joints.arm),

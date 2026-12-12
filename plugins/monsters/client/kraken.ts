@@ -1,11 +1,16 @@
+import { finishRigidParts } from '../../../client/src/render/rigFinish.ts';
+import { krakenSkinFinish } from './seaSkin.ts';
+import { irisFinish, seaEyeDetail } from './seaEyes.ts';
 import { bakeRig, instantiateRig } from '../../../client/src/render/rigSkin.ts';
 import {
   AdditiveBlending,
+  Color,
   BufferGeometry,
   CatmullRomCurve3,
   Group,
   Mesh,
   MeshBasicMaterial,
+  MathUtils,
   SphereGeometry,
   Vector3,
 } from 'three';
@@ -90,6 +95,11 @@ import {
   KRAKEN_WRINKLE_FREQUENCY,
 } from './kraken-anatomy.ts';
 
+const WRIST_BLEND_START = 0.5;
+const WRIST_LAG = Math.PI / 2;
+const WRIST_CURL_RADIANS = 0.56;
+const ARM_LIFT_RADIANS = 0.18;
+const TIP_HOOK = 0.42;
 const HEAD_SPHERE_SEGMENTS_BASE = 9;
 const HEAD_SPHERE_RINGS_BASE = 5;
 const FIN_SPHERE_SEGMENTS_BASE = 4;
@@ -244,6 +254,7 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
     return surface.add(headCenter).addScaledVector(outward, KRAKEN_EYE_RADIUS * KRAKEN_EYE_BULGE);
   }
 
+  const { detail: eyeDetail, socket } = seaEyeDetail(workshop, KRAKEN_EYE_RADIUS);
   const eyeGeometry = keepGeometry(
     new SphereGeometry(
       KRAKEN_EYE_RADIUS,
@@ -253,6 +264,7 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
   );
 
   interface LimbGeometry {
+    readonly crest: Vector3;
     readonly limb: BufferGeometry;
     readonly club: BufferGeometry | null;
     readonly clubAt: Vector3 | null;
@@ -273,7 +285,11 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
       (shape.tipHeight - KRAKEN_ARM_ROOT_HEIGHT) * scale,
       0,
     );
-    const curve = new CatmullRomCurve3([new Vector3(0, 0, 0), crest, tip]);
+    const hook = index % 2 === 0 ? TIP_HOOK : -TIP_HOOK;
+    tip.z = hook;
+    const elbow = crest.clone().multiplyScalar(0.5);
+    elbow.z -= hook / 2;
+    const curve = new CatmullRomCurve3([new Vector3(), elbow, crest, tip]);
 
     const limb = taperedTube(
       curve,
@@ -285,7 +301,7 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
     );
 
     if (!shape.clubbed) {
-      return { limb: organicSurface([limb], KRAKEN_SMOOTH_SKIN), club: null, clubAt: null };
+      return { crest, limb: organicSurface([limb], KRAKEN_SMOOTH_SKIN), club: null, clubAt: null };
     }
 
     const club = ellipsoid(
@@ -296,6 +312,7 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
       segments(CLUB_SPHERE_RINGS_BASE),
     );
     return {
+      crest,
       limb: organicSurface([limb], KRAKEN_SMOOTH_SKIN),
       club: organicSurface([club], KRAKEN_SMOOTH_SKIN),
       clubAt: curve.getPointAt(KRAKEN_CLUB_AT, new Vector3()),
@@ -311,6 +328,8 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
 
   interface LimbRig {
     readonly joint: Group;
+    readonly wrist: Group;
+    readonly skin: Mesh;
   }
 
   function createLimb(index: number): { bearing: Group; rig: LimbRig } {
@@ -320,15 +339,19 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
 
     const joint = new Group();
     joint.position.set(KRAKEN_ARM_ROOT_REACH, KRAKEN_ARM_ROOT_HEIGHT, 0);
-    joint.add(new Mesh(geometry.limb, limbMaterial));
+    const skin = new Mesh(geometry.limb, limbMaterial);
+    const wrist = new Group();
+    wrist.position.copy(geometry.crest);
+    joint.add(skin, wrist);
     if (geometry.club !== null && geometry.clubAt !== null) {
       const club = new Mesh(geometry.club, clubMaterial);
-      club.position.copy(geometry.clubAt);
-      joint.add(club);
+      club.position.copy(geometry.clubAt).sub(geometry.crest);
+      club.rotation.z = -Math.PI / 2;
+      wrist.add(club);
     }
     bearing.add(joint);
 
-    return { bearing, rig: { joint } };
+    return { bearing, rig: { joint, wrist, skin } };
   }
 
   const authored = (() => {
@@ -347,7 +370,7 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
       const position = eyePosition(side);
       const eye = new Mesh(eyeGeometry, eyeMaterial);
       eye.position.copy(position);
-      rig.add(eye);
+      rig.add(eye, eyeDetail(position, side, headCenter));
 
       const halo = new Mesh(eyeGeometry, haloMaterial);
       halo.position.copy(position);
@@ -355,27 +378,58 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
       rig.add(halo);
     }
 
-    const limbJoints: Group[] = [];
+    const limbJoints: LimbRig[] = [];
     for (let index = 0; index < KRAKEN_LIMB_COUNT; index++) {
       const limb = createLimb(index);
-      limbJoints.push(limb.rig.joint);
+      limbJoints.push(limb.rig);
       rig.add(limb.bearing);
     }
 
     return { root, rig, mantle, limbJoints };
   })();
 
+  const eyeCenter = eyePosition(1).sub(headCenter);
+  const iris = irisFinish(eyeMaterial, new Color(0xffac24), Math.atan2(eyeCenter.z, eyeCenter.x));
   const blueprint = workshop.keepRig(bakeRig(authored.root));
+  finishRigidParts(authored.root, blueprint, ({ material }) => {
+    if (material === eyeMaterial) return iris;
+    if (material === mantleMaterial) return krakenSkinFinish('mantle');
+    if (material === headMaterial) return krakenSkinFinish('head');
+    if (material === limbMaterial || material === clubMaterial) return krakenSkinFinish('arm');
+    if (material === socket) return krakenSkinFinish('brow');
+  });
   const rigJoint = blueprint.jointIndex(authored.rig);
   const mantleJoint = blueprint.jointIndex(authored.mantle);
-  const limbJointIndices = authored.limbJoints.map((joint) => blueprint.jointIndex(joint));
+  const limbJointIndices = authored.limbJoints.map(({ joint, wrist }) => ({
+    arm: blueprint.jointIndex(joint), wrist: blueprint.jointIndex(wrist),
+  }));
+
+  // Weight a continuous tube from its anchored root through the soft bend at the crest.
+  const arms = new Map(authored.limbJoints.map(({ skin, wrist }) => [blueprint.jointIndex(skin), wrist]));
+  const local = new Vector3();
+  for (const { geometry } of blueprint.surfaces) {
+    const position = geometry.getAttribute('position');
+    const indices = geometry.getAttribute('skinIndex');
+    const weights = geometry.getAttribute('skinWeight');
+    for (let i = 0; i < position.count; i++) {
+      const bone = indices.getX(i);
+      const wrist = arms.get(bone);
+      if (!wrist) continue;
+      local.fromBufferAttribute(position, i).applyMatrix4(blueprint.boneInverses[bone]!);
+      const weight = MathUtils.smoothstep(local.x / wrist.position.x, WRIST_BLEND_START, 1);
+      indices.setY(i, blueprint.jointIndex(wrist));
+      weights.setXY(i, 1 - weight, weight);
+    }
+  }
 
   return function createKraken(): MonsterModel {
     const instance = instantiateRig(blueprint);
     const rig = instance.joints[rigJoint]!;
     const mantle = instance.joints[mantleJoint]!;
     const limbs = limbJointIndices.map((index, ordinal) => ({
-      joint: instance.joints[index]!,
+      joint: instance.joints[index.arm]!,
+      wrist: instance.joints[index.wrist]!,
+      reachesDown: isTentacleIndex(ordinal),
       phase: ordinal * KRAKEN_ARM_PHASE_STEP,
     }));
 
@@ -388,6 +442,10 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
 
         for (const limb of limbs) {
           const wave = seconds * KRAKEN_ARM_WAVE_HZ * TWO_PI + phase + limb.phase;
+          limb.joint.rotation.z = Math.cos(wave) * ARM_LIFT_RADIANS;
+          const curl = Math.cos(wave - WRIST_LAG);
+          // The long feeding tentacles coil under the head on recovery.
+          limb.wrist.rotation.z = (limb.reachesDown ? (curl - 1) / 2 : curl) * WRIST_CURL_RADIANS;
           limb.joint.rotation.y = Math.sin(wave) * KRAKEN_ARM_WAVE_RADIANS;
         }
       },

@@ -1,9 +1,10 @@
+import { ibexCoat } from './ungulateCoats.ts';
+import { addQuadrupedLegs } from './ungulateLegs.ts';
 import { Group, Vector3 } from 'three';
 import { profileFromPoints, sweptHull, type BodyProfile } from '../whaleHull.ts';
 import { flatFin, smoothEllipsoid, taperedTube } from './bodyKit.ts';
 import {
-  addQuadrupedLegs,
-  legJoints,
+  poseAttention,
   poseFall,
   poseLeap,
   poseSit,
@@ -15,9 +16,12 @@ import type { SpeciesModelBuilder } from './speciesModel.ts';
 
 export const IBEX_SCALE = 0.36;
 
-const IBEX_BODY_COLOR = 0x8b7b63;
+const IBEX_BODY_COLOR = 0x906a47;
+const IBEX_CREAM_COLOR = 0xd9bf93;
 const IBEX_LEG_COLOR = 0x5a4b3a;
 const IBEX_HORN_COLOR = 0x3b3129;
+const CHEEK_SLOPE = -0.32;
+const EAR_LIFT = 0.65;
 const IBEX_EYE_COLOR = 0x1c1a17;
 
 const BODY_LENGTH = 0.90;
@@ -49,6 +53,7 @@ export const IBEX_ENVELOPE = {
 
 export const buildIbex: SpeciesModelBuilder = (pool) => {
   const body = pool.lambert(IBEX_BODY_COLOR, { flatShading: false });
+  const cream = pool.lambert(IBEX_CREAM_COLOR, { flatShading: false });
   const leg = pool.lambert(IBEX_LEG_COLOR, { flatShading: false });
   const horn = pool.lambert(IBEX_HORN_COLOR, { flatShading: false });
   const eye = pool.lambert(IBEX_EYE_COLOR, { flatShading: false });
@@ -84,6 +89,7 @@ export const buildIbex: SpeciesModelBuilder = (pool) => {
   const head = pool.keepGeometry(smoothEllipsoid(0.30, 0.21, 0.17, 10, 8));
   const muzzle = pool.keepGeometry(smoothEllipsoid(0.18, 0.13, 0.12, 8, 6));
   const nose = pool.keepGeometry(smoothEllipsoid(0.05, 0.04, 0.05, 8, 6));
+  const cheek = pool.keepGeometry(smoothEllipsoid(0.16, 0.045, 0.035, 8, 5));
   const eyeGeometry = pool.keepGeometry(smoothEllipsoid(0.04, 0.04, 0.04, 8, 6));
   const beard = pool.keepGeometry(taperedTube({
     path: [new Vector3(0, 0, 0), new Vector3(-0.02, -0.07, 0), new Vector3(-0.05, -0.14, 0)],
@@ -123,19 +129,22 @@ export const buildIbex: SpeciesModelBuilder = (pool) => {
   rig.scale.setScalar(IBEX_SCALE);
   rig.add(pool.part(hull, body, 0, BODY_CENTRE_Y, 0));
   rig.add(pool.part(neck, body, 0, 0, 0));
-  rig.add(pool.part(tail, body, 0, 0, 0));
+  rig.add(pool.part(tail, cream, 0, 0, 0));
 
   const headPivot = new Group();
   headPivot.position.copy(NECK_TOP);
   headPivot.add(pool.part(head, body, 0.08, 0.02, 0));
-  headPivot.add(pool.part(muzzle, body, 0.24, -0.03, 0));
+  headPivot.add(pool.part(muzzle, cream, 0.24, -0.03, 0));
   headPivot.add(pool.part(nose, horn, 0.33, -0.03, 0));
-  headPivot.add(pool.part(beard, body, 0.20, -0.08, 0));
+  headPivot.add(pool.part(beard, leg, 0.20, -0.08, 0));
   for (const sign of [1, -1]) {
+    const stripe = pool.part(cheek, leg, 0.13, 0.04, sign * 0.075);
+    stripe.rotation.z = CHEEK_SLOPE;
+    headPivot.add(stripe);
     headPivot.add(pool.part(eyeGeometry, eye, 0.14, 0.06, sign * 0.08));
     headPivot.add(pool.part(horns[sign === 1 ? 0 : 1]!, horn, 0, 0, 0));
     const ear = pool.part(ears[sign === 1 ? 0 : 1]!, body, -0.02, 0.08, sign * 0.07);
-    ear.rotation.set(sign * 1.1, 0, -0.5);
+    ear.rotation.set(-sign * EAR_LIFT, 0, -0.5);
     headPivot.add(ear);
   }
   rig.add(headPivot);
@@ -148,16 +157,17 @@ export const buildIbex: SpeciesModelBuilder = (pool) => {
     rootRadius: 0.065,
     tipRadius: 0.035,
     radialSegments: 6,
-    heightSegments: 1,
     hoofHeight: 0.05,
     haunch: [0.22, 0.24, 0.12],
   }, leg, horn, body);
 
   return {
     root,
-    joints: { rig, head: headPivot, ...legJoints(legs) },
+    joints: { rig, head: headPivot, ...legs },
+    finish: ibexCoat({ hull, neck, head, muzzle, horns }),
     posesByGait: true,
     animate(joints, seconds, phase, gait) {
+      poseAttention(joints, seconds, phase, gait);
       if (gait === 'climb' || gait === 'descend') {
         poseLeap(joints, seconds, phase, WALK_BOB_WORLD_UNITS, IBEX_CLIMB_SECONDS_PER_BAND);
         joints.head!.rotation.z = 0;

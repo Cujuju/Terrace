@@ -1,13 +1,20 @@
-import { Group, Vector3 } from 'three';
+import { bisonCoat } from './ungulateCoats.ts';
+import { addQuadrupedLegs } from './ungulateLegs.ts';
+import { Group, MathUtils, Vector3 } from 'three';
 import { profileFromPoints, sweptHull, type BodyProfile } from '../whaleHull.ts';
 import { deform, smoothEllipsoid, taperedTube } from './bodyKit.ts';
-import { addQuadrupedLegs, legJoints, poseSit, poseStand, poseWalk } from './quadruped.ts';
+import { poseAttention, poseSit, poseStand, poseWalk } from './quadruped.ts';
 import type { SpeciesModelBuilder } from './speciesModel.ts';
 
 export const BISON_SCALE = 0.4;
 
-const BISON_BODY_COLOR = 0x4a3323;
-const BISON_CAPE_COLOR = 0x3a2718;
+const BISON_BODY_COLOR = 0x76513a;
+const BISON_IVORY_COLOR = 0xd0af7d;
+const BISON_FORELOCK_COLOR = 0x543622;
+const BROW_RISE = 0.18;
+const REST_DIP_RADIANS = 0.34;
+const REST_DIP_HZ = 0.12;
+const BISON_CAPE_COLOR = 0x36251e;
 const BISON_HORN_COLOR = 0x2b2420;
 const BISON_EYE_COLOR = 0x120f0d;
 
@@ -55,9 +62,8 @@ function hullT(x: number): number {
   return Math.max(0, Math.min(1, (BODY_LENGTH / 2 - x) / BODY_LENGTH));
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const u = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return u * u * (3 - 2 * u);
+function capeBlend(t: number): number {
+  return MathUtils.smoothstep(t, CAPE_END_T - CAPE_STEP_WIDTH_T, CAPE_END_T + CAPE_STEP_WIDTH_T);
 }
 
 const NECK_TOP = new Vector3(hullX(0) + 0.20, 0.72 * H, 0);
@@ -72,6 +78,8 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
   const body = pool.lambert(BISON_BODY_COLOR, { flatShading: false });
   const cape = pool.lambert(BISON_CAPE_COLOR, { flatShading: false });
   const horn = pool.lambert(BISON_HORN_COLOR, { flatShading: false });
+  const ivory = pool.lambert(BISON_IVORY_COLOR, { flatShading: false });
+  const forelock = pool.lambert(BISON_FORELOCK_COLOR, { flatShading: false });
   const eye = pool.lambert(BISON_EYE_COLOR, { flatShading: false });
 
   const width = profileFromPoints([
@@ -90,7 +98,7 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
     noseCapReach: 0.7,
     tailCapReach: 0.4,
     boxiness: () => BARREL_BOXINESS,
-    displace: (t) => CAPE_LOFT * (1 - smoothstep(CAPE_END_T - CAPE_STEP_WIDTH_T, CAPE_END_T + CAPE_STEP_WIDTH_T, t)),
+    displace: (t) => CAPE_LOFT * (1 - capeBlend(t)),
   }), (v) => {
     v.y += midline(hullT(v.x));
   }));
@@ -114,12 +122,13 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
     noseCapReach: 0.55,
     tailCapReach: 0.75,
   }));
-  const nose = pool.keepGeometry(smoothEllipsoid(0.08, 0.07, 0.13, 8, 6));
+  const brow = pool.keepGeometry(smoothEllipsoid(0.34, 0.24, 0.39, 10, 7));
+  const nose = pool.keepGeometry(smoothEllipsoid(0.13, 0.12, 0.20, 8, 6));
   const eyeGeometry = pool.keepGeometry(smoothEllipsoid(0.05, 0.05, 0.05, 8, 6));
   const ear = pool.keepGeometry(smoothEllipsoid(0.08, 0.07, 0.15, 8, 6));
   const beard = pool.keepGeometry(taperedTube({
-    path: [new Vector3(0.40, -0.04, 0), new Vector3(0.44, -0.09, 0), new Vector3(0.47, -0.13, 0)],
-    rootRadius: 0.06,
+    path: [new Vector3(0.27, -0.08, 0), new Vector3(0.30, -0.21, 0), new Vector3(0.25, -0.34, 0)],
+    rootRadius: 0.095,
     tipRadius: 0.022,
     tubularSegments: 5,
     radialSegments: 8,
@@ -164,13 +173,14 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
   headPivot.position.copy(NECK_TOP);
   headPivot.rotation.z = -HEAD_DROOP_RADIANS;
   const HEAD_CENTRE_X = HEAD_LENGTH * 0.45;
+  headPivot.add(pool.part(brow, forelock, HEAD_CENTRE_X / 2, BROW_RISE, 0));
   headPivot.add(pool.part(head, cape, HEAD_CENTRE_X, 0, 0));
   headPivot.add(pool.part(nose, horn, HEAD_CENTRE_X + HEAD_LENGTH * 0.5 + 0.04, -0.02, 0));
   headPivot.add(pool.part(beard, cape, 0, 0, 0));
   for (const sign of [1, -1]) {
     headPivot.add(pool.part(eyeGeometry, eye, HEAD_CENTRE_X + 0.08, 0.05, sign * 0.12));
     headPivot.add(pool.part(ear, cape, -0.06, 0.06, sign * 0.24));
-    headPivot.add(pool.part(horns[sign === 1 ? 0 : 1]!, horn, 0, 0, 0));
+    headPivot.add(pool.part(horns[sign === 1 ? 0 : 1]!, ivory, 0, 0, 0));
   }
   rig.add(headPivot);
 
@@ -182,7 +192,6 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
     rootRadius: 0.095,
     tipRadius: 0.06,
     radialSegments: 7,
-    heightSegments: 1,
     hoofHeight: 0.07,
     haunch: [0.36, 0.50, 0.22],
   }, body, horn, body);
@@ -192,15 +201,19 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
 
   return {
     root,
-    joints: { rig, head: headPivot, ...legJoints(legs) },
+    joints: { rig, head: headPivot, ...legs },
+    finish: bisonCoat({ hull, neck, head, horns, shoulder, brow, beard }),
     posesByGait: true,
     animate(joints, seconds, phase, gait) {
+      poseAttention(joints, seconds, phase, gait);
       if (gait === 'stand' || gait === 'sit') {
         if (gait === 'stand') poseStand(joints, seconds, phase, WALK_BOB_WORLD_UNITS);
         else poseSit(joints, seconds, phase, WALK_BOB_WORLD_UNITS);
-        joints.head!.rotation.y = 0;
+        const dip = (1 - Math.cos(seconds * REST_DIP_HZ * Math.PI * 2 + phase)) / 2;
+        joints.head!.rotation.z = -HEAD_DROOP_RADIANS - REST_DIP_RADIANS * dip;
         return;
       }
+      joints.head!.rotation.z = -HEAD_DROOP_RADIANS;
       const beat = phase;
       poseWalk(joints, beat, LEG_SWING_RADIANS, WALK_BOB_WORLD_UNITS);
       joints.head!.rotation.y = Math.sin(beat) * HEAD_SWAY_RADIANS;

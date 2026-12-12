@@ -1,4 +1,4 @@
-import { poseSit, poseStand, poseWalk } from './quadruped.ts';
+import { QUADRUPED_RIG, poseAttention, poseSit, poseStand, poseWalk } from './quadruped.ts';
 import {
   assetSpeciesBuilder,
   type SpeciesAssetSpec,
@@ -27,22 +27,11 @@ export const WOLF_ENVELOPE = {
   height: WOLF_ASSET_ENVELOPE.crownY,
 } as const;
 
-const WOLF_JOINTS = ['rig', 'foreLeft', 'foreRight', 'hindLeft', 'hindRight', 'head'];
-
-const WOLF_ADOPTIONS = [
-  { node: 'IKFrontLegL', under: 'foreLeft' },
-  { node: 'IKFrontLegR', under: 'foreRight' },
-  { node: 'IKBackLegL', under: 'hindLeft' },
-  { node: 'IKBackLegR', under: 'hindRight' },
-];
-
 export const WOLF_ASSET: SpeciesAssetSpec = {
   species: 'wolf',
   file: 'wolf.glb',
-  joints: WOLF_JOINTS,
+  ...QUADRUPED_RIG,
   envelope: WOLF_ASSET_ENVELOPE,
-  rigidified: true,
-  adopt: WOLF_ADOPTIONS,
 };
 
 const WOLF_PAW_SPAN_WORLD_UNITS = 0.314;
@@ -55,6 +44,7 @@ const HEAD_NOD_RADIANS = 0.05 * WOLF_TO_GRAZER_CROWN_RATIO;
 export const buildWolf = assetSpeciesBuilder(
   WOLF_ASSET,
   (joints, seconds, phase, gait) => {
+    poseAttention(joints, seconds, phase, gait);
     if (gait === 'stand' || gait === 'sit') {
       if (gait === 'stand') poseStand(joints, seconds, phase, WALK_BOB_WORLD_UNITS);
       else poseSit(joints, seconds, phase, WALK_BOB_WORLD_UNITS);
@@ -62,7 +52,7 @@ export const buildWolf = assetSpeciesBuilder(
       return;
     }
     const beat = phase;
-    poseWalk(joints, beat, LEG_SWING_RADIANS, WALK_BOB_WORLD_UNITS);
+    poseWalk(joints, beat, LEG_SWING_RADIANS, WALK_BOB_WORLD_UNITS, true);
     joints.head!.rotation.z = Math.sin(beat * 2) * HEAD_NOD_RADIANS;
   },
   { posesByGait: true },

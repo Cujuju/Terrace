@@ -1,7 +1,6 @@
 import {
   BufferGeometry,
   CatmullRomCurve3,
-  CylinderGeometry,
   ExtrudeGeometry,
   Float32BufferAttribute,
   Shape,
@@ -60,27 +59,6 @@ export function uprightFin(
   });
   geometry.translate(0, 0, -depth / 2);
   return indexed(geometry);
-}
-
-export interface LimbOptions {
-  readonly rootRadius: number;
-  readonly tipRadius: number;
-  readonly length: number;
-  readonly radialSegments: number;
-  readonly heightSegments: number;
-}
-
-export function limb(options: LimbOptions): BufferGeometry {
-  const { rootRadius, tipRadius, length, radialSegments, heightSegments } = options;
-  const geometry = new CylinderGeometry(
-    rootRadius,
-    tipRadius,
-    length,
-    radialSegments,
-    heightSegments,
-  );
-  geometry.translate(0, -length / 2, 0);
-  return geometry;
 }
 
 export function smoothEllipsoid(

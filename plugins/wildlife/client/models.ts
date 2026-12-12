@@ -1,3 +1,4 @@
+import { finishRigidParts } from '../../../client/src/render/rigFinish.ts';
 import {
   BoxGeometry,
   ConeGeometry,
@@ -38,7 +39,8 @@ import {
   BIRD_TAIL_RADIUS,
   BIRD_TAIL_X,
 } from './species/bird.ts';
-import type { SpeciesModelBuilder, SpeciesModelPool } from './species/speciesModel.ts';
+import type { AuthoredSpecies, SpeciesModelBuilder, SpeciesModelPool } from './species/speciesModel.ts';
+import { bindSwimmer } from './species/swimming.ts';
 import { buildFish } from './species/fish.ts';
 import { buildGrazer } from './species/grazer.ts';
 import { buildWolf } from './species/wolf.ts';
@@ -89,6 +91,22 @@ export interface WildlifeModels {
   ): void;
   endFrame(): void;
   dispose(): void;
+}
+
+interface SpeciesRig {
+  readonly blueprint: RigBlueprint;
+  readonly jointIndices: Readonly<Record<string, number>>;
+  readonly rootJoint: number;
+}
+
+export function bakeSpecies(authored: Pick<AuthoredSpecies, 'root' | 'joints' | 'finish'>): SpeciesRig {
+  const { root, joints, finish } = authored;
+  const blueprint = bakeRig(root);
+  if (finish) finishRigidParts(root, blueprint, (mesh) => finish(mesh.geometry));
+  bindSwimmer(blueprint, authored);
+  const jointIndices: Record<string, number> = {};
+  for (const [name, node] of Object.entries(joints)) jointIndices[name] = blueprint.jointIndex(node);
+  return { blueprint, jointIndices, rootJoint: blueprint.jointIndex(root) };
 }
 
 export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
@@ -143,25 +161,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     return { root, rig };
   }
 
-  interface SpeciesRig {
-    readonly blueprint: RigBlueprint;
-    readonly jointIndices: Readonly<Record<string, number>>;
-    readonly rootJoint: number;
-  }
-
   const speciesRigs: SpeciesRig[] = [];
-
-  function bakeSpecies(root: Object3D, joints: Readonly<Record<string, Object3D>>): SpeciesRig {
-    const blueprint = bakeRig(root);
-    const jointIndices: Record<string, number> = {};
-    for (const [name, node] of Object.entries(joints)) {
-      jointIndices[name] = blueprint.jointIndex(node);
-    }
-    const rig: SpeciesRig = { blueprint, jointIndices, rootJoint: blueprint.jointIndex(root) };
-    speciesRigs.push(rig);
-    return rig;
-  }
-
   const herds: RigHerd[] = [];
 
   function herdFor(
@@ -173,6 +173,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
       poseSlots: POSE_SLOTS_PER_HERD,
       poseVariants: posesByGait ? MOVER_GAITS.length : 1,
     });
+    speciesRigs.push(rig);
     herds.push(herd);
     const joints: Record<string, Bone> = {};
     for (const [name, index] of Object.entries(rig.jointIndices)) {
@@ -210,10 +211,8 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
   function speciesDrawable(build: SpeciesModelBuilder): SpeciesDrawable {
     const authored = build(speciesPool);
     const posesByGait = authored.posesByGait === true;
-    const { herd, joints, rigRoot } = herdFor(
-      bakeSpecies(authored.root, authored.joints),
-      posesByGait,
-    );
+    const rig = bakeSpecies(authored);
+    const { herd, joints, rigRoot } = herdFor(rig, posesByGait);
     return {
       herd,
       animate(seconds, phase, gait) {
@@ -236,7 +235,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     }
     const leftWing = wing(1);
     const rightWing = wing(-1);
-    return bakeSpecies(root, { rig, leftWing, rightWing });
+    return bakeSpecies({ root, joints: { rig, leftWing, rightWing } });
   })();
 
   const fishDrawable = speciesDrawable(buildFish);

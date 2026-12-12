@@ -1,100 +1,76 @@
-import { Group, type Material, type Object3D } from 'three';
-import { limb, smoothEllipsoid } from './bodyKit.ts';
-import type { SpeciesJoints, SpeciesModelPool } from './speciesModel.ts';
+import type { MoverGait } from '../../../../client/src/plugins/kit/moverGait.ts';
+import { TWO_PI, type SpeciesJoints } from './speciesModel.ts';
 
-export interface QuadrupedLegSpec {
-  readonly hipY: number;
-  readonly foreX: number;
-  readonly hindX: number;
-  readonly halfStance: number;
-  readonly rootRadius: number;
-  readonly tipRadius: number;
-  readonly radialSegments: number;
-  readonly heightSegments: number;
-  readonly hoofHeight: number;
-  readonly haunch: readonly [number, number, number] | null;
-}
+export const QUADRUPED_RIG = {
+  rigidified: true,
+  joints: [
+    'rig', 'foreLeft', 'foreRight', 'hindLeft', 'hindRight', 'Neck1', 'head', 'Tail1',
+    'FrontLowerLegL', 'FrontLowerLegR', 'BackLowerLegL', 'BackLowerLegR',
+  ],
+  parentJoint: {
+    head: 'Neck1', FrontLowerLegL: 'foreLeft', FrontLowerLegR: 'foreRight',
+    BackLowerLegL: 'hindLeft', BackLowerLegR: 'hindRight',
+  },
+  adopt: [
+    { node: 'IKFrontLegL', under: 'FrontLowerLegL' },
+    { node: 'IKFrontLegR', under: 'FrontLowerLegR' },
+    { node: 'IKBackLegL', under: 'BackLowerLegL' },
+    { node: 'IKBackLegR', under: 'BackLowerLegR' },
+  ],
+} as const;
 
-export interface QuadrupedLegs {
-  readonly foreLeft: Object3D;
-  readonly foreRight: Object3D;
-  readonly hindLeft: Object3D;
-  readonly hindRight: Object3D;
-}
+const FORE_FLEX = -0.55;
+const HOCK_FLEX = 0.38;
+const SWING_CLEARANCE = 0.10;
+const SCAN_HZ = 0.18;
+const SCAN_RADIANS = 0.28;
+const TAIL_SWEEP = 0.25;
+const TAIL_FLICK_HZ = 0.7;
 
-const HOOF_RADIAL_SEGMENTS = 8;
-const HAUNCH_SEGMENTS = 8;
-const HAUNCH_SEAT_FRACTION = 0.25;
-const HOOF_SEAT_FRACTION = 0.1;
-
-export function addQuadrupedLegs(
-  pool: SpeciesModelPool,
-  rig: Group,
-  spec: QuadrupedLegSpec,
-  legMaterial: Material,
-  hoofMaterial: Material,
-  haunchMaterial: Material = legMaterial,
-): QuadrupedLegs {
-  const legLength = spec.hipY - spec.hoofHeight;
-  const legGeometry = pool.keepGeometry(limb({
-    rootRadius: spec.rootRadius,
-    tipRadius: spec.tipRadius,
-    length: legLength,
-    radialSegments: spec.radialSegments,
-    heightSegments: spec.heightSegments,
-  }));
-  const hoofGeometry = spec.hoofHeight > 0
-    ? pool.keepGeometry(limb({
-      rootRadius: spec.tipRadius,
-      tipRadius: spec.tipRadius * 0.9,
-      length: spec.hoofHeight * (1 + HOOF_SEAT_FRACTION),
-      radialSegments: HOOF_RADIAL_SEGMENTS,
-      heightSegments: 1,
-    }))
-    : null;
-  const haunchGeometry = spec.haunch
-    ? pool.keepGeometry(smoothEllipsoid(...spec.haunch, HAUNCH_SEGMENTS, HAUNCH_SEGMENTS))
-    : null;
-
-  function leg(x: number, z: number): Object3D {
-    const hinge = new Group();
-    hinge.position.set(x, spec.hipY, z);
-    if (haunchGeometry) hinge.add(pool.part(haunchGeometry, haunchMaterial, 0, spec.haunch![1] * HAUNCH_SEAT_FRACTION, 0));
-    hinge.add(pool.part(legGeometry, legMaterial, 0, 0, 0));
-    if (hoofGeometry) hinge.add(pool.part(hoofGeometry, hoofMaterial, 0, -legLength + spec.hoofHeight * HOOF_SEAT_FRACTION, 0));
-    rig.add(hinge);
-    return hinge;
+export function poseAttention(joints: SpeciesJoints, seconds: number, phase: number, gait: MoverGait): void {
+  const resting = gait === 'stand' || gait === 'sit';
+  const glance = seconds * SCAN_HZ * TWO_PI + phase;
+  joints.head!.rotation.y = resting ? SCAN_RADIANS * Math.sin(glance) : 0;
+  if (joints.Tail1) {
+    joints.Tail1.rotation.y = TAIL_SWEEP * Math.sin(seconds * TAIL_FLICK_HZ * TWO_PI + phase);
+    joints.Neck1!.rotation.z = resting ? -SCAN_RADIANS * (1 - Math.cos(glance)) : 0;
   }
-
-  return {
-    foreLeft: leg(spec.foreX, spec.halfStance),
-    foreRight: leg(spec.foreX, -spec.halfStance),
-    hindLeft: leg(spec.hindX, spec.halfStance),
-    hindRight: leg(spec.hindX, -spec.halfStance),
-  };
+  if (gait === 'walk') return;
+  for (const leg of LEGS) {
+    joints[leg.hip]!.scale.y = 1;
+    joints[leg.knee]!.rotation.z = 0;
+  }
 }
 
-export function legJoints(legs: QuadrupedLegs): Record<string, Object3D> {
-  return {
-    foreLeft: legs.foreLeft,
-    foreRight: legs.foreRight,
-    hindLeft: legs.hindLeft,
-    hindRight: legs.hindRight,
-  };
-}
+const LEGS = [
+  { hip: 'foreLeft', knee: 'FrontLowerLegL', fore: true, side: 1 },
+  { hip: 'foreRight', knee: 'FrontLowerLegR', fore: true, side: -1 },
+  { hip: 'hindLeft', knee: 'BackLowerLegL', fore: false, side: 1 },
+  { hip: 'hindRight', knee: 'BackLowerLegR', fore: false, side: -1 },
+] as const;
 
 export function poseWalk(
-  joints: SpeciesJoints,
-  beat: number,
-  swingRadians: number,
-  bobAmplitude: number,
+  joints: SpeciesJoints, beat: number, swingRadians: number, bobAmplitude: number, trot = false,
 ): void {
-  const swing = Math.sin(beat) * swingRadians;
-  joints.foreLeft!.rotation.z = swing;
-  joints.hindRight!.rotation.z = swing;
-  joints.foreRight!.rotation.z = -swing;
-  joints.hindLeft!.rotation.z = -swing;
-  joints.rig!.position.y = Math.abs(Math.sin(beat)) * bobAmplitude;
+  const rig = joints.rig!;
+  const sin = Math.sin(beat);
+  const cos = Math.cos(beat);
+  const rise = sin * sin * bobAmplitude;
+  rig.position.y = rise;
+  // The hind foot leads its forefoot by a quarter cycle in a walk, half in a trot.
+  const hindSwing = trot ? -sin : cos;
+  const hindLift = trot ? -cos : -sin;
+  for (const leg of LEGS) {
+    const hip = joints[leg.hip]!;
+    const knee = joints[leg.knee]!;
+    const swing = leg.side * (leg.fore ? sin : hindSwing) * swingRadians;
+    const lift = Math.max(0, leg.side * (leg.fore ? cos : hindLift)) ** 2;
+    const flex = lift * (leg.fore ? FORE_FLEX : HOCK_FLEX);
+    // Flex only on recovery. Compensate the stance leg for the rising shoulder.
+    knee.rotation.z = flex;
+    hip.rotation.z = swing - flex / 2;
+    hip.scale.y = (1 + rise / (hip.position.y * rig.scale.y) - SWING_CLEARANCE * lift) / Math.cos(swing);
+  }
 }
 
 const REST_BREATH_HZ = 0.25;
@@ -251,5 +227,3 @@ export function poseFall(joints: SpeciesJoints, seconds: number, phase: number):
   joints.hindRight!.rotation.z = -FALL_LEG_SPLAY_RADIANS + flail;
   joints.rig!.position.y = 0;
 }
-
-const TWO_PI = Math.PI * 2;

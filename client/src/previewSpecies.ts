@@ -19,7 +19,7 @@ import {
 } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { backgroundRadiance } from './render/skyEnvironment.ts';
-import { bakeRig } from './render/rigSkin.ts';
+import { bakeSpecies } from '../../plugins/wildlife/client/models.ts';
 import { loadRigAsset } from './render/rigAsset.ts';
 import { installRigTextureTranscoder } from './render/rigTextureTranscoder.ts';
 import { createRigHerd } from './render/rigHerd.ts';
@@ -161,9 +161,7 @@ async function main(): Promise<void> {
   };
 
   const authored = build(pool);
-  const blueprint = bakeRig(authored.root);
-  const jointIndices: Record<string, number> = {};
-  for (const [name, node] of Object.entries(authored.joints)) jointIndices[name] = blueprint.jointIndex(node);
+  const { blueprint, jointIndices } = bakeSpecies(authored);
   const herd = createRigHerd(blueprint, {
     capacity: 1,
     poseSlots: POSE_SLOTS,

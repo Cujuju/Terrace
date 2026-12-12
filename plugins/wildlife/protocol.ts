@@ -191,6 +191,14 @@ export function parseEntitiesPayload(payload: unknown): WildlifeEntityState[] | 
 // Owner rule: swimmers cruise at a quarter of their first tuned speed; stroke rate scales with speed.
 export const SWIM_PACE_SCALE = 1 / 4;
 
+// The four shark prey species drive their stroke cadence from travel relative to cruise.
+export const PREY_CRUISE_WORLD_UNITS_PER_SECOND = {
+  fish: 3 * SWIM_PACE_SCALE,
+  angelfish: 1.6 * SWIM_PACE_SCALE,
+  ray: 1.0 * SWIM_PACE_SCALE,
+  eel: 0.9 * SWIM_PACE_SCALE,
+} as const;
+
 export const IBEX_CLIMB_SECONDS_PER_BAND = 0.8;
 
 // Owner rule: a deer bounds up or down a face of at most three bands (band one to four)...

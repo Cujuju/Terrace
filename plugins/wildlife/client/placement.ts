@@ -7,6 +7,7 @@ import {
 import { SEA_SURFACE_WORLD_Y } from '../../../client/src/worldScale.ts';
 import {
   WILDLIFE_SIZE_MODEL_SCALE,
+  PREY_CRUISE_WORLD_UNITS_PER_SECOND as cruise,
   WHALE_BODIES,
   whaleBodyOf,
   type WhaleBody,
@@ -14,11 +15,11 @@ import {
   type WildlifeSpecies,
 } from '../protocol.ts';
 import { SHARK_AUTHORED_BOUNDS, WHALE_AUTHORED_BOUNDS, SWIM_WATER_MARGIN_WORLD_UNITS } from '../swimmerBounds.ts';
-import { FISH_ENVELOPE } from './species/fish.ts';
-import { RAY_ENVELOPE } from './species/ray.ts';
+import { FISH_ENVELOPE, FISH_TAIL_HZ } from './species/fish.ts';
+import { RAY_ENVELOPE, RAY_WING_FLAP_HZ } from './species/ray.ts';
 import { SHARK_ENVELOPE } from './species/shark.ts';
-import { EEL_ENVELOPE } from './species/eel.ts';
-import { ANGELFISH_ENVELOPE } from './species/angelfish.ts';
+import { EEL_ENVELOPE, EEL_TAIL_HZ } from './species/eel.ts';
+import { ANGELFISH_ENVELOPE, ANGELFISH_TAIL_HZ } from './species/angelfish.ts';
 import { GRAZER_ENVELOPE, GRAZER_STRIDE_WORLD_UNITS } from './species/grazer.ts';
 import { modelScaleFor, walkerModelScale } from './modelScale.ts';
 import { followGroundY } from '../../../client/src/plugins/kit/groundFollow.ts';
@@ -301,6 +302,21 @@ export const WALKER_CLIMB_REACH_BY_SPECIES: Readonly<Record<WildlifeSpecies, num
   angelfish: null,
   bird: null,
 };
+
+const ESCAPE_STROKES: Partial<Record<WildlifeSpecies, { hz: number; speed: number }>> = {
+  fish: { hz: FISH_TAIL_HZ, speed: cruise.fish },
+  angelfish: { hz: ANGELFISH_TAIL_HZ, speed: cruise.angelfish },
+  ray: { hz: RAY_WING_FLAP_HZ, speed: cruise.ray },
+  eel: { hz: EEL_TAIL_HZ, speed: cruise.eel },
+};
+
+// The ordinary stroke runs continuously. Faster travel adds beats without rewinding a shared pose slot at rest.
+export function escapeStrokeRadians(species: WildlifeSpecies, distance: number, seconds: number): number {
+  const stroke = ESCAPE_STROKES[species];
+  if (!stroke) return 0;
+  return Math.max(0, distance / stroke.speed - seconds) * stroke.hz * TWO_PI;
+}
+
 export function walkerStrideRadians(species: WildlifeSpecies, distanceWorldUnits: number): number {
   const stride = WALKER_STRIDE_WORLD_UNITS_BY_SPECIES[species];
   if (stride === null) {

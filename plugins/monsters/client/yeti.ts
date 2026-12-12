@@ -1,3 +1,4 @@
+import { silverbackCoat } from './silverback.ts';
 import { bakeRig, instantiateRig } from '../../../client/src/render/rigSkin.ts';
 import { applyMoverBodyTilt } from '../../../client/src/plugins/kit/moverBodyTilt.ts';
 import type { YetiVariant } from '../protocol.ts';
@@ -73,6 +74,9 @@ const SWEEP_SEGMENTS: Readonly<Record<YetiPartSize, { path: number; radial: numb
   horn: { path: 10, radial: 8 },
 };
 
+const TOE_LIFT_RADIANS = 0.18;
+const SHOULDER_TWIST_RADIANS = 0.09;
+const REST_HEAD_DIP_RADIANS = 0.12;
 const SHELL_DETAIL_FRACTION = 0.5;
 
 const SIDES = [1, -1] as const;
@@ -108,10 +112,12 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
   const metrics = YETI_VARIANT_METRICS[variant];
   const body = yetiWorldParts(variant);
 
+  const silverback = variant === 'silverback';
+  const vertexTint = 0xffffff;
   const furOptions = { furFrequency: YETI_FUR_TEXTURE_FREQUENCY };
   const materials: Readonly<Record<YetiSurface, ReturnType<typeof lambert>>> = {
-    coat: lambert(spec.coat, furOptions),
-    saddle: lambert(spec.saddle === 0 ? spec.coat : spec.saddle, furOptions),
+    coat: lambert(silverback ? vertexTint : spec.coat, furOptions),
+    saddle: lambert(silverback ? vertexTint : spec.saddle || spec.coat, furOptions),
     hide: lambert(spec.skin),
     face: lambert(spec.faceColor),
     nose: lambert(YETI_NOSE_COLOR),
@@ -132,7 +138,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       (1 - layer / layers) * YETI_SHELL_UNDERTINT_STRENGTH,
     );
     const made = shellMaterial(
-      tinted.getHex(),
+      silverback ? vertexTint : tinted.getHex(),
       layer,
       layers,
       YETI_FUR_TEXTURE_FREQUENCY * YETI_SHELL_STRAND_FACTOR,
@@ -190,6 +196,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
 
   interface SurfaceGroup {
     readonly target: PartTarget;
+    readonly surface: YetiSurface;
     readonly material: ReturnType<typeof lambert>;
     readonly skin: SkinFinish;
     readonly parts: BufferGeometry[];
@@ -198,13 +205,14 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
   const addTo = (
     key: string,
     target: PartTarget,
+    surface: YetiSurface,
     material: ReturnType<typeof lambert>,
     skin: SkinFinish,
     geometry: BufferGeometry,
   ): void => {
     const group = groups.get(key);
     if (group === undefined) {
-      groups.set(key, { target, material, skin, parts: [geometry] });
+      groups.set(key, { target, surface, material, skin, parts: [geometry] });
     } else {
       group.parts.push(geometry);
     }
@@ -215,6 +223,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
     addTo(
       `${target}|${part.surface}`,
       target,
+      part.surface,
       materials[part.surface],
       skinFor(part.surface),
       geometryOf(part, 1, 1),
@@ -226,6 +235,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       addTo(
         `${target}|shell${layer}|${color}`,
         target,
+        part.surface,
         shellMaterialFor(color, layer, layers),
         shellSkin,
         geometryOf(part, 1 + (length * layer) / layers, SHELL_DETAIL_FRACTION),
@@ -262,6 +272,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
     const upper = new Group();
     rig.add(upper);
     const head = new Group();
+    head.position.copy(vector(body.joints.neck));
     upper.add(head);
 
     const armJoints: Group[] = [];
@@ -286,8 +297,16 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       armLeft: armJoints[0]!,
       armRight: armJoints[1]!,
     };
+    const origin = new Vector3();
     for (const group of groups.values()) {
-      targets[group.target].add(new Mesh(organicSurface(group.parts, group.skin), group.material));
+      const target = targets[group.target];
+      const offset = target === head ? origin : target.getWorldPosition(new Vector3());
+      const skin = silverback && FURRED_SURFACES.has(group.surface)
+        ? silverbackCoat(group.skin, offset, group.surface === 'saddle')
+        : group.skin;
+      const mesh = new Mesh(organicSurface(group.parts, skin), group.material);
+      if (group.target === 'head') mesh.position.copy(head.position).negate();
+      target.add(mesh);
     }
 
     return { root, rig, upper, head, legJoints, ankles, armJoints };
@@ -317,6 +336,8 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       animate(seconds, phase, gait = 'walk') {
         applyMoverBodyTilt(rigRoot, gait, seconds, phase);
 
+        upper.rotation.y = 0;
+        head.rotation.z = 0;
         if (gait === 'stand' || gait === 'sit') {
           const sitting = gait === 'sit';
           const legSwing = sitting ? YETI_SIT_LEG_RADIANS : 0;
@@ -329,11 +350,14 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
           });
           upper.rotation.x = 0;
           const breath = (1 - Math.cos(seconds * YETI_BREATH_HZ * TWO_PI + phase)) / 2;
-          rig.position.y = -drop + breath * YETI_BREATH_CELLS;
+          rig.position.y = -drop;
+          upper.position.y = breath * YETI_BREATH_CELLS;
+          head.rotation.z = -breath * REST_HEAD_DIP_RADIANS;
           head.rotation.y =
             Math.sin(seconds * YETI_HEAD_SCAN_HZ * TWO_PI + phase) * YETI_HEAD_SCAN_RADIANS;
           return;
         }
+        upper.position.y = 0;
         if (gait !== 'walk') {
           const falling = gait === 'fall';
           const hz = falling ? YETI_FALL_FLAIL_HZ : YETI_CLIMB_REACH_HZ;
@@ -363,13 +387,16 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
         SIDES.forEach((side, index) => {
           const swing = stride * side;
           legJoints[index]!.rotation.z = swing * metrics.legSwingRadians;
-          ankles[index]!.rotation.z = -swing * metrics.legSwingRadians;
+          const recovery = Math.max(0, Math.cos(wave) * side);
+          ankles[index]!.rotation.z = -swing * metrics.legSwingRadians + recovery * TOE_LIFT_RADIANS;
           armJoints[index]!.rotation.z = -swing * metrics.armSwingRadians;
         });
 
         upper.rotation.x = Math.cos(wave) * YETI_LEAN_RADIANS;
+        upper.rotation.y = stride * SHOULDER_TWIST_RADIANS;
 
-        rig.position.y = YETI_BOB_CELLS * ((1 - Math.cos(wave * 2)) / 2);
+        rig.position.y = 0;
+        upper.position.y = YETI_BOB_CELLS * ((1 - Math.cos(wave * 2)) / 2);
 
         head.rotation.y =
           Math.sin(seconds * YETI_HEAD_SCAN_HZ * TWO_PI + phase) * YETI_HEAD_SCAN_RADIANS;

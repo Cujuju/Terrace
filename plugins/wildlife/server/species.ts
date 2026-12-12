@@ -3,6 +3,7 @@ import {
   GRAZER_FACE_TREAD_WORLD_UNITS,
   GRAZER_MAX_LEAP_BANDS,
   SWIM_PACE_SCALE,
+  PREY_CRUISE_WORLD_UNITS_PER_SECOND,
   WILDLIFE_HABITAT_SPECIES,
   type WildlifeHabitatSpecies,
 } from '../protocol.ts';
@@ -71,7 +72,7 @@ export const SPECIES_PROFILES: Readonly<Record<WildlifeHabitatSpecies, SpeciesPr
     species: 'fish',
     habitat: 'shallow',
     minWaterDepthBands: NO_MIN_WATER_DEPTH,
-    cruiseSpeedCellsPerSecond: cellsAcross(3 * SWIM_PACE_SCALE),
+    cruiseSpeedCellsPerSecond: cellsAcross(PREY_CRUISE_WORLD_UNITS_PER_SECOND.fish),
     turnNoiseRadiansPerSecond: 1.4,
     bodyLengthCells: FISH_BODY_LENGTH_CELLS,
     hullBeamCells: FISH_BODY_LENGTH_CELLS * FISH_BEAM_OF_LENGTH,
