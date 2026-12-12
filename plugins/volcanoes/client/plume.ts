@@ -33,6 +33,7 @@ import {
   puffMask,
 } from '../../../client/src/plugins/kit/puffDeck.ts';
 import { compose, discard } from '../../../client/src/render/materialSlots.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import { instanceMatrix } from '../../../client/src/render/instanceMatrix.ts';
 import { radianceForDisplay } from '../../../client/src/render/displayRadiance.ts';
 
@@ -145,7 +146,7 @@ export function createPlume(): PlumeRenderer {
   compose(material, 'output', (previous) => vec4(radianceForDisplay(previous.rgb), previous.a));
 
   mesh.name = 'volcanoes:plume:particles';
-  mesh.count = 0;
+  setInstanceCount(mesh, 0);
   mesh.renderOrder = PLUME_RENDER_ORDER;
   mesh.frustumCulled = false;
   root.add(mesh);
@@ -194,7 +195,7 @@ export function createPlume(): PlumeRenderer {
       }
     }
 
-    mesh.count = drawn;
+    setInstanceCount(mesh, drawn);
     markUploaded(mesh.instanceMatrix, drawn);
     markUploaded(phases, drawn);
     markUploaded(seeds, drawn);
@@ -243,7 +244,7 @@ export function createPlume(): PlumeRenderer {
       elapsedUniform.value = elapsed;
 
       if (plumes.size === 0) {
-        mesh.count = 0;
+        setInstanceCount(mesh, 0);
         drawn = 0;
         return;
       }
@@ -261,7 +262,7 @@ export function createPlume(): PlumeRenderer {
       }
 
       if (plumes.size === 0) {
-        mesh.count = 0;
+        setInstanceCount(mesh, 0);
         drawn = 0;
         layoutDirty = false;
         return;
@@ -288,7 +289,7 @@ export function createPlume(): PlumeRenderer {
       plumes.clear();
       layoutDirty = false;
       drawn = 0;
-      mesh.count = 0;
+      setInstanceCount(mesh, 0);
       elapsedUniform.value = 0;
     },
 

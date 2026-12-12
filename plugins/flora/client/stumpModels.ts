@@ -10,6 +10,7 @@ import {
   Vector3,
 } from 'three';
 import { CELL_WORLD_SIZE } from '@terrace/shared';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import { weldFlatShaded } from '../../../client/src/render/weld.ts';
 import { FLORA_STUMP_CAP, FLORA_TREE_SCALE_MAX, stumpKey, type StumpCell } from '../protocol.ts';
 import {
@@ -157,8 +158,8 @@ export function createStumpModels(): StumpModels {
   const core = new InstancedMesh(built.core, coreMaterial, FLORA_STUMP_CAP);
   bark.name = 'flora:stump-bark';
   core.name = 'flora:stump-core';
-  bark.count = 0;
-  core.count = 0;
+  setInstanceCount(bark, 0);
+  setInstanceCount(core, 0);
 
   const root = new Group();
   root.name = 'flora:stumps';
@@ -232,8 +233,8 @@ export function createStumpModels(): StumpModels {
   };
 
   const publish = (): void => {
-    bark.count = written;
-    core.count = written;
+    setInstanceCount(bark, written);
+    setInstanceCount(core, written);
   };
 
   return {

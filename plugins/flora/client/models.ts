@@ -25,6 +25,7 @@ import {
   type TreeCell,
 } from '../protocol.ts';
 import { bakeSolidColor } from '../../../client/src/render/bakeSolidColor.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import {
   MATRIX_FLOATS_PER_INSTANCE,
   clearPlacementExtent,
@@ -160,7 +161,7 @@ export function createFloraModels(): FloraModels {
   const root = new Group();
   root.name = 'flora:trees';
   for (const mesh of meshes) {
-    mesh.count = 0;
+    setInstanceCount(mesh, 0);
     root.add(mesh);
   }
 
@@ -262,10 +263,10 @@ export function createFloraModels(): FloraModels {
   };
 
   const publish = (): void => {
-    trunks.count = trunkCount;
-    conifers.count = kindCounts.conifer;
-    pines.count = kindCounts.pine;
-    broadleaves.count = kindCounts.broadleaf;
+    setInstanceCount(trunks, trunkCount);
+    setInstanceCount(conifers, kindCounts.conifer);
+    setInstanceCount(pines, kindCounts.pine);
+    setInstanceCount(broadleaves, kindCounts.broadleaf);
     for (let i = 0; i < meshes.length; i++) {
       writeInstanceSphere(meshes[i]!, extents[i]!, reaches[i]!);
     }

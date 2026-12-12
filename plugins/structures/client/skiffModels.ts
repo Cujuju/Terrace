@@ -10,6 +10,7 @@ import {
 import { CELL_WORLD_SIZE } from '@terrace/shared';
 import { SEA_SURFACE_WORLD_Y } from '../../../client/src/worldScale.ts';
 import { createPreloadAssets } from '../../../client/src/plugins/kit/preloadAssets.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import {
   assertAssetFits,
   loadRigAsset,
@@ -149,7 +150,7 @@ export function createSkiffModels(): SkiffModels {
   const root = new Group();
   root.name = 'structures:skiffs';
   const mesh = new InstancedMesh(geometry, material, SKIFF_INSTANCE_CAPACITY);
-  mesh.count = 0;
+  setInstanceCount(mesh, 0);
   root.add(mesh);
 
   let current: readonly SkiffPlacement[] = [];
@@ -192,7 +193,7 @@ export function createSkiffModels(): SkiffModels {
       elements[14] = worldZ;
       mesh.setMatrixAt(count++, instanceMatrix);
     }
-    mesh.count = count;
+    setInstanceCount(mesh, count);
     mesh.instanceMatrix.clearUpdateRanges();
     mesh.instanceMatrix.addUpdateRange(0, count * MATRIX_ELEMENT_COUNT);
     mesh.instanceMatrix.needsUpdate = true;

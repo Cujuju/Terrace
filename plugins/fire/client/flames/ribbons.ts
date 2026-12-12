@@ -182,7 +182,6 @@ export const buildRibbonFlames: FlameRendererBuilder = (): FlameRenderer => {
 
   const mesh = new InstancedMesh(geometry, material, FIRE_FLAME_INSTANCE_CAP);
   mesh.name = 'fire:ribbons:tongues';
-  mesh.count = 0;
   mesh.frustumCulled = false;
   root.add(mesh);
 

@@ -29,6 +29,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { radianceForDisplay } from '../../../client/src/render/displayRadiance.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import {
   HYDRO_PATCH_CAP,
   HYDRO_PATCH_CORE_FRACTION,
@@ -152,7 +153,7 @@ export function createPuddles(): Puddles {
 
   const mesh = new InstancedMesh(geometry, material, HYDRO_PATCH_CAP);
   mesh.name = 'hydro:puddles:discs';
-  mesh.count = 0;
+  setInstanceCount(mesh, 0);
   mesh.renderOrder = PUDDLE_RENDER_ORDER;
   mesh.frustumCulled = false;
   root.add(mesh);
@@ -189,7 +190,7 @@ export function createPuddles(): Puddles {
           maskNeedsUpload = true;
         }
       }
-      mesh.count = count;
+      setInstanceCount(mesh, count);
       mesh.instanceMatrix.needsUpdate = true;
       wetness.needsUpdate = true;
       if (maskNeedsUpload) {

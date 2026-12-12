@@ -21,6 +21,7 @@ import {
   textureLoad,
   vec4,
 } from 'three/tsl';
+import { setInstanceCount } from './instanceBatch.ts';
 import { instanceMatrix as instanceMatrixNode } from './instanceMatrix.ts';
 import { compose } from './materialSlots.ts';
 import { toNodeMaterial } from './nodeMaterialFrom.ts';
@@ -119,7 +120,7 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
     const mesh = new InstancedMesh(surface.geometry, material, capacity);
     mesh.instanceMatrix = instanceMatrix;
     poseSkin(material, mesh, palette);
-    mesh.count = 0;
+    setInstanceCount(mesh, 0);
     mesh.boundingSphere = bounds;
     meshes.push(mesh);
   }
@@ -247,7 +248,7 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
           : Math.sqrt(halfX * halfX + halfY * halfY + halfZ * halfZ) +
             blueprint.bounds.radius * maxScale;
 
-      for (const mesh of meshes) mesh.count = count;
+      for (const mesh of meshes) setInstanceCount(mesh, count);
       if (count === 0) return;
       instanceMatrix.clearUpdateRanges();
       instanceMatrix.addUpdateRange(0, count * MATRIX_ELEMENTS);
