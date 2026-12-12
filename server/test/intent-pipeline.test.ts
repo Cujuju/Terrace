@@ -628,6 +628,83 @@ describe('sculptApplied ack', () => {
   });
 });
 
+describe('terrainDiff seq tag (#567, #568)', () => {
+  const TWIN = { id: 'session-2', token: PLAYER.token, name: 'Twin' };
+  let world: World;
+  let sink: RecordingSink;
+
+  beforeEach(() => {
+    world = worldWithUnlockedChunks(WORLD_SIZE, [[0, 0]]);
+    sink = new RecordingSink();
+    world.setSink(sink);
+    world.addPlayer(PLAYER);
+    world.addPlayer(TWIN);
+    grantTokenEveryUnlockedChunk(world, PLAYER.token);
+    sink.clear();
+  });
+
+  const diffPayloadFor = (playerId: string): Record<string, unknown> => {
+    const sent = sink.ofType('terrainDiff').filter((message) => message.target === playerId);
+    expect(sent).toHaveLength(1);
+    return sent[0].payload as Record<string, unknown>;
+  };
+
+  it("tags only the originating session's share, never another session on the same token", () => {
+    handleSculptIntent(makeDeps(world, []), PLAYER, sculptMessage({ seq: 7 }));
+
+    expect(diffPayloadFor(PLAYER.id).seq).toBe(7);
+    expect('seq' in diffPayloadFor(TWIN.id)).toBe(false);
+    expect(diffPayloadFor(TWIN.id).cells).toEqual(diffPayloadFor(PLAYER.id).cells);
+    expect(sink.messages.map((message) => [message.target, message.type])).toEqual([
+      [PLAYER.id, 'terrainDiff'],
+      [TWIN.id, 'terrainDiff'],
+      [PLAYER.id, 'sculptApplied'],
+    ]);
+  });
+
+  it("tags the CLIENT's seq even when a plugin rewrote the intent", () => {
+    const mover: TerracePlugin = {
+      name: 'mover',
+      onIntent(intent): IntentVerdict {
+        return { kind: 'modify', intent: { ...intent, x: 8, y: 8, seq: 99 } };
+      },
+    };
+    handleSculptIntent(makeDeps(world, [mover]), PLAYER, sculptMessage({ seq: 11 }));
+
+    expect(diffPayloadFor(PLAYER.id).seq).toBe(11);
+    expect(sink.ofType('sculptApplied')[0].payload).toEqual({ type: 'sculptApplied', seq: 11 });
+  });
+
+  it('leaves the diff of a seq-less intent untagged', () => {
+    handleSculptIntent(makeDeps(world, []), PLAYER, sculptMessage());
+
+    expect('seq' in diffPayloadFor(PLAYER.id)).toBe(false);
+    expect('seq' in diffPayloadFor(TWIN.id)).toBe(false);
+  });
+
+  it("leaves a plugin's own sculpt untagged, and still acks after it", () => {
+    let echoed = false;
+    const echo: TerracePlugin = {
+      name: 'echo',
+      onTerrainChanged(api): void {
+        if (echoed) return;
+        echoed = true;
+        api.sculpt(UNLOCKED_CELL.x + 6, UNLOCKED_CELL.y + 6, 1, 64);
+      },
+    };
+    handleSculptIntent(makeDeps(world, [echo]), PLAYER, sculptMessage({ seq: 13 }));
+
+    const ours = sink.messages.filter((message) => message.target === PLAYER.id);
+    expect(ours.map((message) => message.type)).toEqual([
+      'terrainDiff',
+      'terrainDiff',
+      'sculptApplied',
+    ]);
+    expect((ours[0].payload as Record<string, unknown>).seq).toBe(13);
+    expect('seq' in (ours[1].payload as Record<string, unknown>)).toBe(false);
+  });
+});
+
 describe('plugin denial reasons ride the wire detail (lane B)', () => {
   let world: World;
   let sink: RecordingSink;
