@@ -25,6 +25,10 @@ function queryFlagSet(name: string): boolean {
   return new URLSearchParams(location.search).get(name) !== null;
 }
 
+function formatMs(ms: number | null): string {
+  return ms === null ? 'n/a' : ms.toFixed(2);
+}
+
 function logSample(sample: FrameStatsSample): void {
   console.info(
     `[perf] up=${Math.round(sample.uptimeS)}s frames=${sample.frames} ` +
@@ -33,14 +37,15 @@ function logSample(sample: FrameStatsSample): void {
       `tri=${(sample.counters.triangles / 1e6).toFixed(2)}M ` +
       `render=${sample.renderMsP50.toFixed(2)} outside=${sample.outsideMsP50.toFixed(2)} ` +
       `frame=${sample.frameMsP50.toFixed(2)} p95=${sample.frameMsP95.toFixed(2)} p99=${sample.frameMsP99.toFixed(2)} ` +
-      `gpu=${sample.gpuMsP50 === null ? 'n/a' : sample.gpuMsP50.toFixed(2)} ` +
+      `gpu=${formatMs(sample.gpuMsP50)} gpuP95=${formatMs(sample.gpuMsP95)} gpuN=${sample.gpuSamples} ` +
       `max=${sample.frameMsMax.toFixed(2)} interval=${sample.intervalMsP50.toFixed(2)} ` +
       `intervalP99=${sample.intervalMsP99.toFixed(2)} ` +
+      `overFloor=${sample.intervalOverFloorFrames}/${sample.intervals} ` +
       `overBudget=${sample.workOverBudgetFrames}/${sample.frames} ` +
       `draws=${sample.counters.drawCalls} geo=${sample.counters.geometries} ` +
       `tex=${sample.counters.textures} prog=${sample.counters.programs} ` +
       `up=${(sample.uploadBytesPerFrame / 1024).toFixed(1)}KB` +
-      sample.plugins.map((p) => ` ${p.name}=${p.msPerRun.toFixed(2)}/${p.msPerFrame.toFixed(2)}`).join(''),
+      sample.plugins.map((p) => ` ${p.name}=${p.msPerRun.toFixed(2)}/${p.msPerFrame.toFixed(2)}x${p.runs}`).join(''),
   );
 }
 

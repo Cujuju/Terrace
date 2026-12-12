@@ -22,6 +22,8 @@ export interface PluginFrameCost {
   readonly asyncMs: number;
   /** Slowest single frame run in the window; names spikers means cannot. */
   readonly msMaxRun: number;
+  /** Frame runs in the window; below `frames` when throttled, above it for duplicate runners. */
+  readonly runs: number;
   readonly shareOfFrame: number;
 }
 
@@ -55,7 +57,17 @@ export interface FrameStatsSample {
   readonly intervalMsP95: number;
   readonly intervalMsP99: number;
   readonly intervalMsMax: number;
+  /** Render-start intervals in the window: `frames` less one in the first window after boot or reset. */
+  readonly intervals: number;
+  readonly intervalFloorMs: number;
+  /** Intervals over the floor across the whole window (late render starts, not proven visible misses). */
+  readonly intervalOverFloorFrames: number;
+  /** Completed GPU resolves drained at window close. Each times one batch's last frame and
+   * may finish in the next window; sparse, so these are not per-frame percentiles. */
+  readonly gpuSamples: number;
+  /** Null when no valid resolve completed in the window. */
   readonly gpuMsP50: number | null;
+  readonly gpuMsP95: number | null;
   readonly counters: FrameCounters;
   readonly plugins: readonly PluginFrameCost[];
   /** queue.writeBuffer/writeTexture per frame over the window; zeros when unmetered. */
@@ -76,6 +88,10 @@ const MILLISECONDS_PER_SECOND = 1000;
 // The standing design target is 140 fps on the owner's machine.
 const TARGET_FPS = 140;
 const FRAME_BUDGET_MS = MILLISECONDS_PER_SECOND / TARGET_FPS;
+// The owner's acceptable floor (#634). A longer interval is a late render start;
+// presentation is not observed, so it is not proof of a visible miss.
+const FLOOR_FPS = 120;
+const INTERVAL_FLOOR_MS = MILLISECONDS_PER_SECOND / FLOOR_FPS;
 // Ten minutes retains the decay trajectory, bounded to 120 normal windows.
 const HISTORY_DURATION_MS = 10 * 60 * MILLISECONDS_PER_SECOND;
 const HISTORY_CAPACITY = Math.ceil(HISTORY_DURATION_MS / FRAME_STATS_WINDOW_MS);
@@ -101,11 +117,16 @@ const outsideMs = new Float32Array(FRAME_STATS_CAPACITY);
 const scratch = new Float32Array(FRAME_STATS_CAPACITY);
 
 let writeCursor = 0;
+let intervalCursor = 0;
 let windowFrames = 0;
+let windowIntervals = 0;
 let workOverBudgetFrames = 0;
+let intervalOverFloorFrames = 0;
 let windowFrameMs = 0;
 let windowRenderMs = 0;
 let windowStartMs = 0;
+// Boolean, not a zero sentinel: a frame may legitimately start at 0 ms.
+let started = false;
 let firstFrameMs = 0;
 let prevStartMs = 0;
 let latestSample: FrameStatsSample | null = null;
@@ -113,8 +134,7 @@ let sink: FrameStatsSink | null = null;
 let hitchSink: HitchSink | null = null;
 let typicalIntervalMs = 0;
 let readCounters: (() => FrameCounters) | null = null;
-let drainGpu: (() => number[]) | null = null;
-let gpuMs: number[] = [];
+let gpuSource: GpuSampleSource | null = null;
 const sampleHistory: (FrameStatsSample | undefined)[] = new Array(HISTORY_CAPACITY);
 let historyCursor = 0;
 let historyCount = 0;
@@ -128,8 +148,14 @@ export function setFrameCounterSource(read: () => FrameCounters): void {
   readCounters = read;
 }
 
-export function setGpuSampleSource(drain: () => number[]): void {
-  drainGpu = drain;
+export interface GpuSampleSource {
+  drain(): number[];
+  /** Drops buffered and in-flight samples so none cross a reset. */
+  reset(): void;
+}
+
+export function setGpuSampleSource(source: GpuSampleSource | null): void {
+  gpuSource = source;
 }
 
 export function setFrameStatsSink(next: FrameStatsSink | null): void {
@@ -168,12 +194,7 @@ export function frameStatsHistory(): readonly FrameStatsSample[] {
   return samples;
 }
 
-function medianOf(values: number[]): number {
-  values.sort((a, b) => a - b);
-  return values[Math.min(values.length - 1, Math.max(0, Math.ceil(MEDIAN_FRACTION * values.length) - 1))] ?? 0;
-}
-
-function percentile(sorted: Float32Array, count: number, fraction: number): number {
+function percentile(sorted: ArrayLike<number>, count: number, fraction: number): number {
   if (count === 0) return 0;
   const rank = Math.min(count - 1, Math.max(0, Math.ceil(fraction * count) - 1));
   return sorted[rank] ?? 0;
@@ -198,9 +219,11 @@ function summarise(source: Float32Array, count: number): {
 
 function closeWindow(nowMs: number): void {
   const kept = Math.min(windowFrames, FRAME_STATS_CAPACITY);
-  if (drainGpu !== null) gpuMs = gpuMs.concat(drainGpu());
-  const gpuMsP50 = gpuMs.length === 0 ? null : medianOf(gpuMs);
-  gpuMs = [];
+  const keptIntervals = Math.min(windowIntervals, FRAME_STATS_CAPACITY);
+  const gpuMs = gpuSource?.drain() ?? [];
+  gpuMs.sort((a, b) => a - b);
+  const gpuMsP50 = gpuMs.length === 0 ? null : percentile(gpuMs, gpuMs.length, MEDIAN_FRACTION);
+  const gpuMsP95 = gpuMs.length === 0 ? null : percentile(gpuMs, gpuMs.length, P95_FRACTION);
   const meanFrameMs = windowFrames === 0 ? 0 : windowFrameMs / windowFrames;
   const plugins: PluginFrameCost[] = [];
   const duplicateRunners: string[] = [];
@@ -225,6 +248,7 @@ function closeWindow(nowMs: number): void {
       msPerRun: runs === 0 ? 0 : totalMs / runs,
       asyncMs,
       msMaxRun: maxMs,
+      runs,
       shareOfFrame: meanFrameMs === 0 ? 0 : msPerFrame / meanFrameMs,
     });
     pluginMs.set(name, 0);
@@ -250,7 +274,7 @@ function closeWindow(nowMs: number): void {
   const frame = summarise(frameMs, kept);
   const render = summarise(renderMs, kept);
   const outside = summarise(outsideMs, kept);
-  const interval = summarise(intervalMs, kept);
+  const interval = summarise(intervalMs, keptIntervals);
   latestSample = {
     uptimeS: (nowMs - firstFrameMs) / MILLISECONDS_PER_SECOND,
     frames: windowFrames,
@@ -270,7 +294,12 @@ function closeWindow(nowMs: number): void {
     intervalMsP95: interval.p95,
     intervalMsP99: interval.p99,
     intervalMsMax: interval.max,
+    intervals: windowIntervals,
+    intervalFloorMs: INTERVAL_FLOOR_MS,
+    intervalOverFloorFrames,
+    gpuSamples: gpuMs.length,
     gpuMsP50,
+    gpuMsP95,
     counters: readCounters?.() ?? EMPTY_COUNTERS,
     plugins,
     duplicateRunners,
@@ -283,16 +312,22 @@ function closeWindow(nowMs: number): void {
   historyCursor = (historyCursor + 1) % HISTORY_CAPACITY;
   historyCount = Math.min(historyCount + 1, HISTORY_CAPACITY);
   windowFrames = 0;
+  windowIntervals = 0;
   workOverBudgetFrames = 0;
+  intervalOverFloorFrames = 0;
   windowFrameMs = 0;
   windowRenderMs = 0;
   writeCursor = 0;
+  intervalCursor = 0;
   windowStartMs = nowMs;
   sink?.(latestSample);
 }
 
 export function recordFrame(startMs: number, renderStartMs: number, endMs: number): void {
-  if (firstFrameMs === 0) {
+  // The first frame after boot or reset has no predecessor, so it records no interval.
+  const hasPrevious = started;
+  if (!hasPrevious) {
+    started = true;
     firstFrameMs = startMs;
     windowStartMs = startMs;
     prevStartMs = startMs;
@@ -305,8 +340,14 @@ export function recordFrame(startMs: number, renderStartMs: number, endMs: numbe
   renderMs[slot] = renderedMs;
   windowFrameMs += elapsedMs;
   windowRenderMs += renderedMs;
-  intervalMs[slot] = startMs === prevStartMs ? 0 : startMs - prevStartMs;
-  noteInterval(intervalMs[slot]);
+  if (hasPrevious) {
+    const sinceLastMs = startMs - prevStartMs;
+    intervalMs[intervalCursor % FRAME_STATS_CAPACITY] = sinceLastMs;
+    intervalCursor++;
+    windowIntervals++;
+    if (sinceLastMs > INTERVAL_FLOOR_MS) intervalOverFloorFrames++;
+    noteInterval(sinceLastMs);
+  }
   prevStartMs = startMs;
   writeCursor++;
   windowFrames++;
@@ -334,11 +375,15 @@ export function flushFrameStats(): void {
 
 export function resetFrameStats(): void {
   writeCursor = 0;
+  intervalCursor = 0;
   windowFrames = 0;
+  windowIntervals = 0;
   workOverBudgetFrames = 0;
+  intervalOverFloorFrames = 0;
   windowFrameMs = 0;
   windowRenderMs = 0;
   windowStartMs = 0;
+  started = false;
   firstFrameMs = 0;
   prevStartMs = 0;
   latestSample = null;
@@ -347,7 +392,7 @@ export function resetFrameStats(): void {
   pluginRuns.clear();
   pluginMaxMs.clear();
   pluginAsyncMs.clear();
-  gpuMs = [];
+  gpuSource?.reset();
   sampleHistory.fill(undefined);
   historyCursor = 0;
   historyCount = 0;
