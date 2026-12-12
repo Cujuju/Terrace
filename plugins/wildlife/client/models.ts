@@ -1,3 +1,4 @@
+import { finishRigidParts } from '../../../client/src/render/rigFinish.ts';
 import {
   BoxGeometry,
   ConeGeometry,
@@ -39,7 +40,7 @@ import {
   BIRD_TAIL_X,
 } from './species/bird.ts';
 import type { SpeciesModelBuilder, SpeciesModelPool } from './species/speciesModel.ts';
-import { bindSwimmer, type SwimmerPalette } from './species/swimming.ts';
+import { bindSwimmer } from './species/swimming.ts';
 import { buildFish } from './species/fish.ts';
 import { buildGrazer } from './species/grazer.ts';
 import { buildWolf } from './species/wolf.ts';
@@ -208,11 +209,13 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
 
   const speciesPool: SpeciesModelPool = { keepGeometry, lambert, unlit, part, rigged };
 
-  function speciesDrawable(build: SpeciesModelBuilder, palette?: SwimmerPalette): SpeciesDrawable {
+  function speciesDrawable(build: SpeciesModelBuilder, swimmer = false): SpeciesDrawable {
     const authored = build(speciesPool);
     const posesByGait = authored.posesByGait === true;
     const rig = bakeSpecies(authored.root, authored.joints);
-    if (palette) bindSwimmer(rig.blueprint, authored, palette);
+    const finish = authored.finish;
+    if (finish) finishRigidParts(authored.root, rig.blueprint, (mesh) => finish(mesh.geometry));
+    if (swimmer) bindSwimmer(rig.blueprint, authored);
     const { herd, joints, rigRoot } = herdFor(rig, posesByGait);
     return {
       herd,
@@ -239,15 +242,15 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     return bakeSpecies(root, { rig, leftWing, rightWing });
   })();
 
-  const fishDrawable = speciesDrawable(buildFish, 'gold');
+  const fishDrawable = speciesDrawable(buildFish, true);
   const grazerDrawable = speciesDrawable(buildGrazer);
   const wolfDrawable = speciesDrawable(buildWolf);
   const ibexDrawable = speciesDrawable(buildIbex);
   const bisonDrawable = speciesDrawable(buildBison);
-  const rayDrawable = speciesDrawable(buildRay, 'slate');
-  const sharkDrawable = speciesDrawable(buildShark, 'slate');
-  const eelDrawable = speciesDrawable(buildEel, 'slate');
-  const angelfishDrawable = speciesDrawable(buildAngelfish, 'gold');
+  const rayDrawable = speciesDrawable(buildRay, true);
+  const sharkDrawable = speciesDrawable(buildShark, true);
+  const eelDrawable = speciesDrawable(buildEel, true);
+  const angelfishDrawable = speciesDrawable(buildAngelfish, true);
 
   const whaleBuilders: Readonly<Record<WhaleBody, SpeciesModelBuilder>> = {
     humpback: buildHumpback,
@@ -258,7 +261,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     WHALE_BODIES.map((body) => [body, speciesDrawable(whaleBuilders[body])]),
   ) as Record<WhaleBody, SpeciesDrawable>;
 
-  const deepseaDrawable = speciesDrawable(buildDeepsea, 'slate');
+  const deepseaDrawable = speciesDrawable(buildDeepsea, true);
 
   const birdDrawable = ((): SpeciesDrawable => {
     const { herd, joints } = herdFor(birdRig);

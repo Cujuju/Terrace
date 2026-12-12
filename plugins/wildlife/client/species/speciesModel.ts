@@ -1,3 +1,4 @@
+import type { VertexFinish } from '../../../../client/src/render/rigFinish.ts';
 import type {
   Bone,
   BufferGeometry,
@@ -24,6 +25,7 @@ export interface AuthoredSpecies {
   readonly root: Object3D;
   readonly joints: Readonly<Record<string, Object3D>>;
   animate(joints: SpeciesJoints, seconds: number, phase: number, gait: MoverGait): void;
+  readonly finish?: (part: BufferGeometry) => VertexFinish;
   readonly posesByGait?: boolean;
   /** Climbs are leaps: the pose pitches the body along the arc; phase is leap progress. */
   readonly ownsClimbPitch?: boolean;

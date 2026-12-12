@@ -1,9 +1,8 @@
 # Model assets shipped by the wildlife plugin
 
 Third-party art here is CC0. Sources are downloaded into `.model-import/src/`
-(never committed) and normalised by `tools/blender/import_model.py`; the exact
-command is recorded below so the file can be rebuilt from the source byte for
-byte.
+(never committed) and normalised by `tools/blender/import_model.py`. The commands below rebuild the
+source rigs. Run the finishing pass before shipping them.
 
 ## fish.glb — the fish
 
@@ -17,8 +16,8 @@ Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), author Cuju J
 
 fish, shark, ray, eel, angelfish, humpback, blue-whale, sperm-whale and
 deepsea are built in this repo (`tools/blender/build_*.py`), so they carry no
-external licence either. Each carries three KTX2 maps baked here, no sourced
-imagery. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),
+external licence either. Their KTX2 maps use no sourced imagery. The ray uses
+one albedo map and constant roughness. The others use three maps. Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/),
 author Cuju Ju. Rebuild, per model (`<profile>` is the name with `_` for `-`):
 
 ```
@@ -29,6 +28,25 @@ gltf-transform uastc <png.glb> <mid.glb> --slots "{baseColorTexture,metallicRoug
 gltf-transform uastc <mid.glb> <name>.glb --slots "normalTexture" --level 4 --rdo --rdo-lambda 0.5 --rdo-multithreading false --zstd 18 --vertex-layout separate
 ```
 
+## Finishing the seven wildlife rigs
+
+Start with unpainted exports of fish, angelfish, shark, ray, deepsea,
+grazer-deer and wolf. The inputs used for this bake are also available in
+`plugins/wildlife/client/assets` at commit `692419e9`. Use separate source,
+map and output directories. Run from the repository root with the workspace
+installed and KTX-Software's `toktx` on PATH (4.4.2 for this bake).
+
+```
+node plugins/wildlife/tools/atlases.mjs <maps-dir>
+node plugins/wildlife/tools/finish.mjs <source-dir> <maps-dir> <output-dir>
+```
+
+The first command paints and compresses the fish, angelfish and ray atlases.
+The second projects their UVs, bakes pigmentation and contact shadows into
+vertex colours, and softens coat normals. It retains the original skeletons
+and the shark and anglerfish detail maps. Copy the finished GLBs into this
+directory after checking the rig envelopes.
+
 ## grazer-deer.glb — the grazer
 
 - Pack page: <https://quaternius.com/packs/ultimateanimatedanimals.html>
@@ -38,7 +56,7 @@ gltf-transform uastc <mid.glb> <name>.glb --slots "normalTexture" --level 4 --rd
   <https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/animals_pack/Deer.glb>
 - Author: Quaternius
 - Licence: CC0 1.0
-- Size: 283 120 bytes (277 KB). 2 096 triangles, 7 materials, no textures —
+- Size: 244 424 bytes (239 KiB). 2 096 triangles, 7 materials, no textures —
   the colour is a `COLOR_0` vertex attribute, which is why the seven materials
   bake to a single draw call (see `../index.ts`, `GRAZER_ASSET_DRAW_OBJECTS`).
   The file keeps the source's ARMATURE as a glTF skin: 46 joints, 4 influences
@@ -107,7 +125,7 @@ would have nothing to play into. Do not go looking for them.
   <https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/main/public/glb/animals_pack/Wolf.glb>
 - Author: Quaternius
 - Licence: CC0 1.0
-- Size: 215 608 bytes (211 KB). 1 962 triangles, 4 materials, no textures — the
+- Size: 227 488 bytes (222 KiB). 1 962 triangles, 4 materials, no textures — the
   colour is a `COLOR_0` vertex attribute, as on the deer, so the four materials
   bake to a single draw call (see `../index.ts`, `WOLF_ASSET_DRAW_OBJECTS`).
   The file keeps the source's ARMATURE as a glTF skin: 51 joints, 4 influences

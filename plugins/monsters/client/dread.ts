@@ -1,6 +1,7 @@
 import { createSeededRng } from '@terrace/shared';
 import {
   CTHULHU_EYE_HEIGHT,
+  CTHULHU_FAN_RADIUS,
   CTHULHU_LURK_DEPTH,
   CTHULHU_TOTAL_HEIGHT,
   CTHULHU_WIDTH_CELLS,
@@ -70,7 +71,7 @@ export const BOLT_TOP_CELLS = 14;
 export const BOLT_BOTTOM_CELLS = MIST_LAYERS[MIST_LAYERS.length - 1]!.height;
 
 export const BOLT_CLEARANCE_CELLS = 1;
-export const BOLT_MIN_RADIUS_CELLS = CTHULHU_WIDTH_CELLS / 2 + BOLT_CLEARANCE_CELLS;
+export const BOLT_MIN_RADIUS_CELLS = CTHULHU_FAN_RADIUS + BOLT_CLEARANCE_CELLS;
 export const BOLT_MAX_RADIUS_CELLS = MIST_RADIUS_CELLS;
 
 export const FLASH_LIGHT_CLEARANCE_CELLS = 1.5;
@@ -116,7 +117,7 @@ export const SWIMMER_DREAD_SPECS: Readonly<Record<'cthulhu' | 'kraken', SwimmerD
     CTHULHU_EYE_HEIGHT,
     CTHULHU_LURK_DEPTH,
     CTHULHU_TOTAL_HEIGHT,
-    CTHULHU_WIDTH_CELLS,
+    CTHULHU_FAN_RADIUS * 2,
   ),
   kraken: swimmerSpec(
     KRAKEN_EYE_HEIGHT,

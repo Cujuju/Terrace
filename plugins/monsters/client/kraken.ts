@@ -1,7 +1,10 @@
-import { seaEyeDetail } from './seaEyes.ts';
+import { finishRigidParts } from '../../../client/src/render/rigFinish.ts';
+import { krakenSkinFinish } from './seaSkin.ts';
+import { irisFinish, seaEyeDetail } from './seaEyes.ts';
 import { bakeRig, instantiateRig } from '../../../client/src/render/rigSkin.ts';
 import {
   AdditiveBlending,
+  Color,
   BufferGeometry,
   CatmullRomCurve3,
   Group,
@@ -251,7 +254,7 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
     return surface.add(headCenter).addScaledVector(outward, KRAKEN_EYE_RADIUS * KRAKEN_EYE_BULGE);
   }
 
-  const eyeDetail = seaEyeDetail(workshop, KRAKEN_EYE_RADIUS);
+  const { detail: eyeDetail, socket } = seaEyeDetail(workshop, KRAKEN_EYE_RADIUS);
   const eyeGeometry = keepGeometry(
     new SphereGeometry(
       KRAKEN_EYE_RADIUS,
@@ -385,7 +388,16 @@ export function createKrakenFactory(workshop: ModelWorkshop): () => MonsterModel
     return { root, rig, mantle, limbJoints };
   })();
 
+  const eyeCenter = eyePosition(1).sub(headCenter);
+  const iris = irisFinish(eyeMaterial, new Color(0xffac24), Math.atan2(eyeCenter.z, eyeCenter.x));
   const blueprint = workshop.keepRig(bakeRig(authored.root));
+  finishRigidParts(authored.root, blueprint, ({ material }) => {
+    if (material === eyeMaterial) return iris;
+    if (material === mantleMaterial) return krakenSkinFinish('mantle');
+    if (material === headMaterial) return krakenSkinFinish('head');
+    if (material === limbMaterial || material === clubMaterial) return krakenSkinFinish('arm');
+    if (material === socket) return krakenSkinFinish('brow');
+  });
   const rigJoint = blueprint.jointIndex(authored.rig);
   const mantleJoint = blueprint.jointIndex(authored.mantle);
   const limbJointIndices = authored.limbJoints.map(({ joint, wrist }) => ({

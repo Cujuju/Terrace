@@ -1,3 +1,4 @@
+import { silverbackCoat } from './silverback.ts';
 import { bakeRig, instantiateRig } from '../../../client/src/render/rigSkin.ts';
 import { applyMoverBodyTilt } from '../../../client/src/plugins/kit/moverBodyTilt.ts';
 import type { YetiVariant } from '../protocol.ts';
@@ -111,10 +112,12 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
   const metrics = YETI_VARIANT_METRICS[variant];
   const body = yetiWorldParts(variant);
 
+  const silverback = variant === 'silverback';
+  const vertexTint = 0xffffff;
   const furOptions = { furFrequency: YETI_FUR_TEXTURE_FREQUENCY };
   const materials: Readonly<Record<YetiSurface, ReturnType<typeof lambert>>> = {
-    coat: lambert(spec.coat, furOptions),
-    saddle: lambert(spec.saddle === 0 ? spec.coat : spec.saddle, furOptions),
+    coat: lambert(silverback ? vertexTint : spec.coat, furOptions),
+    saddle: lambert(silverback ? vertexTint : spec.saddle || spec.coat, furOptions),
     hide: lambert(spec.skin),
     face: lambert(spec.faceColor),
     nose: lambert(YETI_NOSE_COLOR),
@@ -135,7 +138,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       (1 - layer / layers) * YETI_SHELL_UNDERTINT_STRENGTH,
     );
     const made = shellMaterial(
-      tinted.getHex(),
+      silverback ? vertexTint : tinted.getHex(),
       layer,
       layers,
       YETI_FUR_TEXTURE_FREQUENCY * YETI_SHELL_STRAND_FACTOR,
@@ -193,6 +196,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
 
   interface SurfaceGroup {
     readonly target: PartTarget;
+    readonly surface: YetiSurface;
     readonly material: ReturnType<typeof lambert>;
     readonly skin: SkinFinish;
     readonly parts: BufferGeometry[];
@@ -201,13 +205,14 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
   const addTo = (
     key: string,
     target: PartTarget,
+    surface: YetiSurface,
     material: ReturnType<typeof lambert>,
     skin: SkinFinish,
     geometry: BufferGeometry,
   ): void => {
     const group = groups.get(key);
     if (group === undefined) {
-      groups.set(key, { target, material, skin, parts: [geometry] });
+      groups.set(key, { target, surface, material, skin, parts: [geometry] });
     } else {
       group.parts.push(geometry);
     }
@@ -218,6 +223,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
     addTo(
       `${target}|${part.surface}`,
       target,
+      part.surface,
       materials[part.surface],
       skinFor(part.surface),
       geometryOf(part, 1, 1),
@@ -229,6 +235,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       addTo(
         `${target}|shell${layer}|${color}`,
         target,
+        part.surface,
         shellMaterialFor(color, layer, layers),
         shellSkin,
         geometryOf(part, 1 + (length * layer) / layers, SHELL_DETAIL_FRACTION),
@@ -290,8 +297,13 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
       armLeft: armJoints[0]!,
       armRight: armJoints[1]!,
     };
+    const origin = new Vector3();
     for (const group of groups.values()) {
-      const mesh = new Mesh(organicSurface(group.parts, group.skin), group.material);
+      const offset = group.target === 'head' ? origin : targets[group.target].position;
+      const skin = silverback && FURRED_SURFACES.has(group.surface)
+        ? silverbackCoat(group.skin, offset, group.surface === 'saddle')
+        : group.skin;
+      const mesh = new Mesh(organicSurface(group.parts, skin), group.material);
       if (group.target === 'head') mesh.position.copy(head.position).negate();
       targets[group.target].add(mesh);
     }

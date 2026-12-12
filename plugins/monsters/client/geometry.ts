@@ -454,6 +454,10 @@ export interface SkinFinish {
   readonly wrinkleFrequency: number;
   readonly shadeVariation: number;
   readonly shadeFrequency: number;
+  readonly pigment?: {
+    readonly key: string;
+    paint(geometry: BufferGeometry): void;
+  };
 }
 
 export interface LambertOptions {
@@ -473,7 +477,8 @@ export function buildOrganicSurface(parts: BufferGeometry[], skin: SkinFinish): 
     carveWrinkles(welded, skin.wrinkleDepth, skin.wrinkleFrequency);
     welded.computeVertexNormals();
   }
-  applyShadeVariation(welded, skin.shadeVariation, skin.shadeFrequency);
+  if (skin.pigment) skin.pigment.paint(welded);
+  else applyShadeVariation(welded, skin.shadeVariation, skin.shadeFrequency);
   return welded;
 }
 
@@ -536,6 +541,8 @@ export function organicSurfaceKey(parts: readonly BufferGeometry[], skin: SkinFi
     new Float64Array([skin.wrinkleDepth, skin.wrinkleFrequency, skin.shadeVariation, skin.shadeFrequency]).buffer,
   );
   mixWords(skinWords);
+  const pigment = skin.pigment?.key ?? '';
+  for (let i = 0; i < pigment.length; i++) mix(pigment.charCodeAt(i));
   mix(parts.length);
   for (const part of parts) {
     for (const name of Object.keys(part.attributes).sort()) {

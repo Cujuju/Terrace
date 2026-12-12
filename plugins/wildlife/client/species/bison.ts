@@ -1,5 +1,6 @@
+import { bisonCoat } from './ungulateCoats.ts';
 import { addQuadrupedLegs } from './ungulateLegs.ts';
-import { Color, Float32BufferAttribute, Group, MathUtils, Vector3 } from 'three';
+import { Group, MathUtils, Vector3 } from 'three';
 import { profileFromPoints, sweptHull, type BodyProfile } from '../whaleHull.ts';
 import { deform, smoothEllipsoid, taperedTube } from './bodyKit.ts';
 import { poseAttention, poseSit, poseStand, poseWalk } from './quadruped.ts';
@@ -102,18 +103,6 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
     v.y += midline(hullT(v.x));
   }));
 
-  const hair = new Color(BISON_CAPE_COLOR);
-  const hide = new Color(BISON_BODY_COLOR);
-  const tint = new Color();
-  const position = hull.getAttribute('position');
-  const colours = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
-  for (let i = 0; i < position.count; i++) {
-    const t = hullT(position.getX(i));
-    tint.copy(hair).lerp(hide, capeBlend(t));
-    colours.setXYZ(i, tint.r / hide.r, tint.g / hide.g, tint.b / hide.b);
-  }
-  hull.setAttribute('color', colours);
-
   const neck = pool.keepGeometry(taperedTube({
     path: [new Vector3(hullX(0) - 0.10, 0.66 * H, 0), new Vector3(hullX(0) + 0.06, 0.70 * H, 0), NECK_TOP],
     rootRadius: 0.26,
@@ -213,6 +202,7 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
   return {
     root,
     joints: { rig, head: headPivot, ...legs },
+    finish: bisonCoat({ hull, neck, head, horns, shoulder, brow, beard }),
     posesByGait: true,
     animate(joints, seconds, phase, gait) {
       poseAttention(joints, seconds, phase, gait);

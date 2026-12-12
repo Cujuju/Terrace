@@ -2,31 +2,22 @@ import { Color, MathUtils } from 'three';
 import type { RigBlueprint } from '../../../../client/src/render/rigSkin.ts';
 import { TWO_PI, type AuthoredSpecies, type SpeciesJoints } from './speciesModel.ts';
 
-const GOLD_BACK = new Color(0x996757);
-const SLATE_BACK = new Color(0x526785);
-const NIGHT_BELLY = new Color(0x465976);
 const WING_ROOT_BLEND = 3;
 const STALK_ROOT_FRACTION = 0.5;
-export type SwimmerPalette = 'gold' | 'slate';
 const BELLY_LIGHT = new Color(0xffedcc);
 const BELLY_MIX = 0.68;
 const DORSAL_START = 0.08;
 const VENTRAL_START = 0.16;
-const FIN_EDGE_SHADE = 0.48;
 const LIGHT_FROM_ABOVE = 0.36;
 
-// The baked skin is in model space. Paint the exposed back and pale underside
-// once, retaining the GLB's scales, markings and material batches.
 export function bindSwimmer(
-  skin: RigBlueprint, { root, joints }: AuthoredSpecies, palette: SwimmerPalette,
+  skin: RigBlueprint, { root, joints }: AuthoredSpecies,
 ): void {
   const parts = new Map<number, string>();
   root.traverse((node) => parts.set(skin.jointIndex(node), node.name));
   const tail = joints.tail;
   const spine = joints.caudal && tail ? skin.jointIndex(tail) : undefined;
   const ray = joints.wing_port;
-  const backTint = palette === 'gold' ? GOLD_BACK : SLATE_BACK;
-  const bellyTint = joints.lure ? NIGHT_BELLY : BELLY_LIGHT;
   const colour = new Color();
   for (const { geometry } of skin.surfaces) {
     const position = geometry.getAttribute('position');
@@ -55,23 +46,14 @@ export function bindSwimmer(
         skinWeight.setXY(i, 1 - weight, weight);
       }
 
-      colour.fromBufferAttribute(color, i);
-      if (part === 'body' || part === 'disc' || part.startsWith('slice') || part.startsWith('wing_')) {
+      // Eel slices retain their original uniform albedo. Other swimmers carry baked pigmentation.
+      if (part.startsWith('slice')) {
         const up = normal.getY(i);
         const back = MathUtils.smoothstep(up, DORSAL_START, 1);
         const belly = MathUtils.smoothstep(-up, VENTRAL_START, 1);
-        const light = 1 - back * LIGHT_FROM_ABOVE;
-        colour.multiplyScalar(light).lerp(bellyTint, BELLY_MIX * belly);
-        if (joints.caudal && tail) {
-          colour.r *= 1 - back * (1 - backTint.r);
-          colour.g *= 1 - back * (1 - backTint.g);
-          colour.b *= 1 - back * (1 - backTint.b);
-        }
-      } else if (tail && (part === 'caudal' || part === 'dorsal' || part === 'anal')) {
-        const edge = Math.abs(position.getY(i));
-        colour.multiplyScalar(1 - FIN_EDGE_SHADE * Math.min(1, edge / Math.abs(tail.position.x)));
+        colour.fromBufferAttribute(color, i).multiplyScalar(1 - back * LIGHT_FROM_ABOVE).lerp(BELLY_LIGHT, BELLY_MIX * belly);
+        color.setXYZ(i, colour.r, colour.g, colour.b);
       }
-      color.setXYZ(i, colour.r, colour.g, colour.b);
     }
   }
 }

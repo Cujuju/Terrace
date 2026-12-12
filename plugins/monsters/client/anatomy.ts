@@ -1,18 +1,4 @@
-export const CTHULHU_TORSO_HEIGHT = 6;
-export const CTHULHU_TORSO_LENGTH = 3;
-export const CTHULHU_TORSO_WIDTH = 4.2;
-
 export const CTHULHU_SHOULDER_HEIGHT = 5.6;
-export const CTHULHU_SHOULDER_OFFSET = 2;
-export const CTHULHU_SHOULDER_LENGTH = 2.8;
-export const CTHULHU_SHOULDER_THICKNESS = 2.2;
-export const CTHULHU_SHOULDER_WIDTH = 2.8;
-
-export const CTHULHU_NECK_CENTER_HEIGHT = 6.6;
-export const CTHULHU_NECK_LENGTH = 2.6;
-export const CTHULHU_NECK_HEIGHT = 2.8;
-export const CTHULHU_NECK_WIDTH = 2.9;
-export const CTHULHU_NECK_FORWARD = 0.25;
 
 export const CTHULHU_HEAD_CENTER_HEIGHT = 8.4;
 export const CTHULHU_HEAD_LENGTH = 4.6;
@@ -93,7 +79,7 @@ export const CTHULHU_EYE_HEIGHT = 9;
 export const CTHULHU_EYE_OFFSET = 0.85;
 export const CTHULHU_EYE_BULGE = 0.55;
 export const CTHULHU_EYE_HALO_SCALE = 1.65;
-export const CTHULHU_EYE_HALO_OPACITY = 0.055;
+export const CTHULHU_EYE_HALO_OPACITY = 0.009;
 
 export const CTHULHU_WING_TIP_HEIGHT =
   CTHULHU_WING_HEIGHT +
@@ -103,6 +89,12 @@ export const CTHULHU_WING_TIP_HEIGHT =
 export const CTHULHU_TOTAL_HEIGHT = Math.max(CTHULHU_HEAD_TOP, CTHULHU_WING_TIP_HEIGHT);
 
 export const CTHULHU_WIDTH_CELLS = 7;
+// Raised wings can overhang the swimming footprint. Storm effects must clear the fan, including its backset.
+export const CTHULHU_FAN_EXTENSION = 2;
+export const CTHULHU_FAN_RADIUS = Math.hypot(
+  CTHULHU_WIDTH_CELLS / 2 + CTHULHU_FAN_EXTENSION,
+  CTHULHU_WING_BACKSET + CTHULHU_WING_FINGER_LENGTH + CTHULHU_WING_ELBOW_BULGE,
+);
 
 export const CTHULHU_WATERLINE_BITE = 0.1;
 

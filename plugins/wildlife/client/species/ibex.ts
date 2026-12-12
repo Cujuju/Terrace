@@ -1,3 +1,4 @@
+import { ibexCoat } from './ungulateCoats.ts';
 import { addQuadrupedLegs } from './ungulateLegs.ts';
 import { Group, Vector3 } from 'three';
 import { profileFromPoints, sweptHull, type BodyProfile } from '../whaleHull.ts';
@@ -163,6 +164,7 @@ export const buildIbex: SpeciesModelBuilder = (pool) => {
   return {
     root,
     joints: { rig, head: headPivot, ...legs },
+    finish: ibexCoat({ hull, neck, head, muzzle, horns }),
     posesByGait: true,
     animate(joints, seconds, phase, gait) {
       poseAttention(joints, seconds, phase, gait);

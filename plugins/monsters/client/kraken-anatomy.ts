@@ -44,7 +44,7 @@ export const KRAKEN_EYE_FORWARD = 0.9;
 export const KRAKEN_EYE_OFFSET = 1.15;
 export const KRAKEN_EYE_BULGE = 0.45;
 export const KRAKEN_EYE_HALO_SCALE = 1.65;
-export const KRAKEN_EYE_HALO_OPACITY = 0.055;
+export const KRAKEN_EYE_HALO_OPACITY = 0.009;
 export const KRAKEN_EYE_BOTTOM = KRAKEN_EYE_HEIGHT - KRAKEN_EYE_RADIUS;
 
 export const KRAKEN_ARM_COUNT = 8;

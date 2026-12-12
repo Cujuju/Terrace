@@ -1,7 +1,11 @@
-import { seaEyeDetail } from './seaEyes.ts';
+import { cthulhuTorso } from './cthulhuTorso.ts';
+import { finishRigidParts } from '../../../client/src/render/rigFinish.ts';
+import { cthulhuSkinFinish } from './seaSkin.ts';
+import { irisFinish, seaEyeDetail } from './seaEyes.ts';
 import { bakeRig, instantiateRig } from '../../../client/src/render/rigSkin.ts';
 import {
   AdditiveBlending,
+  Color,
   BufferGeometry,
   CatmullRomCurve3,
   Group,
@@ -35,18 +39,9 @@ import {
   CTHULHU_HEAD_MUZZLE_TAPER,
   CTHULHU_HEAD_WIDTH,
   CTHULHU_HEAD_WRINKLE_DEPTH,
-  CTHULHU_NECK_CENTER_HEIGHT,
-  CTHULHU_NECK_FORWARD,
-  CTHULHU_NECK_HEIGHT,
-  CTHULHU_NECK_LENGTH,
-  CTHULHU_NECK_WIDTH,
   CTHULHU_SHADE_FREQUENCY,
   CTHULHU_SHADE_VARIATION,
   CTHULHU_SHOULDER_HEIGHT,
-  CTHULHU_SHOULDER_LENGTH,
-  CTHULHU_SHOULDER_OFFSET,
-  CTHULHU_SHOULDER_THICKNESS,
-  CTHULHU_SHOULDER_WIDTH,
   CTHULHU_TENTACLE_BEND_RADIANS,
   CTHULHU_TENTACLE_COLOR,
   CTHULHU_TENTACLE_CURL_VARIATION,
@@ -69,9 +64,6 @@ import {
   CTHULHU_TENTACLE_UPPER_CURL_RADIANS,
   CTHULHU_TENTACLE_UPPER_LENGTH,
   CTHULHU_TENTACLE_UPPER_RADIUS,
-  CTHULHU_TORSO_HEIGHT,
-  CTHULHU_TORSO_LENGTH,
-  CTHULHU_TORSO_WIDTH,
   CTHULHU_WING_ARM_RADIUS,
   CTHULHU_WING_BACKSET,
   CTHULHU_WING_CHORD,
@@ -121,10 +113,8 @@ const WING_BREATH_LAG = Math.PI / 3;
 const WING_FOLD_RADIANS = 0.12;
 const FEELER_REACH_RADIANS = 0.21;
 const CHIN_SPAN = CTHULHU_HEAD_WIDTH * 0.48;
-const CHEST_RISE = CTHULHU_TORSO_HEIGHT * 0.6;
-const CHEST_WIDTH = CTHULHU_TORSO_WIDTH * 1.35;
-const BODY_SPHERE_SEGMENTS_BASE = 7;
-const BODY_SPHERE_RINGS_BASE = 4;
+const TORSO_SIDES_BASE = 14;
+const TORSO_RINGS_BASE = 8;
 const HEAD_SPHERE_SEGMENTS_BASE = 12;
 const HEAD_SPHERE_RINGS_BASE = 8;
 const EYE_SPHERE_SEGMENTS_BASE = 4;
@@ -172,45 +162,7 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
   );
 
   const bodyGeometry = organicSurface(
-    [
-      ellipsoid(
-        CTHULHU_TORSO_LENGTH, CHEST_RISE, CHEST_WIDTH,
-        segments(BODY_SPHERE_SEGMENTS_BASE), segments(BODY_SPHERE_RINGS_BASE),
-        new Vector3(0, CTHULHU_TORSO_HEIGHT - CHEST_RISE / 2, 0),
-      ),
-      ellipsoid(
-        CTHULHU_TORSO_LENGTH,
-        CTHULHU_TORSO_HEIGHT,
-        CTHULHU_TORSO_WIDTH,
-        segments(BODY_SPHERE_SEGMENTS_BASE),
-        segments(BODY_SPHERE_RINGS_BASE),
-        new Vector3(0, CTHULHU_TORSO_HEIGHT / 2, 0),
-      ),
-      ellipsoid(
-        CTHULHU_SHOULDER_LENGTH,
-        CTHULHU_SHOULDER_THICKNESS,
-        CTHULHU_SHOULDER_WIDTH,
-        segments(BODY_SPHERE_SEGMENTS_BASE),
-        segments(BODY_SPHERE_RINGS_BASE),
-        new Vector3(0, CTHULHU_SHOULDER_HEIGHT, CTHULHU_SHOULDER_OFFSET),
-      ),
-      ellipsoid(
-        CTHULHU_SHOULDER_LENGTH,
-        CTHULHU_SHOULDER_THICKNESS,
-        CTHULHU_SHOULDER_WIDTH,
-        segments(BODY_SPHERE_SEGMENTS_BASE),
-        segments(BODY_SPHERE_RINGS_BASE),
-        new Vector3(0, CTHULHU_SHOULDER_HEIGHT, -CTHULHU_SHOULDER_OFFSET),
-      ),
-      ellipsoid(
-        CTHULHU_NECK_LENGTH,
-        CTHULHU_NECK_HEIGHT,
-        CTHULHU_NECK_WIDTH,
-        segments(BODY_SPHERE_SEGMENTS_BASE),
-        segments(BODY_SPHERE_RINGS_BASE),
-        new Vector3(CTHULHU_NECK_FORWARD, CTHULHU_NECK_CENTER_HEIGHT, 0),
-      ),
-    ],
+    [cthulhuTorso(segments(TORSO_SIDES_BASE), segments(TORSO_RINGS_BASE))],
     cthulhuSkin(CTHULHU_BODY_WRINKLE_DEPTH),
   );
 
@@ -275,7 +227,7 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
     return surface.add(headCenter).addScaledVector(outward, CTHULHU_EYE_RADIUS * CTHULHU_EYE_BULGE);
   }
 
-  const eyeDetail = seaEyeDetail(workshop, CTHULHU_EYE_RADIUS);
+  const { detail: eyeDetail } = seaEyeDetail(workshop, CTHULHU_EYE_RADIUS);
   const eyeGeometry = keepGeometry(
     new SphereGeometry(
       CTHULHU_EYE_RADIUS,
@@ -559,7 +511,17 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
     return { root, rig, tentacles, wings };
   })();
 
+  const eyeCenter = eyePosition(1).sub(headCenter);
+  const iris = irisFinish(eyeMaterial, new Color(0xbce369), Math.atan2(eyeCenter.z, eyeCenter.x));
   const blueprint = workshop.keepRig(bakeRig(authored.root));
+  finishRigidParts(authored.root, blueprint, ({ material }) => {
+    if (material === eyeMaterial) return iris;
+    if (material === bodyMaterial) return cthulhuSkinFinish('torso');
+    if (material === headMaterial) return cthulhuSkinFinish('head');
+    if (material === membraneMaterial) return cthulhuSkinFinish('membrane');
+    if (material === ribMaterial) return cthulhuSkinFinish('rib');
+    if (material === tentacleMaterial) return cthulhuSkinFinish('tentacle');
+  });
   const rigJoint = blueprint.jointIndex(authored.rig);
   const wingJoints = authored.wings.map((wing) => blueprint.jointIndex(wing));
   const tentacleJoints = authored.tentacles.map((tentacle) => ({
@@ -585,7 +547,7 @@ export function createCthulhuFactory(workshop: ModelWorkshop): () => MonsterMode
       animate(seconds, phase) {
         const cycle = seconds * CTHULHU_BREATH_HZ * TWO_PI + phase;
         const breath = Math.sin(cycle);
-        // Rest already spans the footprint. Fold inward on the exhale.
+        // Fold the raised fans inward on the exhale.
         const fold = (1 - Math.sin(cycle - WING_BREATH_LAG)) * WING_FOLD_RADIANS / 2;
         wings[0]!.rotation.x = -fold;
         wings[1]!.rotation.x = fold;
