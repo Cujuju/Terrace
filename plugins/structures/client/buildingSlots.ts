@@ -1,5 +1,4 @@
 import { InstancedBufferAttribute, type InstancedMesh } from 'three';
-import { StorageInstancedBufferAttribute } from 'three/webgpu';
 import { STRUCTURES_CELL_KEY_STRIDE, structureKey } from '../protocol.ts';
 import type { StructurePlacement } from './models.ts';
 
@@ -83,35 +82,16 @@ export class BuildingSlots {
 }
 
 const RGB_COMPONENTS = 3;
-interface MatrixBuffer {
-  readonly buffer?: unknown;
-}
-
-const firstUploads = new WeakMap<InstancedBufferAttribute, MatrixBuffer>();
 
 export function prepareBuildingMesh(mesh: InstancedMesh, tinted: boolean): void {
-  // Three's uniform matrix path ignores ranges. Storage keeps the original matrix array and uses ranged writes.
-  const { array, itemSize, count } = mesh.instanceMatrix;
-  const matrices = new StorageInstancedBufferAttribute(array, itemSize);
-  mesh.instanceMatrix = matrices;
-  if (tinted) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(count * RGB_COMPONENTS), RGB_COMPONENTS);
-
-  // WebGPU maps the whole buffer at creation without clearing ranges. compileAsync can defer creation past onAfterRender.
-  const before = mesh.onBeforeRender;
-  mesh.onBeforeRender = (renderer, ...args) => {
-    const { backend } = renderer as unknown as { backend?: { get(attribute: InstancedBufferAttribute): MatrixBuffer } };
-    if (backend !== undefined) firstUploads.set(matrices, backend.get(matrices));
-    mesh.onBeforeRender = before;
-    before.call(mesh, renderer, ...args);
-  };
+  // routeInstancesThroughAttributes keeps matrix ranges and shares shaders. Storage gives each buffer a unique WGSL name.
+  if (!tinted) return;
+  // Warm the tinted variant even when this kind starts empty.
+  mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * RGB_COMPONENTS), RGB_COMPONENTS);
 }
 
 export function uploadSlots(attribute: InstancedBufferAttribute, slots: number[], instancesPerSlot: number): void {
   if (slots.length === 0) return;
-  if (firstUploads.get(attribute)?.buffer !== undefined) {
-    attribute.clearUpdateRanges();
-    firstUploads.delete(attribute);
-  }
 
   // Ranges stay pending across redraws until Three consumes them, including while culled.
   const ranges = attribute.updateRanges;
