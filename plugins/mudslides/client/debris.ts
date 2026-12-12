@@ -8,6 +8,7 @@ import {
   type Material,
 } from 'three';
 import { BAND_HEIGHT, CELL_WORLD_SIZE } from '@terrace/shared';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import { MAX_ACTIVE_SLIDES } from '../protocol.ts';
 
 const CLUMP_RADIUS_WORLD_UNITS = 0.12;
@@ -65,7 +66,7 @@ function createClumpField(color: number, capacity: number): ClumpField {
   );
   const material: Material = new MeshLambertMaterial({ color: new Color(color) });
   const mesh = new InstancedMesh(geometry, material, capacity);
-  mesh.count = 0;
+  setInstanceCount(mesh, 0);
   mesh.frustumCulled = false;
   mesh.castShadow = false;
   mesh.receiveShadow = false;
@@ -95,7 +96,7 @@ function createClumpField(color: number, capacity: number): ClumpField {
         mesh.setMatrixAt(drawn, scratch.matrix);
         drawn++;
       }
-      mesh.count = drawn;
+      setInstanceCount(mesh, drawn);
       mesh.instanceMatrix.needsUpdate = true;
     },
     dispose(): void {

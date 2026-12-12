@@ -93,7 +93,6 @@ export const buildShaderPlumeFlames: FlameRendererBuilder = (): FlameRenderer =>
 
   const mesh = new InstancedMesh(geometry, material, FIRE_FLAME_INSTANCE_CAP);
   mesh.name = 'fire:shaderPlume:plumes';
-  mesh.count = 0;
   mesh.frustumCulled = false;
   root.add(mesh);
 

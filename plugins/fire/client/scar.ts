@@ -112,7 +112,6 @@ export const createFireScar = (): FireScar => {
 
   const mesh = new InstancedMesh(geometry, material, SCAR_CAP);
   mesh.name = 'fire:scar:marks';
-  mesh.count = 0;
   mesh.renderOrder = SCAR_RENDER_ORDER;
   mesh.frustumCulled = false;
   root.add(mesh);
@@ -224,7 +223,7 @@ export const createFireScar = (): FireScar => {
 
     update(dt: number): void {
       if (scars.size === 0) {
-        mesh.count = 0;
+        upload(0);
         return;
       }
 
@@ -265,7 +264,7 @@ export const createFireScar = (): FireScar => {
       scars.clear();
       pending.length = 0;
       pendingDrawnY.length = 0;
-      mesh.count = 0;
+      upload(0);
     },
 
     dispose(): void {
