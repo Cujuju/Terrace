@@ -46,7 +46,7 @@ export function ibexCoat({
           .setHex(0x9d6436)
           .lerp(saddle, back * 0.75)
           .lerp(cream, 0.81 * flank);
-        rgb.lerp(chin, 0.8 * smoothstep(0.19 - y, 0, 0.065));
+        rgb.lerp(chin, 0.86 * ease(0, 0.057, 0.209 - y));
         if (part === neck) rgb.lerp(beard, 0.66 * smoothstep(y, 0.2, 0.34));
         p.z *= 1 + 0.16 * band(x - 0.094, 0.06) - 0.15 * band(x + 0.035, 0.054);
         if (part === hull) {
@@ -55,11 +55,13 @@ export function ibexCoat({
           p.y += withers + tuck;
         }
       } else if (part === head) {
+        const hornRoot = band(x - 0.215, 0.035) * ease(0.352, 0.382, y);
+        const socket = band(x - 0.255, 0.036) * band(y - 0.352, 0.018);
         rgb
           .setHex(0x945a33)
-          .lerp(beard, 0.85 * band(y - 0.349, 0.009))
-          .lerp(chin, smoothstep(0.334 - y, 0, 0.02));
-        p.y += 0.006 * smoothstep(0.226 - x, 0, 0.04);
+          .lerp(beard, 0.85 * band(y - 0.349, 0.012))
+          .lerp(chin, smoothstep(0.334 - y, 0, 0.02))
+          .multiplyScalar(1 - 0.58 * hornRoot - 0.54 * socket);
       } else if (part === muzzle) rgb.lerp(beard, smoothstep(x, 0.291, 0.331));
       else if (horns.includes(part)) {
         const growthRings = 0.5 + 0.5 * cos(Math.atan2(y - 0.371, x - 0.086) * 43);
@@ -69,7 +71,7 @@ export function ibexCoat({
           .multiplyScalar(0.78 + 0.41 * growthRings);
       } else rgb.lerp(stockings, 0.9 * band(y - 0.076, 0.05));
       const grain = 0.078 * sin(x * 73 + y * 147 + z * 224) + 0.07 * cos(x * 143 - y * 92);
-      rgb.multiplyScalar((0.91 + grain) * (1 - 0.48 * Math.max(0, -n.y)));
+      rgb.multiplyScalar((0.91 + grain) * (1 - 0.24 * Math.max(0, -n.y)));
     };
     return (p, n, rgb) => {
       base(p, n, rgb);
@@ -88,7 +90,7 @@ export function ibexCoat({
       }
       if (part === head) {
         p.x += 0.01 * band(x - 0.26, 0.023);
-        p.y -= 0.015 * ease(0.253, 0.292, x);
+        p.y += 0.006 * ease(0, 0.04, 0.226 - x) - 0.015 * ease(0.253, 0.292, x);
         p.z *= 1.17;
       }
       if (part === muzzle || part === nose) {
@@ -106,15 +108,17 @@ export function ibexCoat({
         const segment = sin(37 * atan2(y - 0.366, x - 0.09));
         p.x -= 0.032 * rear;
         p.y += 0.033 * rear - 0.027 * pow(rear, 4);
-        p.z *= 1 + 0.26 * rear + 0.037 * segment;
-        rgb.multiplyScalar(0.85 + 0.31 * segment);
+        p.z *= 1 + 0.26 * rear + 0.014 * segment;
+        rgb.multiplyScalar((0.92 + 0.23 * segment) * (0.5 + 0.5 * ease(0.368, 0.41, y)));
       }
       if (part === hull) {
         rgb.lerp(tint(0x754225), 0.81 * shoulder + 0.62 * rump);
         rgb.lerp(tint(0xf0ddad), 0.69 * band(x + 0.015, 0.047) * band(y - 0.239, 0.071));
         rgb.lerp(tint(0x422c21), 0.8 * band(y - 0.314, 0.029));
+        const legShadow = band(Math.abs(x) - 0.108, 0.042) * band(y - 0.188, 0.052);
+        rgb.multiplyScalar(1 - 0.41 * legShadow);
       }
-      if (y < 0.22) rgb.lerp(tint(0x42271a), 0.9 * band(y - 0.14, 0.021));
+      if (part !== hull && y < 0.22) rgb.lerp(tint(0x42271a), 0.9 * band(y - 0.14, 0.021));
     };
   };
 }
@@ -181,7 +185,8 @@ export function bisonCoat(parts: BisonParts) {
         const tuft = band(x - 0.239, 0.172) * band(y - 0.361, 0.184);
         rgb.lerp(tint(0x261c1b), sat(0.62 * tuft + 0.75 * forequarters));
         rgb.lerp(tint(0x99532d), 0.35 * hip + 0.32 * hump);
-        rgb.multiplyScalar(0.76 + 0.32 * fringe * tuft + 0.22 * ease(0.14, 0.38, y));
+        const haunchShadow = band(x + 0.148, 0.044) * band(y - 0.307, 0.085);
+        rgb.multiplyScalar(0.76 + 0.32 * fringe * tuft + 0.22 * ease(0.14, 0.38, y) - 0.33 * haunchShadow);
       }
       if (headParts.has(part)) {
         p.y -= 0.039 * ease(0.27, 0.405, x);
@@ -210,8 +215,11 @@ export function bisonCoat(parts: BisonParts) {
         part !== parts.neck &&
         part !== parts.hull &&
         part !== parts.shoulder
-      )
-        rgb.lerp(tint(0x59331f), 0.82 * ease(0.079, 0.25, y));
+      ) {
+        const underCoat = ease(0.09, 0.19, y);
+        const haunch = ease(0.19, 0.3, y);
+        rgb.lerp(tint(0x59331f), 0.82 * haunch).multiplyScalar(0.72 - 0.14 * underCoat + 0.31 * haunch);
+      }
     };
   };
 }

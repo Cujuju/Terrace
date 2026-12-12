@@ -56,7 +56,8 @@ export function cthulhuTorso() {
     );
     const colour = skinTone(new Vector3(f, 0.24, sin(a)), p);
     const chinShadow = band(y - 6.45, 0.72) * band(z, 1.83);
-    colour.multiplyScalar(1 - 0.53 * chinShadow);
+    const armShadow = band(side - 2.02, 0.59) * band(y - 5.26, 1.03);
+    colour.multiplyScalar(1 - 0.65 * chinShadow - 0.39 * armShadow);
     colour.multiplyScalar(0.84 + pec * 0.61 - rib * 0.89 + belly * 0.64);
     return torso.vertex(p, colour);
   });

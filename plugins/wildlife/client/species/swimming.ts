@@ -1,8 +1,9 @@
-import { Color, MathUtils } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 import type { RigBlueprint } from '../../../../client/src/render/rigSkin.ts';
 import { TWO_PI, type AuthoredSpecies, type SpeciesJoints } from './speciesModel.ts';
 
 const WING_ROOT_BLEND = 3;
+const CAUDAL_ROOT_FRACTION = 0.25;
 const STALK_ROOT_FRACTION = 0.5;
 const BELLY_LIGHT = new Color(0xffedcc);
 const BELLY_MIX = 0.68;
@@ -19,6 +20,11 @@ export function bindSwimmer(
   root.traverse((node) => parts.set(skin.jointIndex(node), node.name));
   const tail = joints.tail;
   const spine = joints.caudal && tail ? skin.jointIndex(tail) : undefined;
+  const hinge = tail?.position.x ?? 0;
+  // Install validates this anchor against the full mesh, including fins on separate material surfaces.
+  const bladeStart = spine === undefined
+    ? hinge
+    : MathUtils.lerp(hinge, root.getObjectByName('tail_tip')!.getWorldPosition(new Vector3()).x, CAUDAL_ROOT_FRACTION);
   const ray = joints.wing_port;
   const colour = new Color();
   for (const { geometry } of skin.surfaces) {
@@ -31,9 +37,11 @@ export function bindSwimmer(
       const joint = skinIndex.getX(i);
       const part = parts.get(joint)!;
       const x = position.getX(i);
-      if (spine !== undefined && x < 0 && part !== 'caudal') {
-        // Progressively couple the rear body and its fins to the moving tail base.
-        const weight = MathUtils.smoothstep(x / tail!.position.x, 0, 1);
+      if (spine !== undefined && x < 0) {
+        // The embedded leading edge must follow the spine. Only the free blade swings around the hinge.
+        const weight = part === 'caudal'
+          ? MathUtils.smoothstep(x, bladeStart, hinge)
+          : MathUtils.smoothstep(x / hinge, 0, 1);
         skinIndex.setY(i, spine);
         skinWeight.setXY(i, 1 - weight, weight);
       } else if (ray && part.startsWith('wing_')) {

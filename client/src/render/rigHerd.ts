@@ -191,7 +191,7 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
         if (parent < 0) world.copy(bone.matrix);
         else world.multiplyMatrices(boneWorlds[parent]!, bone.matrix);
         boneScratch.multiplyMatrices(world, blueprint.boneInverses[i]!);
-        paletteData.set(boneScratch.elements, target);
+        boneScratch.toArray(paletteData, target);
         target += MATRIX_ELEMENTS;
       }
       captured[slot] = 1;

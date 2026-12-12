@@ -26,13 +26,14 @@ export const crownFinish: VertexFinish = (p, _n, rgb) => {
   p.z *= 1 + 0.09 * lifts;
 
   const sweep = ease(8.3, 10.28, p.y);
-  const back = 1 - ease(-1, 1.65, x);
-  const flutes = cos(9 * z - 1.05 * x + 0.5 * sin(y * 3));
-  p.x -= back * (0.53 * sweep + 0.23 * ease(7, 8.5, y));
+  const back = 1 - ease(-1, 1.65, p.x);
+  const flutes = cos(9 * abs(p.z) - 1.05 * p.x + 0.5 * sin(p.y * 3));
+  const recess = band(p.y - 8.97, 0.37) * band(abs(p.z) - 0.96, 0.54) * ease(1.2, 2.2, p.x);
+  const beardShadow = (1 - ease(7.8, 8.85, p.y)) * ease(-1.4, 1.5, p.x);
+  p.x -= back * (0.53 * sweep + 0.23 * ease(7, 8.5, p.y));
   p.y += sweep * (0.34 * back + 0.11 * flutes);
   p.z *= 1 - 0.14 * sweep + 0.087 * back * flutes;
-  const recess = band(y - 8.97, 0.37) * band(z - 0.96, 0.54) * ease(1.2, 2.2, x);
-  rgb.lerp(flutedGreen, 0.18 * saturate(flutes) * sweep).multiplyScalar(1 - 0.59 * recess);
+  rgb.lerp(flutedGreen, 0.18 * saturate(flutes) * sweep).multiplyScalar(1 - 0.68 * recess - 0.57 * beardShadow);
 };
 const amber = new Color(0xedb755);
 export function eyeFinish(iris?: VertexFinish): VertexFinish {

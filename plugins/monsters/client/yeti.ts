@@ -330,7 +330,7 @@ export function buildYetiVariant(workshop: ModelWorkshop, variant: YetiVariant):
           mesh.position.copy(target.position).negate();
           target.add(mesh);
           if (part !== 'hand')
-            finishes.set(mesh, silverbackFinish(target === head, part === 'face' ? 'face' : 'coat'));
+            finishes.set(mesh, silverbackFinish(target === head, part === 'face' ? 'detail' : 'coat'));
         };
         add('hand', bare);
         add('face', bare);

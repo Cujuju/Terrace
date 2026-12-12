@@ -18,19 +18,19 @@ export function bisonLocks(pool: SpeciesModelPool, rig: Group, head: Group) {
     for (let j = 0; j < 6; j++) {
       const f = j / 5,
         x = 0.07 + 0.194 * f,
-        a = 0.1 + 0.024 * sin(PI * f),
-        d = 0.047 + 0.019 * sin(j * 4);
+        a = 0.113 + 0.025 * sin(PI * f),
+        d = 0.055 + 0.024 * sin(j * 4);
       lock(
         [
           [x, 0.408, s * 0.073],
-          [x, 0.337, s * (a - 0.005)],
+          [x, 0.337, s * (a - 0.016)],
           [x - 0.015, 0.28, s * (a + 0.006)],
-          [x - 0.041, 0.232 - d, s * (a - 0.026)],
+          [x - 0.041 - 0.012 * cos(j * 4), 0.232 - d, s * (a - 0.012)],
         ],
         0.032,
         mane,
         0x201316,
-        0x452716,
+        0x513021,
       );
     }
     for (let j = 0; j < 3; j++) {

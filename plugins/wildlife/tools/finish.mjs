@@ -163,21 +163,49 @@ function paintModel(doc, profile) {
   }
 }
 
-// Keep the measured export anchors, skeleton and simulation clearances fixed.
+// Fit each end independently. A uniform stretch moves the spine, shoulders and eyes away from their joints.
+function fitAxis(low, centre, high, targetLow, targetHigh) {
+  function end(edge, target) {
+    const span = edge - centre;
+    const correction = (target - edge) / (span * span);
+    // The derivative is one at the centre and linear up to the extreme.
+    if (!Number.isFinite(correction) || 1 + 2 * correction * span <= 0)
+      throw Error('Envelope fit would fold the surface');
+    return correction;
+  }
+  const lower = end(low, targetLow);
+  const upper = end(high, targetHigh);
+  return (point, normal, axis) => {
+    const distance = point[axis] - centre;
+    const shift = distance * (distance < 0 ? lower : upper);
+    point[axis] += distance * shift;
+    normal[axis] /= 1 + 2 * shift;
+  };
+}
+
 function fitEnvelope(doc, geometry) {
   const anchors = Object.fromEntries(
     doc
       .getRoot()
       .listNodes()
-      .map((node) => [node.getName(), node.getTranslation()]),
+      .map((node) => [node.getName(), node.getWorldTranslation()]),
   );
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox;
-  const sx = (anchors.nose[0] - anchors.tail_tip[0]) / (max.x - min.x);
-  const sy = (anchors.crown[1] - anchors.belly[1]) / (max.y - min.y);
-  const dx = anchors.nose[0] - max.x * sx,
-    dy = anchors.belly[1] - min.y * sy;
-  geometry.scale(sx, sy, 1).translate(dx, dy, 0);
+  const length = fitAxis(min.x, 0, max.x, anchors.tail_tip[0], anchors.nose[0]);
+  const height = fitAxis(min.y, anchors.Neck1?.[1] ?? 0, max.y, anchors.belly[1], anchors.crown[1]);
+  const { position, normal } = geometry.attributes;
+  const p = new Vector3();
+  const n = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i);
+    n.fromBufferAttribute(normal, i);
+    length(p, n, 'x');
+    height(p, n, 'y');
+    n.normalize();
+    position.setXYZ(i, p.x, p.y, p.z);
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
 }
 
 for (const [name, profile] of Object.entries(profiles)) {

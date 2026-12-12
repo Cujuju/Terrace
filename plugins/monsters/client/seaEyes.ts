@@ -35,10 +35,10 @@ export function irisFinish(material: MeshLambertNodeMaterial, iris: Color, beari
   material.emissive.multiplyScalar(GLOW_FRACTION);
   const forward = Math.cos(bearing);
   const lateral = Math.sin(bearing);
-  return (p, n, rgb) => {
-    const side = Math.sign(p.z);
-    const facing = n.x * forward + side * n.z * lateral;
-    const tangent = n.x * lateral - side * n.z * forward;
+  return (_p, n, rgb) => {
+    // Wrap the iris around both sides of the curved eye, including the rim seen from above.
+    const facing = n.x * forward + Math.abs(n.z) * lateral;
+    const tangent = n.x * lateral - Math.abs(n.z) * forward;
     const angle = Math.atan2(n.y, tangent);
     const streaks = Math.sin(18 * angle) * Math.sin(13 * angle) * 0.3;
     const glint = Math.hypot(n.y - 0.42, tangent - 0.26) / 0.13;

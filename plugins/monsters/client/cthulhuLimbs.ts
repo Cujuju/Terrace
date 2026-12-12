@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Color, Vector3 } from 'three';
-import { band, ease, ink } from '../../../client/src/render/organicSurface.ts';
+import { band, ease } from '../../../client/src/render/organicSurface.ts';
 import { CthulhuSkin } from './cthulhuSkin.ts';
 import { skinTone } from './cthulhuTorso.ts';
 import type { StrokeSlots } from './cthulhuStroke.ts';
@@ -11,11 +11,13 @@ const limbSkin = (t: number, n: Vector3, u: number, p: Vector3) => {
   const lichen = 0.58 + 0.32 * sin(p.y * 10 + abs(p.z) * 11 + p.x * 4) * sin(p.x * 6 + p.y * 12);
   const back = ease(-0.16, 0.81, n.y + 0.47 * n.z * Math.sign(p.z));
   const stroke = 0.5 + 0.5 * cos(31 * u + 1.7 * sin(t * 12));
+  const jointShadow = (1 - ease(0.04, 0.3, t)) * (1 - back);
   return skinTone(n, p)
     .lerp(new Color(0x102431), 0.65 * (1 - back) + 0.18 * ease(0.52, 0.88, t))
     .lerp(new Color(0x849165), back * (0.1 + 0.58 * stroke * lichen))
     .lerp(new Color(0x467f7c), 0.31 * ease(0.43, 0.71, t))
-    .multiplyScalar(0.75 + 0.43 * stroke - 0.22 * band(t - 0.412, 0.036) - 0.23 * band(t - 0.754, 0.027));
+    .multiplyScalar(0.75 + 0.43 * stroke - 0.22 * band(t - 0.412, 0.036) - 0.23 * band(t - 0.754, 0.027))
+    .multiplyScalar(1 - 0.55 * jointShadow);
 };
 
 function blendChain(a: number, b: number, c: number, d: number, t1: number, t2: number) {
@@ -67,9 +69,10 @@ export function limbGeometry(side: number, slots: StrokeSlots) {
   }
   loft(
     [
-      v(0.02, 5.68, 1.55, 0.41, 0.62),
-      v(0.05, 5.67, 2.31, 0.94, 0.87),
-      v(0.18, 5.41, 2.91, 1.01, 0.92),
+      // Leave room below the lurking waterline for the upstroke and chest rise together.
+      v(0.02, 5.54, 1.55, 0.41, 0.62),
+      v(0.05, 5.5, 2.31, 0.87, 0.81),
+      v(0.18, 5.28, 2.91, 0.93, 0.87),
       v(0.31, 4.89, 3.31, 0.78, 0.79),
       v(0.27, 4.47, 3.57, 0.69, 0.63),
       v(0.22, 4.02, 3.73, 0.57, 0.63),

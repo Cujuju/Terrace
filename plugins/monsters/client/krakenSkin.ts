@@ -51,7 +51,7 @@ export function mantleSkin() {
     const col = ink(plum, red, 0.27 + vein * 0.14 + 0.39 * t + 0.13 * sin(19 * t + 2 * cos(a * 5)));
     col
       .lerp(tint(peach), 0.16 * spots + 0.065 * pow(sat(cos(3 * a + 5 * t)), 7))
-      .multiplyScalar(0.74 + 0.41 * sat(cos(a)));
+      .multiplyScalar((0.74 + 0.41 * sat(cos(a))) * (0.49 + 0.51 * ease(0.04, 0.38, t)));
     skin.vertex(p, col);
   });
   for (const side of [-1, 1]) {
@@ -69,7 +69,7 @@ export function mantleSkin() {
         p.x -= 0.27 * f * size;
         p.y += size * f * (0.52 + 0.16 * sin(s * 27) - f * 0.25);
         const color = ink(0x37163d, 0xcf6661, 0.07 + 0.18 * sin(s * 45) + 0.45 * f);
-        skin.vertex(p, color);
+        skin.vertex(p, color.multiplyScalar(0.53 + 0.47 * ease(0, 0.65, f)));
       },
       side === -1,
     );
@@ -95,7 +95,9 @@ export function headSkin() {
       violet,
       0.31 + 0.42 * t + rad * (0.23 * cos(7 * a + 2 * t) + 0.23 * sin(23 * t + 3 * a)),
     );
-    head.vertex(p, skin);
+    const socketShadow = hood * band(p.y - 1.2, 0.48);
+    const mantleShadow = ease(0.34, 1.28, -p.x);
+    head.vertex(p, skin.multiplyScalar(1 - 0.62 * socketShadow - 0.52 * mantleShadow));
   });
   for (const side of [-1, 1]) {
     const socket = [0.955, 1.185, 1.22 * side],
@@ -186,7 +188,7 @@ export function limbSkin(ordinal: number, tentacle: boolean) {
       const col = ink(plum, red, 0.17 + 0.59 * t + 0.17 * pattern + 0.15 * n.y);
       col.lerp(tint(0xf5aa84), under * (0.61 + 0.18 * cos(t * 56)) + 0.13 * band(n.y - 0.44, 0.13));
       blend.push(wristWeight(t));
-      return col;
+      return col.multiplyScalar(0.51 + 0.49 * ease(0, 0.38, t));
     },
     tentacle ? 24 : 17,
     tentacle ? 10 : 8,
