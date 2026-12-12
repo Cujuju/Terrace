@@ -71,8 +71,6 @@ export const BOLT_TOP_CELLS = 14;
 export const BOLT_BOTTOM_CELLS = MIST_LAYERS[MIST_LAYERS.length - 1]!.height;
 
 export const BOLT_CLEARANCE_CELLS = 1;
-export const BOLT_MIN_RADIUS_CELLS = CTHULHU_FAN_RADIUS + BOLT_CLEARANCE_CELLS;
-export const BOLT_MAX_RADIUS_CELLS = MIST_RADIUS_CELLS;
 
 export const FLASH_LIGHT_CLEARANCE_CELLS = 1.5;
 
@@ -82,6 +80,7 @@ export interface SwimmerDreadSpec {
   readonly mistLayers: readonly MistLayerSpec[];
   readonly flashLightHeightCells: number;
   readonly boltMinRadiusCells: number;
+  readonly boltMaxRadiusCells: number;
   readonly boltBottomCells: number;
 }
 
@@ -102,12 +101,15 @@ function swimmerSpec(
 ): SwimmerDreadSpec {
   const eyeAbove = eyeHeight - lurkDepth;
   const layers = scaledMistLayers(eyeAbove);
+  const boltMinRadiusCells = widthCells / 2 + BOLT_CLEARANCE_CELLS;
   return {
     eyeHeightAboveWaterCells: eyeAbove,
     silhouetteAboveWaterCells: totalHeight - lurkDepth,
     mistLayers: layers,
     flashLightHeightCells: totalHeight - lurkDepth + FLASH_LIGHT_CLEARANCE_CELLS,
-    boltMinRadiusCells: widthCells / 2 + BOLT_CLEARANCE_CELLS,
+    boltMinRadiusCells,
+    // Leave a strike band outside the wings even when they reach the mist edge.
+    boltMaxRadiusCells: Math.max(MIST_RADIUS_CELLS, boltMinRadiusCells + BOLT_CLEARANCE_CELLS),
     boltBottomCells: layers[layers.length - 1]!.height,
   };
 }
@@ -126,6 +128,9 @@ export const SWIMMER_DREAD_SPECS: Readonly<Record<'cthulhu' | 'kraken', SwimmerD
     KRAKEN_WIDTH_CELLS,
   ),
 };
+
+export const BOLT_MIN_RADIUS_CELLS = SWIMMER_DREAD_SPECS.cthulhu.boltMinRadiusCells;
+export const BOLT_MAX_RADIUS_CELLS = SWIMMER_DREAD_SPECS.cthulhu.boltMaxRadiusCells;
 
 export function dreadSpecOf(kind: string): SwimmerDreadSpec | null {
   return kind === 'cthulhu' || kind === 'kraken' ? SWIMMER_DREAD_SPECS[kind] : null;

@@ -580,6 +580,7 @@ export interface ModelWorkshop {
     layers: number,
     furFrequency: number,
   ): MeshLambertNodeMaterial;
+  templateSurface(key: string, build: () => BufferGeometry): BufferGeometry;
   organicSurface(parts: BufferGeometry[], skin: SkinFinish): BufferGeometry;
   dispose(): void;
 }
@@ -595,6 +596,17 @@ export function createWorkshop(exchange: SurfaceExchange = {}): ModelWorkshop {
   function keepGeometry<T extends BufferGeometry>(geometry: T): T {
     geometries.push(geometry);
     return geometry;
+  }
+
+  function templateSurface(key: string, build: () => BufferGeometry, inputs?: BufferGeometry[]) {
+    const stored = exchange.bank?.get(key);
+    if (stored) {
+      inputs?.forEach((part) => part.dispose());
+      return keepGeometry(geometryOfSurface(stored));
+    }
+    const geometry = build();
+    exchange.record?.(key, geometry);
+    return keepGeometry(geometry);
   }
 
   function keepMaterial<T extends Material>(material: T): T {
@@ -654,20 +666,12 @@ export function createWorkshop(exchange: SurfaceExchange = {}): ModelWorkshop {
       return keepMaterial(material);
     },
 
+    templateSurface,
+
     organicSurface(parts: BufferGeometry[], skin: SkinFinish): BufferGeometry {
-      const { bank, record } = exchange;
-      if (bank === undefined && record === undefined) {
-        return keepGeometry(buildOrganicSurface(parts, skin));
-      }
-      const key = organicSurfaceKey(parts, skin);
-      const banked = bank?.get(key);
-      if (banked !== undefined) {
-        for (const part of parts) part.dispose();
-        return keepGeometry(geometryOfSurface(banked));
-      }
-      const built = buildOrganicSurface(parts, skin);
-      record?.(key, built);
-      return keepGeometry(built);
+      const build = () => buildOrganicSurface(parts, skin);
+      if (!exchange.bank && !exchange.record) return keepGeometry(build());
+      return templateSurface(organicSurfaceKey(parts, skin), build, parts);
     },
 
     dispose(): void {

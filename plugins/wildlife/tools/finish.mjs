@@ -3,6 +3,8 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix3, Matrix4, Vector2, Vector3 } from 'three';
+import * as shape from './profiles.mjs';
+import { mouth, wolfFur } from './details.mjs';
 import { occlusion } from './occlusion.mjs';
 import { angler, deer, fish, ray, shark, softNormals, wolf } from './pigments.mjs';
 
@@ -10,7 +12,7 @@ import { angler, deer, fish, ray, shark, softNormals, wolf } from './pigments.mj
 const cli = createRequire(import.meta.resolve('@gltf-transform/cli'));
 const { NodeIO, VertexLayout } = cli('@gltf-transform/core');
 const { ALL_EXTENSIONS } = cli('@gltf-transform/extensions');
-const { prune } = cli('@gltf-transform/functions');
+const { prune, compactPrimitive } = cli('@gltf-transform/functions');
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).setVertexLayout(VertexLayout.SEPARATE);
 const [source, maps, output] = process.argv.slice(2);
 if (!output || resolve(source) === resolve(output))
@@ -18,16 +20,33 @@ if (!output || resolve(source) === resolve(output))
 
 const profiles = {
   fish: {
+    shape: shape.goldfish,
     paint: fish,
     atlas: 'scales',
     decals: ['gill_line', 'lateral_line_port', 'lateral_line_starboard'],
   },
-  angelfish: { paint: (vertex) => fish(vertex, true), atlas: 'scales', decals: ['mouth'] },
-  ray: { paint: ray, atlas: 'disc' },
-  shark: { paint: shark },
-  deepsea: { paint: angler },
-  'grazer-deer': { paint: deer, fur: true },
-  wolf: { paint: wolf, fur: true },
+  angelfish: {
+    shape: (vertex) => shape.goldfish(vertex, true),
+    paint: (vertex) => fish(vertex, true),
+    atlas: 'scales',
+    decals: ['mouth'],
+  },
+  ray: { shape: shape.ray, paint: ray, atlas: 'disc' },
+  shark: { shape: shape.shark, paint: shark },
+  deepsea: {
+    prepare: mouth,
+    details: ['jaw', 'upper_teeth'],
+    shape: shape.angler,
+    paint: angler,
+  },
+  'grazer-deer': { shape: shape.deer, paint: deer, fur: true },
+  wolf: {
+    prepare: (doc) => wolfFur(doc, compactPrimitive),
+    details: ['Winter coat'],
+    shape: shape.wolf,
+    paint: wolf,
+    fur: true,
+  },
 };
 
 function binding(node, primitive) {
@@ -70,8 +89,9 @@ function paintModel(doc, profile) {
     }
     for (const primitive of node.getMesh()?.listPrimitives() ?? []) {
       const material = primitive.getMaterial();
-      if (material.getExtension('KHR_materials_unlit')) continue;
-      materials.add(material);
+      const unlit = !!material.getExtension('KHR_materials_unlit');
+      const detail = profile.details?.includes(node.getName());
+      if (!unlit) materials.add(material);
       const position = primitive.getAttribute('POSITION'),
         normal = primitive.getAttribute('NORMAL');
       const sourceColour = primitive.getAttribute('COLOR_0');
@@ -82,47 +102,52 @@ function paintModel(doc, profile) {
       const rgba = new Uint8Array(position.getCount() * 4);
       for (let i = 0; i < position.getCount(); i++) {
         const { matrix, part } = bind(i);
-        const p = new Vector3().fromArray(position.getElement(i, [])).applyMatrix4(matrix);
-        const n = new Vector3()
-          .fromArray(normal.getElement(i, []))
-          .applyNormalMatrix(new Matrix3().getNormalMatrix(matrix));
-        const rgb = new Color().fromArray(material.getBaseColorFactor());
+        const p = new Vector3().fromArray(position.getElement(i, []));
+        const n = new Vector3().fromArray(normal.getElement(i, []));
+        // New surface patches are already in model coordinates.
+        if (!detail) {
+          p.applyMatrix4(matrix);
+          n.applyNormalMatrix(new Matrix3().getNormalMatrix(matrix));
+        }
+        const rgb = detail ? new Color() : new Color().fromArray(material.getBaseColorFactor());
         if (sourceColour) rgb.multiply(new Color().fromArray(sourceColour.getElement(i, [])));
         const projected = new Vector2();
-        profile.paint({ p, n, rgb, part, uv: projected });
+        const vertex = { p, n, rgb, part, uv: projected };
+        if (!detail && !unlit) profile.paint(vertex);
+        if (!detail) profile.shape(vertex);
         if (profile.atlas) uv.setElement(i, projected.toArray());
         positions.push(...p.toArray());
         normals.push(...n.toArray());
         colours.push(...rgb.toArray());
         vertices.push({ matrix, position, normal, rgba, i });
       }
-      primitive.setAttribute(
-        'COLOR_0',
-        doc
-          .createAccessor()
-          .setType('VEC4')
-          .setNormalized(true)
-          .setArray(rgba)
-          .setBuffer(position.getBuffer()),
-      );
+      if (!unlit)
+        primitive.setAttribute(
+          'COLOR_0',
+          doc
+            .createAccessor()
+            .setType('VEC4')
+            .setNormalized(true)
+            .setArray(rgba)
+            .setBuffer(position.getBuffer()),
+        );
     }
   }
   const geometry = new BufferGeometry();
   geometry.setIndex(faces);
   for (const [name, data] of Object.entries({ position: positions, normal: normals, color: colours }))
     geometry.setAttribute(name, new Float32BufferAttribute(data, 3));
+  fitEnvelope(doc, geometry);
   if (profile.fur) softNormals(geometry);
   if (profile.atlas !== 'scales') occlusion(geometry);
   const attr = geometry.attributes;
   for (const [index, { matrix, position, normal, rgba, i }] of vertices.entries()) {
     const p = new Vector3().fromBufferAttribute(attr.position, index).applyMatrix4(matrix.clone().invert());
     position.setElement(i, p.toArray());
-    if (profile.fur) {
-      const n = new Vector3()
-        .fromBufferAttribute(attr.normal, index)
-        .applyNormalMatrix(new Matrix3().setFromMatrix4(matrix).transpose());
-      normal.setElement(i, n.toArray());
-    }
+    const n = new Vector3()
+      .fromBufferAttribute(attr.normal, index)
+      .applyNormalMatrix(new Matrix3().setFromMatrix4(matrix).transpose());
+    normal.setElement(i, n.toArray());
     const rgb = new Color().fromBufferAttribute(attr.color, index);
     rgba.set([...rgb.toArray().map((c) => Math.round(255 * Math.min(1, Math.max(0, c)))), 255], 4 * i);
   }
@@ -138,6 +163,23 @@ function paintModel(doc, profile) {
   }
 }
 
+// Keep the measured export anchors, skeleton and simulation clearances fixed.
+function fitEnvelope(doc, geometry) {
+  const anchors = Object.fromEntries(
+    doc
+      .getRoot()
+      .listNodes()
+      .map((node) => [node.getName(), node.getTranslation()]),
+  );
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const sx = (anchors.nose[0] - anchors.tail_tip[0]) / (max.x - min.x);
+  const sy = (anchors.crown[1] - anchors.belly[1]) / (max.y - min.y);
+  const dx = anchors.nose[0] - max.x * sx,
+    dy = anchors.belly[1] - min.y * sy;
+  geometry.scale(sx, sy, 1).translate(dx, dy, 0);
+}
+
 for (const [name, profile] of Object.entries(profiles)) {
   const file = name + '.glb';
   const doc = await io.read(join(source, file));
@@ -146,6 +188,7 @@ for (const [name, profile] of Object.entries(profiles)) {
     if (!nodes.some((node) => node.getName() === decal))
       throw Error(file + ' requires the original export with ' + decal);
   }
+  profile.prepare?.(doc);
   paintModel(doc, profile);
   await doc.transform(prune({ keepLeaves: true, keepAttributes: true }));
   if (profile.atlas)

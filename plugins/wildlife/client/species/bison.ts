@@ -1,3 +1,4 @@
+import { bisonLocks } from './bisonLocks.ts';
 import { bisonCoat } from './ungulateCoats.ts';
 import { addQuadrupedLegs } from './ungulateLegs.ts';
 import { Group, MathUtils, Vector3 } from 'three';
@@ -183,6 +184,7 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
     headPivot.add(pool.part(horns[sign === 1 ? 0 : 1]!, ivory, 0, 0, 0));
   }
   rig.add(headPivot);
+  const locks = bisonLocks(pool, rig, headPivot);
 
   const legs = addQuadrupedLegs(pool, rig, {
     hipY: HIP_Y,
@@ -202,7 +204,7 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
   return {
     root,
     joints: { rig, head: headPivot, ...legs },
-    finish: bisonCoat({ hull, neck, head, horns, shoulder, brow, beard }),
+    finish: bisonCoat({ hull, neck, head, horns, shoulder, brow, beard, nose, ear, eyeGeometry, tail, locks }),
     posesByGait: true,
     animate(joints, seconds, phase, gait) {
       poseAttention(joints, seconds, phase, gait);

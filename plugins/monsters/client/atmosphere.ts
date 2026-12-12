@@ -11,7 +11,6 @@ import {
 import { PARKED_LIGHT_INTENSITY } from '../../../client/src/plugins/kit/lightBank.ts';
 import {
   BOLT_JAG_CELLS,
-  BOLT_MAX_RADIUS_CELLS,
   BOLT_TIP_WIDTH_FRACTION,
   BOLT_TOP_CELLS,
   BOLT_WIDTH_CELLS,
@@ -293,7 +292,7 @@ function createDread(
       if (strike !== null) {
         const distance =
           spec.boltMinRadiusCells +
-          strike.reach * (BOLT_MAX_RADIUS_CELLS - spec.boltMinRadiusCells);
+          strike.reach * (spec.boltMaxRadiusCells - spec.boltMinRadiusCells);
         const x = Math.cos(strike.bearing) * distance;
         const z = Math.sin(strike.bearing) * distance;
         boltPivot.position.set(x, 0, z);
