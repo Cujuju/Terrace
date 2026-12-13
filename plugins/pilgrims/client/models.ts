@@ -469,6 +469,8 @@ export function createPilgrimModels(): PilgrimModels {
         capacity: WALKER_HERD_CAPACITY,
         poseSlots: WALKER_POSE_SLOTS,
         poseVariants: MOVER_GAITS.length,
+        // poseJoints reaches only the named joints, the root among them.
+        drivenJoints: Object.values(herdRig.jointIndices),
       });
       herdList.push(herd);
       walkerHerds.set(herdKey, {

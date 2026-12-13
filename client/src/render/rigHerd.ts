@@ -36,6 +36,11 @@ const PALETTE_LAYER_HEIGHT = 1;
 
 const POSE_SLOT_ATTRIBUTE = 'rigPoseSlot';
 
+const SKIN_INDEX_ATTRIBUTE = 'skinIndex';
+
+// skinIndex remapped to palette columns. Separate, so instantiateRig still reads blueprint joints.
+const POSE_COLUMN_ATTRIBUTE = 'rigPoseColumn';
+
 const TWO_PI = Math.PI * 2;
 
 export interface RigHerdOptions {
@@ -43,10 +48,16 @@ export interface RigHerdOptions {
   readonly poseSlots: number;
   readonly poseVariants?: number;
   readonly staticPoses?: boolean;
+  /**
+   * Opt-in: the only blueprint joints the caller may pose (root always driven). Others are
+   * frozen at bind and ride their nearest driven ancestor; posing them has no effect. Omitted: all.
+   */
+  readonly drivenJoints?: readonly number[];
 }
 
 export interface RigHerd {
   readonly meshes: readonly InstancedMesh[];
+  /** Every blueprint joint, in blueprint order. Only `drivenJoints` affect captured poses. */
   readonly joints: readonly Bone[];
   readonly posePalette: DataArrayTexture;
   beginFrame(): void;
@@ -67,25 +78,11 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
   if (poseVariants <= 0) throw new Error('createRigHerd: poseVariants must be positive');
   const poseRows = poseSlots * poseVariants;
 
-  const boneCount = blueprint.jointCount;
-
-  const joints: Bone[] = [];
-  const parents: number[] = [];
-  for (const descriptor of blueprint.bones) {
-    const bone = new Bone();
-    bone.position.copy(descriptor.position);
-    bone.quaternion.set(
-      descriptor.quaternion.x,
-      descriptor.quaternion.y,
-      descriptor.quaternion.z,
-      descriptor.quaternion.w,
-    );
-    bone.scale.copy(descriptor.scale);
-    joints.push(bone);
-    parents.push(descriptor.parent);
-  }
-  const boneWorlds = joints.map(() => new Matrix4());
+  const { joints, columns, columnOf } = drivenSkeleton(blueprint, options.drivenJoints);
+  const boneCount = columns.length;
+  const boneWorlds = columns.map(() => new Matrix4());
   const boneScratch = new Matrix4();
+  const skinAttribute = boneCount === blueprint.jointCount ? SKIN_INDEX_ATTRIBUTE : POSE_COLUMN_ATTRIBUTE;
 
   // One layer per pose slot, so a captured slot uploads its own layer and nothing else.
   const paletteWidth = boneCount * MATRIX_TEXELS;
@@ -114,12 +111,22 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
       throw new Error('createRigHerd: this blueprint already drives a herd');
     }
     surface.geometry.setAttribute(POSE_SLOT_ATTRIBUTE, poseSlotAttribute);
+    if (skinAttribute === POSE_COLUMN_ATTRIBUTE) {
+      const source = surface.geometry.getAttribute(SKIN_INDEX_ATTRIBUTE);
+      const remapped = source.clone();
+      for (let v = 0; v < source.count; v++) {
+        for (let i = 0; i < source.itemSize; i++) {
+          remapped.setComponent(v, i, columnOf[source.getComponent(v, i)]!);
+        }
+      }
+      surface.geometry.setAttribute(POSE_COLUMN_ATTRIBUTE, remapped);
+    }
 
     const material = toNodeMaterial(surface.material.clone());
     materials.push(material);
     const mesh = new InstancedMesh(surface.geometry, material, capacity);
     mesh.instanceMatrix = instanceMatrix;
-    poseSkin(material, mesh, palette);
+    poseSkin(material, mesh, palette, skinAttribute);
     setInstanceCount(mesh, 0);
     mesh.boundingSphere = bounds;
     meshes.push(mesh);
@@ -185,13 +192,17 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
     capturePose(slot: number): void {
       let target = slot * boneCount * MATRIX_ELEMENTS;
       for (let i = 0; i < boneCount; i++) {
-        const bone = joints[i]!;
+        const column = columns[i]!;
+        const bone = column.bone;
         bone.updateMatrix();
         const world = boneWorlds[i]!;
-        const parent = parents[i]!;
-        if (parent < 0) world.copy(bone.matrix);
-        else world.multiplyMatrices(boneWorlds[parent]!, bone.matrix);
-        boneScratch.multiplyMatrices(world, blueprint.boneInverses[i]!);
+        if (column.parent < 0) world.copy(bone.matrix);
+        else if (column.restOffset === null) {
+          world.multiplyMatrices(boneWorlds[column.parent]!, bone.matrix);
+        } else {
+          world.multiplyMatrices(boneWorlds[column.parent]!, column.restOffset).multiply(bone.matrix);
+        }
+        boneScratch.multiplyMatrices(world, blueprint.boneInverses[column.joint]!);
         boneScratch.toArray(paletteData, target);
         target += MATRIX_ELEMENTS;
       }
@@ -266,6 +277,58 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
   };
 }
 
+interface PoseColumn {
+  readonly joint: number;
+  readonly bone: Bone;
+  readonly parent: number;
+  /** Bind-pose product of static joints between the parent column and this joint; null when adjacent. */
+  readonly restOffset: Matrix4 | null;
+}
+
+// A static joint's skin matrix, world·inverseBind, equals its nearest driven ancestor's: the
+// static chain between them cancels. So it shares that ancestor's palette column.
+function drivenSkeleton(blueprint: RigBlueprint, declared: readonly number[] | undefined) {
+  const jointCount = blueprint.jointCount;
+  const driven = new Set<number>(declared ?? blueprint.bones.keys());
+  for (const joint of driven) {
+    if (!Number.isInteger(joint) || joint < 0 || joint >= jointCount) {
+      throw new Error(`createRigHerd: driven joint ${joint} is not in the blueprint`);
+    }
+  }
+
+  const joints: Bone[] = [];
+  const columns: PoseColumn[] = [];
+  const columnOf = new Int32Array(jointCount);
+  const staticChain: (Matrix4 | null)[] = new Array<Matrix4 | null>(jointCount).fill(null);
+
+  // Bones are stored parent-first, so a parent's column and chain are known before its children.
+  blueprint.bones.forEach((descriptor, joint) => {
+    const parent = descriptor.parent;
+    const bone = new Bone();
+    bone.position.copy(descriptor.position);
+    const { x, y, z, w } = descriptor.quaternion;
+    bone.quaternion.set(x, y, z, w);
+    bone.scale.copy(descriptor.scale);
+    joints.push(bone);
+    if (parent >= 0 && !driven.has(joint)) {
+      columnOf[joint] = columnOf[parent]!;
+      bone.updateMatrix();
+      const above = staticChain[parent];
+      staticChain[joint] = above === null ? bone.matrix.clone() : above.clone().multiply(bone.matrix);
+      return;
+    }
+    columnOf[joint] = columns.length;
+    columns.push({
+      joint,
+      bone,
+      parent: parent < 0 ? -1 : columnOf[parent]!,
+      restOffset: parent < 0 ? null : staticChain[parent] ?? null,
+    });
+  });
+
+  return { joints, columns, columnOf };
+}
+
 // One bone matrix, from the layer this instance names and the bone named by one
 // component of skinIndex. Four RGBA texels, column-major.
 function poseBone(palette: DataArrayTexture, bone: Node<'float'>, layer: Node<'int'>) {
@@ -277,9 +340,9 @@ function poseBone(palette: DataArrayTexture, bone: Node<'float'>, layer: Node<'i
 
 // The weighted blend of this vertex's four influences, in the pose this instance
 // names. A zero weight still costs its four texel fetches; a branch would cost more.
-function poseMatrix(palette: DataArrayTexture) {
+function poseMatrix(palette: DataArrayTexture, skinAttribute: string) {
   const layer = int(attribute<'float'>(POSE_SLOT_ATTRIBUTE, 'float'));
-  const index = attribute<'vec4'>('skinIndex', 'vec4');
+  const index = attribute<'vec4'>(skinAttribute, 'vec4');
   const weight = attribute<'vec4'>('skinWeight', 'vec4');
   return poseBone(palette, index.x, layer)
     .mul(weight.x)
@@ -290,10 +353,15 @@ function poseMatrix(palette: DataArrayTexture) {
 
 // three has already placed positionLocal by the instance matrix when the slot runs, so the
 // pose is applied to the raw vertex and the instance transform re-applied outside it.
-function poseSkin(material: NodeMaterial, mesh: InstancedMesh, palette: DataArrayTexture): void {
+function poseSkin(
+  material: NodeMaterial,
+  mesh: InstancedMesh,
+  palette: DataArrayTexture,
+  skinAttribute: string,
+): void {
   compose(material, 'position', () =>
     Fn(() => {
-      const pose = poseMatrix(palette);
+      const pose = poseMatrix(palette, skinAttribute);
       const instance = instanceMatrixNode(mesh);
       const normal = attribute<'vec3'>('normal', 'vec3');
       normalLocal.assign(instance.mul(pose.mul(vec4(normal, 0))).xyz);
