@@ -1,0 +1,4 @@
+[
+  { "tick": 20, "type": "worldPluginAct", "payload": { "plugin": "saucers", "action": "flyby", "x": 256, "y": 256 } },
+  { "tick": 50, "type": "worldPluginAct", "payload": { "plugin": "monsters", "action": "cthulhu", "x": 256, "y": 256 } }
+]

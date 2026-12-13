@@ -28,9 +28,11 @@ import {
   entityStates,
   killEntities,
   resetPopulation,
+  stockReplayPopulation,
 } from './population.ts';
 import { closeFireBridge, loadFireBridge, registerWildlifeFuel } from './fire-bridge.ts';
 import { emitShoals } from './shoals.ts';
+import { setReplayPopulation, type ReplayPopulation } from './replay.ts';
 
 export const BROADCAST_TICK_INTERVAL = 2;
 
@@ -43,12 +45,14 @@ export const FIRE_STARTLE_RADIUS_CELLS = Math.round(
 );
 
 let tickCount = 0;
+let replay: ReplayPopulation | null = null;
 
 function simulate(world: WorldApi, dt: number): void {
-  advancePopulation(world, dt);
+  if (!replay) advancePopulation(world, dt);
   advanceMovement(world, dt);
   despawnInvalidHabitat(world);
-  advanceFlocks(world, dt);
+  if (replay) stockReplayPopulation(world, replay);
+  advanceFlocks(world, dt, replay?.birds);
   emitShoals(world);
 
   tickCount++;
@@ -120,6 +124,13 @@ const persistence: PersistenceSlice = {
 export const plugin: TerracePlugin = {
   name: WILDLIFE_PLUGIN_NAME,
 
+  replayInputs: {
+    population(world, player, payload) {
+      replay = setReplayPopulation(world, player, payload);
+      return `wildlife population ${JSON.stringify({ ...replay.counts, bird: replay.birds })}`;
+    },
+  },
+
   onWorldCreate(world: WorldApi): void {
     invalidateCensusIndex();
 
@@ -177,6 +188,7 @@ export const plugin: TerracePlugin = {
 
 export function resetWildlifeState(): void {
   tickCount = 0;
+  replay = null;
   invalidateCensusIndex();
   resetPopulation();
   resetFlocks();

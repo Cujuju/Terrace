@@ -6,6 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "replay": "node server/src/replay/run.ts",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --workspace-concurrency=1 --if-present run test",
     "electron:dev": "pnpm --filter @terrace/client electron:dev",

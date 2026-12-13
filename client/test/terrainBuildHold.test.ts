@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group, Mesh, Scene, type Object3D } from 'three';
-import { createClientPluginHost } from '../src/plugins/host.ts';
+import { createClientPluginHost, PLUGIN_FRAME_BUDGET_MS } from '../src/plugins/host.ts';
 import type { TerraceClientPlugin } from '../src/plugins/types.ts';
 import type { FramePhase, Viewport } from '../src/render/scene.ts';
 import type { World } from '../src/world.ts';
@@ -39,6 +39,10 @@ const MAX_RELEASE_FRAMES = 10;
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function rig(...plugins: TerraceClientPlugin[]) {
+  return buildRig(undefined, ...plugins);
+}
+
+function buildRig(replay: { runningFrame: boolean } | undefined, ...plugins: TerraceClientPlugin[]) {
   const scene = new Scene();
   const pose = new Set<(dt: number) => void>();
   const draw = new Set<(dt: number) => void>();
@@ -75,6 +79,7 @@ function rig(...plugins: TerraceClientPlugin[]) {
     },
   } as unknown as Viewport;
   const host = createClientPluginHost(plugins, {
+    replay,
     viewport,
     world,
     connection: () => ({}) as unknown as Connection,
@@ -129,6 +134,25 @@ beforeEach(() => {
 });
 
 describe('the terrain build hold', () => {
+  it('runs each replay frame once even when the previous frame exceeded its budget', () => {
+    let elapsed = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    const onFrame = vi.fn(() => { elapsed += PLUGIN_FRAME_BUDGET_MS * 2; });
+    const replay = { runningFrame: true };
+    const r = buildRig(replay, { name: 'a', drawBudget: 0, attach: (ctx) => void ctx.onFrame(onFrame) });
+    try {
+      r.frame();
+      r.frame();
+      expect(onFrame).toHaveBeenCalledTimes(2);
+      replay.runningFrame = false;
+      r.frame();
+      expect(onFrame).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+      r.host.dispose();
+    }
+  });
+
   it('skips plugin frames while held and resumes them on release', async () => {
     const onFrame = vi.fn();
     const r = rig({ name: 'a', drawBudget: 0, attach: (ctx) => void ctx.onFrame(onFrame) });

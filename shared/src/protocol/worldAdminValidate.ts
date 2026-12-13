@@ -10,10 +10,22 @@ import type {
   WorldAdminRequestMessage,
   WorldCreateRequestMessage,
   WorldDuplicateRequestMessage,
+  WorldPluginActRequestMessage,
 } from './worldAdmin.ts';
 
 function isCellCoordinate(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function validatePluginAction(
+  payload: unknown,
+): Omit<WorldPluginActRequestMessage, 'type' | 'key'> | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const { plugin, action, x, y } = payload as Record<string, unknown>;
+  const name = validatePluginName(plugin);
+  const token = validatePluginSettingToken(action);
+  if (name === null || token === null || !isCellCoordinate(x) || !isCellCoordinate(y)) return null;
+  return { plugin: name, action: token, x, y };
 }
 
 export function validateWorldAdminRequest(msg: unknown): WorldAdminRequestMessage | null {
@@ -130,11 +142,8 @@ export function validateWorldAdminRequest(msg: unknown): WorldAdminRequestMessag
     }
 
     case 'worldPluginAct': {
-      const plugin = validatePluginName(m.plugin);
-      const action = validatePluginSettingToken(m.action);
-      if (plugin === null || action === null) return null;
-      if (!isCellCoordinate(m.x) || !isCellCoordinate(m.y)) return null;
-      return { type: 'worldPluginAct', key, plugin, action, x: m.x, y: m.y };
+      const action = validatePluginAction(m);
+      return action === null ? null : { type: 'worldPluginAct', key, ...action };
     }
 
     case 'worldPin': {

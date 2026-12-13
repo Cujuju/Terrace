@@ -1,6 +1,6 @@
-import { createRandomSource } from '@terrace/shared';
+import { createPluginRandomSource } from '../../../server/src/plugins/kit/random.ts';
 
-const source = createRandomSource();
+const source = createPluginRandomSource('fog');
 
 export const fogRandom = source.random;
 

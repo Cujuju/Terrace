@@ -90,6 +90,8 @@ Included: `apache`, `boats`, `chronicle`, `cyclone`, `daynight`, `fire`,
 
 ## Development
 
+[Replay a development scene](bench/fps-review/README.md#repeat-a-development-scene) with `pnpm replay` to compare seeded simulation runs and rendered draw counts.
+
 For live reload, run the server and the Vite dev client side by side:
 
 ```sh

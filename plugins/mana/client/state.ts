@@ -1,3 +1,4 @@
+import { visualReplay } from '../../../client/src/plugins/kit/visualReplay.ts';
 import { createSignal } from 'solid-js';
 import {
   sculptProfileOf,
@@ -38,7 +39,7 @@ export interface ManaPool {
 let displayBalanceAsOfMs = 0;
 let displayBalanceAtDebit = 0;
 
-const nowMs = (): number => performance.now();
+const nowMs = (): number => visualReplay?.milliseconds ?? performance.now();
 
 export function liveBalance(pool: ManaPool, at: number = nowMs()): number {
   const earned = ((at - displayBalanceAsOfMs) / 1000) * pool.regenPerSecond;

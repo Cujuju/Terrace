@@ -1,3 +1,4 @@
+import { visualReplay } from './visualReplay.ts';
 import {
   BufferGeometry,
   Float32BufferAttribute,
@@ -81,14 +82,15 @@ export function createPrecipitationField(
   const phases = new Float32Array(vertices);
   const densities = new Float32Array(vertices);
   const ends = new Float32Array(vertices);
+  const random = visualReplay?.particles ?? Math.random;
   let write = 0;
   for (let particle = 0; particle < particles; particle++) {
     const slot = Math.floor(particle / profile.count);
-    const r = seedRadius(Math.random(), profile.innerRadiusFraction, spec.canopyFraction);
-    const angle = Math.random() * TWO_PI;
-    const birth = Math.random();
-    const phase = Math.random() * TWO_PI;
-    const densitySeed = Math.random();
+    const r = seedRadius(random(), profile.innerRadiusFraction, spec.canopyFraction);
+    const angle = random() * TWO_PI;
+    const birth = random();
+    const phase = random() * TWO_PI;
+    const densitySeed = random();
     for (let end = 0; end < verticesPerParticle; end++) {
       slotOf[write] = slot;
       disc[write * 2] = Math.cos(angle) * r;

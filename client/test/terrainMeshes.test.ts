@@ -736,7 +736,7 @@ describe('multi-frame chunk meshing', () => {
 
   const DEAR_RUN_VERTICES = 60000;
 
-  function compactionSetup() {
+  function compactionSetup(replay?: { milliseconds: number }) {
     const sizes = new Map<number, number>([
       [chunkIndex(WORLD, 0, 0), 300],
       [chunkIndex(WORLD, 1, 0), DEAR_RUN_VERTICES],
@@ -745,7 +745,7 @@ describe('multi-frame chunk meshing', () => {
     const mirror = createTerrainMirror(WORLD);
     const group = new Group();
     const clock = fakeScheduler(0);
-    const meshes = createTerrainMeshes(group, mirror, clock.scheduling, sizedSource(sizes));
+    const meshes = createTerrainMeshes(group, mirror, { ...clock.scheduling, replay }, sizedSource(sizes));
     const dirty = applySnapshot(mirror, {
       type: 'snapshot',
       worldSize: WORLD,
@@ -755,6 +755,24 @@ describe('multi-frame chunk meshing', () => {
     clock.frame();
     return { meshes, clock, sizes };
   }
+
+  it('keeps the replay draw range fixed during extra draws at the same logical time', () => {
+    const replay = { milliseconds: 0 };
+    const { meshes, clock, sizes } = compactionSetup(replay);
+    const first = chunkIndex(WORLD, 0, 0);
+    sizes.set(first, sizes.get(first)! * 2);
+    meshes.update([first]);
+    replay.milliseconds++;
+    clock.frame();
+    const range = () => meshes.pickables()[0]!.geometry.drawRange.count;
+    const afterEdit = range();
+    clock.frame();
+    expect(range()).toBe(afterEdit);
+    replay.milliseconds++;
+    clock.frame();
+    expect(range()).toBeLessThan(afterEdit);
+    meshes.dispose();
+  });
 
   it('will not move a run it cannot afford on a frame that spliced, and moves it when idle', () => {
     expect(DEAR_RUN_VERTICES * ARENA_TRANSFER_MS_PER_VERTEX).toBeGreaterThan(

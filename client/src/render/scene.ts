@@ -11,6 +11,7 @@ import {
   SRGBColorSpace,
   WebGPURenderer,
 } from 'three/webgpu';
+import { visualReplay } from '../plugins/kit/visualReplay.ts';
 import { GatedPointLightNode } from './gatedPointLightNode.ts';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
@@ -86,6 +87,7 @@ export interface Viewport {
 }
 
 export interface ViewportOptions {
+  readonly replay?: { beginFrame(): number; endFrame(): void };
   readonly multisampling: boolean;
 }
 
@@ -186,12 +188,13 @@ export async function createViewport(
     ambientIntensity: AMBIENT_FLOOR_INTENSITY,
     backgroundColor: SKY_COLOR,
   };
-  const skyEnvironment = createSkyEnvironment(renderer, noonSky, performance.now());
+  const skyEnvironment = createSkyEnvironment(renderer, noonSky, visualReplay?.milliseconds ?? performance.now());
 
   const terrainGroup = new Group();
   scene.add(terrainGroup);
 
   const controls = new OrbitControls(camera, canvas);
+  if (options.replay) controls.enabled = false;
   controls.enableDamping = true;
   controls.minDistance = CAMERA_MIN_DISTANCE;
   controls.maxDistance = CAMERA_MAX_DISTANCE;
@@ -248,7 +251,8 @@ export async function createViewport(
     if (!shouldRenderTick(nowMs)) return;
     gpuTimer.mark();
     const firstFrame = lastFrameMs === 0;
-    const dt = firstFrame ? 0 : Math.min((nowMs - lastFrameMs) / 1000, FRAME_DELTA_CAP_S);
+    const dt = options.replay?.beginFrame() ??
+      (firstFrame ? 0 : Math.min((nowMs - lastFrameMs) / MS_PER_S, FRAME_DELTA_CAP_S));
     lastFrameMs = nowMs;
     for (const phase of FRAME_PHASES) {
       for (const cb of frameCallbacks[phase]) runFrameCallback(cb, dt);
@@ -257,11 +261,12 @@ export async function createViewport(
     if (groundHeightSampler !== null) {
       applyGroundClearance(camera.position, groundHeightSampler);
     }
-    skyEnvironment.flush(nowMs);
+    skyEnvironment.flush(visualReplay?.milliseconds ?? nowMs);
     const renderStartMs = performance.now();
     renderer.render(scene, camera);
     if (firstFrame) markBoot(BOOT_MARKS.firstFrame);
     recordFrame(nowMs, renderStartMs, performance.now());
+    options.replay?.endFrame();
   };
 
   const resizeObserver = new ResizeObserver(resize);
@@ -316,8 +321,8 @@ export async function createViewport(
   window.addEventListener('pagehide', savePoseNow);
 
   const restoreOrFocus = (worldSize: number): boolean => {
-    poseStorageKey = cameraPoseStorageKey(SERVER_URL, worldSize);
-    const stored = loadCameraPose(poseStorageKey, worldSize);
+    poseStorageKey = options.replay ? null : cameraPoseStorageKey(SERVER_URL, worldSize);
+    const stored = poseStorageKey === null ? null : loadCameraPose(poseStorageKey, worldSize);
     if (stored === null) {
       focusWorld(worldSize);
       return false;

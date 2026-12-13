@@ -32,6 +32,7 @@ import {
   sampleHeight,
   type TerrainMirror,
 } from './terrain/mirror.ts';
+import { visualReplay } from './plugins/kit/visualReplay.ts';
 import { CELL_WORLD_SIZE } from './config.ts';
 import {
   setServerVersion,
@@ -208,6 +209,7 @@ export interface World extends TerrainSink {
   terrainLoadTrace(): TerrainLoadTrace | null;
   /** Chunks queued, in flight or waiting to be spliced; 0 once the terrain is fully drawn. */
   pendingTerrainCount(): number;
+  riversSettled(): boolean;
   /** True from a join or world-change snapshot until the terrain it brought is drawn; plugins are held meanwhile. */
   terrainBuildHeld(): boolean;
   /** Chunks the mesher drew blocky, ascending. */
@@ -255,6 +257,10 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
   const revealMask: RevealMask = createRevealMask(DEFAULT_WORLD_SIZE);
   const rivers: RiverRig = createRiverRig(viewport.scene, viewport.onFrame, {
     networkSource: createWorkerRiverNetworkSource() ?? undefined,
+    replay: visualReplay && {
+      clock: visualReplay,
+      terrainReady: () => meshes?.pendingCount() === 0,
+    },
   });
 
   const chunkBuildSource: ChunkBuildSource =
@@ -439,7 +445,7 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
     const nextMeshes = createTerrainMeshes(
       viewport.terrainGroup,
       nextMirror,
-      { onFrame: (handler) => viewport.onFrame(handler) },
+      { onFrame: (handler) => viewport.onFrame(handler), replay: visualReplay },
       nextRig.source,
       nextRig.store,
     );
@@ -832,6 +838,7 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
     pendingTerrainCount(): number {
       return meshes?.pendingCount() ?? 0;
     },
+    riversSettled: rivers.settled,
     terrainBuildHeld(): boolean {
       return snapshotBuildHeld;
     },

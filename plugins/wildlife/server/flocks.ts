@@ -17,7 +17,7 @@ import {
   turnToward,
 } from './movement.ts';
 import { allocateEntityId } from './population.ts';
-import { randomSigned } from './rng.ts';
+import { randomSigned, wildlifeRandom } from './rng.ts';
 
 const BIRD_SPECIES: WildlifeFlockSpecies = 'bird';
 
@@ -109,14 +109,14 @@ export function flockCentroid(flock: Flock): { x: number; y: number } {
 }
 
 function randomIntInclusive(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
+  return min + Math.floor(wildlifeRandom() * (max - min + 1));
 }
 
-export function spawnFlock(world: FlockWorld): Flock {
+export function spawnFlock(world: FlockWorld, count?: number): Flock {
   const centre = world.worldSize / 2;
   const radius = crossingRadiusCells(world.worldSize);
 
-  const entryAngle = Math.random() * Math.PI * 2;
+  const entryAngle = wildlifeRandom() * Math.PI * 2;
   const entryX = centre + Math.cos(entryAngle) * radius;
   const entryY = centre + Math.sin(entryAngle) * radius;
 
@@ -126,7 +126,7 @@ export function spawnFlock(world: FlockWorld): Flock {
   const courseHeading = Math.atan2(aimY - entryY, aimX - entryX);
 
   const birds: Bird[] = [];
-  const wanted = randomIntInclusive(BIRDS_PER_FLOCK_MIN, BIRDS_PER_FLOCK_MAX);
+  const wanted = count ?? randomIntInclusive(BIRDS_PER_FLOCK_MIN, BIRDS_PER_FLOCK_MAX);
   for (let n = 0; n < wanted; n++) {
     birds.push({
       id: allocateEntityId(),
@@ -142,7 +142,7 @@ export function spawnFlock(world: FlockWorld): Flock {
 }
 
 function rollFlockArrival(dt: number): boolean {
-  return Math.random() < Math.min(1, dt / FLOCK_MEAN_SPAWN_INTERVAL_SECONDS);
+  return wildlifeRandom() < Math.min(1, dt / FLOCK_MEAN_SPAWN_INTERVAL_SECONDS);
 }
 
 export function advanceBird(
@@ -167,7 +167,17 @@ export function advanceBird(
   bird.y += Math.sin(heading) * distance;
 }
 
-export function advanceFlocks(world: FlockWorld, dt: number): void {
+export function stockReplayFlocks(world: FlockWorld, count: number): void {
+  if (flocks.reduce((total, flock) => total + flock.birds.length, 0) === count) return;
+  flocks.length = 0;
+  const groups = Math.ceil(count / BIRDS_PER_FLOCK_MAX);
+  for (let i = 0; i < groups; i++) {
+    const size = Math.floor(count / groups) + (i < count % groups ? 1 : 0);
+    spawnFlock(world, size);
+  }
+}
+
+export function advanceFlocks(world: FlockWorld, dt: number, replayCount?: number): void {
   const centre = world.worldSize / 2;
   const despawnRadius = despawnRadiusCells(world.worldSize);
   const lifetimeLimit = flockLifetimeLimitSeconds(world.worldSize);
@@ -186,6 +196,7 @@ export function advanceFlocks(world: FlockWorld, dt: number): void {
     }
   }
 
+  if (replayCount !== undefined) return stockReplayFlocks(world, replayCount);
   if (flocks.length >= MAX_CONCURRENT_FLOCKS) return;
   if (!rollFlockArrival(dt)) return;
   spawnFlock(world);

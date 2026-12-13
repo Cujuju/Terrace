@@ -2,6 +2,76 @@
 
 Tracking: https://github.com/Cujuju/Terrace/issues/535. Standing target: 140 FPS, or 7.14 ms. Repository root: `E:\Development\Projects\Terrace`.
 
+## Repeat a development scene
+
+A repeatable scene isolates a change on one workload. It cannot establish typical gameplay performance. Sample more seeds and confirm any gain in ordinary play. A matching simulation can still produce different draw counts or frame times.
+
+From the repository root, use a new output path for each capture. These commands run offline without starting either app.
+
+```sh
+root="$(git rev-parse --show-toplevel)"
+runs="$(mktemp -d)"
+pnpm replay --inputs "$root/bench/fps-review/replay-inputs.json" --out "$runs/a.json"
+pnpm replay --compare "$runs/a.json" --out "$runs/b.json"
+pnpm replay --fresh --seed 42 --ticks 300 --out "$runs/fresh.json"
+pnpm replay --compare "$runs/fresh.json"
+```
+
+- The default is seed 1, 100 ticks at the server default of 10 Hz and no input. Each invocation starts a new process. The tracked Frostwick Gate fixture contains Frostwick Hollows snapshot 1322. Only a temporary copy is opened. Its saved clock, genesis, masks, settings and plugin slices survive. A fixed replay player joins with the usual unlock rules.
+- `--fresh` creates a 512 × 512 world at noon through production genesis. `--seed` accepts unsigned 32-bit integers including zero. It controls fresh terrain, name and independent streams for plugins that normally draw ambient randomness. Plugins with fixed or persisted generators retain them. The runner ignores local gameplay overrides and loads plugins in production directory order.
+- Tick zero records the join. [The sample](./replay-inputs.json) ignites a tree near the centre, raises terrain and lowers it. Inputs run in file order before the specified tick, starting at 1. A sculpt payload goes through the authoritative intent pipeline. A namespaced message goes to its plugin handler. Delivery alone cannot establish acceptance. Inspect the outcomes and broadcasts such as `fire:changes`. A fresh map may have no tree at that cell.
+- `--compare` reruns the recorded scene, seed, tick count and inputs unless overridden. A difference exits nonzero and identifies the first differing field or tick. `MATCH` covers the SHA-256 of the replay including ordered visible messages, input outcomes, seeded stream positions, and initial and final fingerprints of terrain, spans, masks, clocks and saved plugin data. Build stamps and the live generation are excluded or normalized. Private unsaved state can differ without changing those observations.
+- Use the same revision, plugin set and Node runtime for controls. The simulation clock drives the river cache. Wall-clock timers, multiplayer arrivals, network rate limits, client prediction and persistence I/O during play are outside this workload. Files contain the whole visible message stream and grow with duration. Keep them local.
+
+### Script spawns
+
+Run the [Frostwick script](./replay-spawns.json) for controlled wildlife, an Apache pass and a tornado. Use the [fresh-world script](./replay-fresh.json) for a saucer flyby and a monster at tick 50. That seed has a qualifying lair. Frostwick disables saucers.
+
+```sh
+root="$(git rev-parse --show-toplevel)"
+runs="$(mktemp -d)"
+pnpm replay --inputs "$root/bench/fps-review/replay-spawns.json" --out "$runs/spawns.json"
+pnpm replay --compare "$runs/spawns.json"
+pnpm replay --fresh --seed 2654435761 --inputs "$root/bench/fps-review/replay-fresh.json" --out "$runs/arrival.json"
+pnpm replay --compare "$runs/arrival.json"
+```
+
+A `worldPluginAct` payload takes `plugin`, `action`, `x` and `y`. Omit the admin key. The offline runner invokes the same declared action as the admin panel. Coordinates are nonnegative integer cells. The host clamps them to the map, then the plugin chooses a legal site. Monsters use the best surveyed lair regardless of the coordinates. Schedule them after a survey. An unknown, disabled or refused action stops recording with the tick and reason. Success records the plugin's detail. An arrival can take time to enter view.
+
+| Plugin | Action keys |
+| --- | --- |
+| `monsters` | `kraken`, `cthulhu`, `yeti` |
+| `saucers` | `flyby`, `dogfight` |
+| `apache` | `flyby` |
+| `tornado`, `cyclone`, `rain`, `snow`, `fog`, `thunderstorm` | Same as the plugin name |
+| `fire` | `ignite` |
+| `mudslides` | `slide` |
+| `volcanoes` | `vent`, `erupt` |
+
+The replay-only `wildlife:population` payload maps species names to exact integer counts. Each entry replaces all targets from that tick onward. Omitted species count as zero. The habitat cap is 850 combined across `fish`, `whale`, `deepsea`, `grazer`, `ibex`, `bison`, `ray`, `shark`, `eel`, `angelfish` and `wolf`. Set `bird` separately to zero or 5–18 for one or two flocks.
+
+Counts apply to `wildlife:entities` broadcasts every two ticks. Animals can be outside the camera frustum and birds enter from off-map. The plugin retains eligible survivors and fills losses in the replay player's revealed habitat using normal group placement and body clearance. Failed placement aborts the recording. Movement still runs, while exact counts replace natural turnover, census targets and random flock arrivals. Omit this control for representative ecology and timing measurements. It is unavailable to live clients.
+
+### Compare rendering separately
+
+With permission to run the client, use `pnpm --filter @terrace/client dev` and open the printed localhost URL with `?replay`. Select the local JSON file. This dev-only page never joins a room. It uses the normal terrain, plugin and renderer paths, ignores saved camera poses and disables canvas input and camera controls. Match display size, graphics settings, browser and adapter. Leave the HUD settings alone during capture.
+
+Replay loads plugins with asynchronous preloads in discovery order before the first draw. It waits for terrain, due river work and shader warmup. It evaluates the initial pose once, then advances six logical frames per 10 Hz tick at 1/60 s each. Draws while waiting do not step plugin animations. Replay applies each completed terrain batch in chunk order and runs terrain compaction once per logical frame. River throttling, terrain quiet time, sky updates and mana regeneration use the replay clock.
+
+The host measures plugin costs but disables time-based frame skips during replay. This can increase work relative to a live session under load. At each tick boundary the report records the camera, buffer size, MSAA, renderer backend, mesher, draw calls, triangles, lines, points and programs. After the console reports completion, save the result in the same tab.
+
+```js
+sessionStorage.setItem('terraceReplayA', JSON.stringify(__terraceReplay.result))
+```
+
+Reload, select the same file and wait for completion again.
+
+```js
+__terraceReplay.compare(JSON.parse(sessionStorage.getItem('terraceReplayA')))
+```
+
+A different file, plugin attachment order or sampled counter invalidates a matched comparison. Inspect `__terraceReplay.result.ticks` at the reported index. A counter match cannot prove identical pixels or geometry. Worker completion, background assets outside plugin preloads, audio, shader clocks and GPU scheduling can still vary. The report samples tick boundaries, so it can miss differences between them. Real CPU, GPU and frame intervals remain on their native clocks. Playback changes pacing and adds observation cost. Use the live measurement procedure below for performance claims.
+
 ## Continuous, lean readout
 
 Open **Performance meter** or press **backquote**. The existing FPS readout updates every 500 ms; detailed windows close every 5 seconds. The panel now adds CPU-work p95, rendered-frame interval p99, and a count of CPU frames above the design budget.

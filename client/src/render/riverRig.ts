@@ -157,12 +157,17 @@ interface SpringState {
 }
 
 export interface RiverRig {
+  settled(): boolean;
   refresh(mirror: TerrainMirror, dirty: ReadonlySet<number>, ground: DrawnGround): void;
   forceRefresh(mirror: TerrainMirror, ground: DrawnGround): void;
   dispose(): void;
 }
 
 export interface RiverRigOptions {
+  readonly replay?: {
+    readonly clock: { readonly milliseconds: number };
+    terrainReady(): boolean;
+  };
   readonly networkSource?: RiverNetworkSource;
   readonly now?: () => number;
 }
@@ -859,9 +864,18 @@ export function createRiverRig(
     domeAttribute.needsUpdate = true;
   };
 
+  const replay = options?.replay;
+  let replayQueued = false;
+  const replayDue = () => replay && replayQueued && (pendingEverything ||
+    replay.clock.milliseconds >= lastRebuildMs + RIVER_RECOMPUTE_INTERVAL_MS);
   const reducedMotion = watchReducedMotion();
   let elapsedSeconds = 0;
   const unregisterFrame = onFrame((dt: number) => {
+    // Batch all chunk arrivals for one logical frame before asking the worker.
+    if (replayDue() && replay?.terrainReady()) {
+      replayQueued = false;
+      startThrottled();
+    }
     drainWaterTiles();
     if (!reducedMotion.matches()) elapsedSeconds += dt;
     if (spring === null || reducedMotion.matches()) return;
@@ -912,15 +926,21 @@ export function createRiverRig(
       throttleTimer = null;
     }
     if (disposed) return;
-    lastRebuildMs = performance.now();
+    lastRebuildMs = replay?.clock.milliseconds ?? performance.now();
     startCompute();
   };
 
   return {
+    settled: () => !replayDue() && computingFor === null && drainJob === null && throttleTimer === null,
+
     refresh(mirror: TerrainMirror, dirty: ReadonlySet<number>, ground: DrawnGround): void {
       pendingMirror = mirror;
       pendingGround = ground;
       for (const chunkIdx of dirty) pendingDirty.add(chunkIdx);
+      if (replay) {
+        replayQueued = true;
+        return;
+      }
       const waitMs = lastRebuildMs + RIVER_RECOMPUTE_INTERVAL_MS - performance.now();
       if (waitMs > 0) {
         // Throttled, not dropped: the held work starts once the interval has passed.
@@ -935,7 +955,8 @@ export function createRiverRig(
       pendingGround = ground;
       pendingEverything = true;
       clearPendingTiles();
-      startThrottled();
+      if (replay) replayQueued = true;
+      else startThrottled();
     },
 
     dispose(): void {

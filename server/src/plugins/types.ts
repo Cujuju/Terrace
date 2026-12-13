@@ -163,6 +163,9 @@ export interface TerracePlugin {
 
   onWorldEvent?(world: WorldApi, event: string, payload: unknown): void;
 
+  // Offline scenario controls are never registered as room messages or admin actions.
+  readonly replayInputs?: Readonly<Record<string, (world: WorldApi, player: Player, payload: unknown) => string>>;
+
   readonly messages?: Readonly<Record<string, PluginMessageHandler>>;
 
   readonly persistence?: PersistenceSlice;

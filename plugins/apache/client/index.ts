@@ -1,3 +1,4 @@
+import { visualReplay } from '../../../client/src/plugins/kit/visualReplay.ts';
 import { CELL_WORLD_SIZE } from '@terrace/shared';
 import { Euler, Quaternion } from 'three';
 import type { ClientPluginCtx, TerraceClientPlugin } from '../../../client/src/plugins/types.ts';
@@ -34,7 +35,7 @@ function reset(): void {
 function render(ctx: ClientPluginCtx, dt: number): void {
   if (model === null) return;
   const root = model.rig.root;
-  const now = performance.now() / 1000;
+  const now = visualReplay?.seconds ?? performance.now() / 1000;
   const active = playback.advance(now);
   const flight = playback.flight;
   if (!active || flight === null) {
@@ -100,7 +101,7 @@ export const clientPlugin: TerraceClientPlugin = {
           groundCache.clear();
           visibleLastFrame = false;
         }
-        playback.receive(state.flight, performance.now() / 1000);
+        playback.receive(state.flight, visualReplay?.seconds ?? performance.now() / 1000);
       }),
       ctx.onFrame((dt) => render(ctx, dt)),
       ctx.onWorldReset(reset),

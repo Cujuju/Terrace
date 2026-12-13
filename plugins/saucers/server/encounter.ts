@@ -44,7 +44,7 @@ import {
 } from '../protocol.ts';
 import { CELL_WORLD_SIZE, type CellDiff } from '@terrace/shared';
 import { applyCrash, type CrashWorld } from './crash.ts';
-import { createEncounterRng } from './rng.ts';
+import { createEncounterRng, siteRandom } from './rng.ts';
 import {
   findArenaSite,
   findArenaSiteNear,
@@ -325,7 +325,7 @@ export function trySpawnEncounter(world: EncounterWorld, kind: EncounterKind): E
   if (encounter !== null) return null;
   const rng = createEncounterRng();
   const roster = kind === 'flyby' ? dealFlybyRoster(rng.next) : dealRoster(rng.next);
-  const site = findArenaSite(world, Math.random, kind === 'flyby' ? 0 : roster.total);
+  const site = findArenaSite(world, siteRandom, kind === 'flyby' ? 0 : roster.total);
   if (site === null) return null;
   return {
     kind,
@@ -344,7 +344,7 @@ export function forceEncounterNear(
   if (encounter !== null) return null;
   const rng = createEncounterRng();
   const roster = kind === 'flyby' ? dealFlybyRoster(rng.next) : dealRoster(rng.next);
-  const site = findArenaSiteNear(world, near, Math.random, kind === 'flyby' ? 0 : roster.total);
+  const site = findArenaSiteNear(world, near, siteRandom, kind === 'flyby' ? 0 : roster.total);
   if (site === null) return null;
   return {
     kind,
