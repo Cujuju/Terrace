@@ -133,6 +133,7 @@ export interface ClientPluginHost {
   syncLivePlugins(liveNames: readonly string[] | undefined): void;
   resetWorld(worldGeneration?: number): void;
   frameDrawBudget(): number;
+  replayPreloads(): Promise<void>;
   settled(): boolean;
   mountedNames(): string[];
   dispose(): void;
@@ -145,6 +146,7 @@ export function createClientPluginHost(
     world: World;
     connection: () => Connection;
     coreDrawBudget: () => number;
+    replay?: { readonly runningFrame: boolean };
     now?: () => number;
   },
 ): ClientPluginHost {
@@ -467,6 +469,7 @@ export function createClientPluginHost(
     flushTerrainChanges(heldTerrainChanges);
   };
 
+  let replayPreloads = Promise.resolve();
   const mountPlugin = (plugin: TerraceClientPlugin): void => {
     if (mounted.has(plugin.name) || pendingMounts.has(plugin.name)) {
       console.error(`[terrace] client plugin "${plugin.name}" mounted twice; leaking runners`);
@@ -744,7 +747,7 @@ export function createClientPluginHost(
           lowSamples: 0,
         };
         const runner = (dt: number): void => {
-          if (holding()) return;
+          if (holding() || deps.replay?.runningFrame === false) return;
           if (throttle.skipRemaining > 0) {
             throttle.skipRemaining -= 1;
             throttle.pendingDt += dt;
@@ -777,7 +780,7 @@ export function createClientPluginHost(
               `[terrace] client plugin "${name}" slow run: ${elapsedMs.toFixed(2)} ms`,
             );
           }
-          if (elapsedMs > PLUGIN_FRAME_BUDGET_MS) {
+          if (!deps.replay && elapsedMs > PLUGIN_FRAME_BUDGET_MS) {
             throttle.skipRemaining = PLUGIN_FRAME_SKIP_FRAMES;
             throttle.lowSamples = 0;
             if (!throttle.breachNotified) {
@@ -839,7 +842,8 @@ export function createClientPluginHost(
     pendingMounts.add(plugin.name);
     heldMessages.set(plugin.name, []);
     controller.signal.addEventListener('abort', dropUnattached, { once: true });
-    void Promise.resolve()
+    // Serial preloads keep attachment and frame registration in discovery order during replay.
+    const loading = (deps.replay ? replayPreloads : Promise.resolve())
       .then(() => controller.signal.aborted ? undefined : preload(ctx))
       .then(
         () => {
@@ -864,6 +868,7 @@ export function createClientPluginHost(
           dropUnattached();
         },
       );
+    if (deps.replay) replayPreloads = loading;
   };
 
   const deliverMessage = (type: string, payload: unknown): void => {
@@ -1015,9 +1020,10 @@ export function createClientPluginHost(
 
   return {
     frameDrawBudget,
+    replayPreloads: () => replayPreloads,
     settled: () => !holding() && pendingMounts.size === 0 && warmupInFlight === null &&
       warmupQueued === null && heldTerrainChanges.size === 0 && frameTerrainChanges.size === 0,
-    mountedNames: () => [...mounted.keys()].sort(),
+    mountedNames: () => [...mounted.keys()],
     allowLocalIntent(intent: SculptIntent): boolean {
       for (const handler of localIntentHandlers) {
         try {

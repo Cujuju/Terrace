@@ -76,6 +76,7 @@ if (canvas === null || hudRoot === null) {
 const replay = import.meta.env.DEV && new URLSearchParams(location.search).has('replay')
   ? await (await import('./replay.ts')).openReplay()
   : undefined;
+if (replay) canvas.inert = true;
 const viewport = await createViewport(canvas, {
   replay,
   multisampling: multisampleEnabled(multisampleSetting()),
@@ -185,6 +186,7 @@ const clientPluginsRequested =
 const pluginHost = createClientPluginHost(clientPluginsRequested ? CLIENT_PLUGINS : [], {
   viewport,
   world,
+  replay,
   connection: () => connection,
   coreDrawBudget: () =>
     world.drawBudget() +
@@ -330,7 +332,11 @@ installPerfHandle();
 
 // Last: start() draws a frame synchronously, and that frame bakes shader constants the
 // plugin host is still configuring — nothing may render until the scene is fully wired.
-replay?.start(viewport, world, pluginHost);
+if (replay) {
+  replay.start(viewport, world, pluginHost);
+  // Build the first render pipelines with the complete set of plugin lights.
+  await pluginHost.replayPreloads();
+}
 viewport.start();
 
 render(

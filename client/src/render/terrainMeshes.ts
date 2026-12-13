@@ -128,6 +128,7 @@ type GrowthSite =
 export interface MeshScheduling {
   onFrame: (handler: (dt: number) => void) => () => void;
   now?: () => number;
+  replay?: { readonly milliseconds: number };
 }
 
 export interface SettleOptions {
@@ -683,6 +684,7 @@ export function createTerrainMeshes(
     generation++;
   };
 
+  const quietClock = () => scheduling?.replay?.milliseconds ?? now();
   let lastUpdateMs = Number.NEGATIVE_INFINITY;
 
   const largestRunVertices = (sm: SuperMesh): number => {
@@ -730,7 +732,7 @@ export function createTerrainMeshes(
   };
 
   const settle = (options?: SettleOptions): void => {
-    if (options?.assumeQuiet !== true && now() - lastUpdateMs < TERRAIN_QUIET_MS) return;
+    if (options?.assumeQuiet !== true && quietClock() - lastUpdateMs < TERRAIN_QUIET_MS) return;
     for (const [superIdx, sm] of superMeshes) {
       if (superMeshHasChunkQueued(superIdx)) continue;
       // One super-mesh per call, the bound a growth already takes.
@@ -765,7 +767,7 @@ export function createTerrainMeshes(
 
   return {
     update(dirty: Iterable<number>): void {
-      lastUpdateMs = now();
+      lastUpdateMs = quietClock();
       for (const chunkIdx of dirty) {
         if (!mirror.received.has(chunkIdx)) continue;
         revisions.set(chunkIdx, (revisions.get(chunkIdx) ?? 0) + 1);

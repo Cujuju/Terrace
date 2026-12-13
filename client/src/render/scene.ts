@@ -11,6 +11,7 @@ import {
   SRGBColorSpace,
   WebGPURenderer,
 } from 'three/webgpu';
+import { visualReplay } from '../plugins/kit/visualReplay.ts';
 import { GatedPointLightNode } from './gatedPointLightNode.ts';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
@@ -187,7 +188,7 @@ export async function createViewport(
     ambientIntensity: AMBIENT_FLOOR_INTENSITY,
     backgroundColor: SKY_COLOR,
   };
-  const skyEnvironment = createSkyEnvironment(renderer, noonSky, performance.now());
+  const skyEnvironment = createSkyEnvironment(renderer, noonSky, visualReplay?.milliseconds ?? performance.now());
 
   const terrainGroup = new Group();
   scene.add(terrainGroup);
@@ -260,7 +261,7 @@ export async function createViewport(
     if (groundHeightSampler !== null) {
       applyGroundClearance(camera.position, groundHeightSampler);
     }
-    skyEnvironment.flush(nowMs);
+    skyEnvironment.flush(visualReplay?.milliseconds ?? nowMs);
     const renderStartMs = performance.now();
     renderer.render(scene, camera);
     if (firstFrame) markBoot(BOOT_MARKS.firstFrame);

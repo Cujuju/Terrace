@@ -2,6 +2,7 @@ import { REPLAY_FORMAT, type Replay, type ReplayMessage, type ServerMessage } fr
 import type { Connection, ConnectionOptions } from './net/connection.ts';
 import type { ClientPluginHost } from './plugins/host.ts';
 import { beginVisualReplay } from './plugins/kit/visualReplay.ts';
+import { rendererBackendName } from './render/rendererBackend.ts';
 import type { Viewport } from './render/scene.ts';
 import type { World } from './world.ts';
 
@@ -61,7 +62,8 @@ function deliver(options: ConnectionOptions, message: ReplayMessage): void {
 function sample({ camera, controls, renderer }: Viewport, world: World) {
   const { drawCalls, triangles } = renderer.info.render;
   return {
-    drawCalls, triangles, programs: renderer.info.memory.programs, mesher: world.terrainMesherActive(),
+    backend: rendererBackendName(renderer), drawCalls, triangles,
+    programs: renderer.info.memory.programs, mesher: world.terrainMesherActive(),
     width: renderer.domElement.width, height: renderer.domElement.height, samples: renderer.samples,
     position: camera.position.toArray(), target: controls.target.toArray(),
   };
@@ -80,6 +82,8 @@ export async function openReplay() {
   const ticks: Report['ticks'] = [];
   let result: Report | null = null;
   let frame = 0;
+  let runningFrame = false;
+  let initialized = false;
   let options: ConnectionOptions;
   let counters: () => ReturnType<typeof sample>;
   let ready: () => boolean;
@@ -116,19 +120,28 @@ export async function openReplay() {
     start(view: Viewport, world: World, host: ClientPluginHost): void {
       counters = () => sample(view, world);
       plugins = host;
-      ready = () => world.pendingTerrainCount() === 0 && host.settled();
+      ready = () => world.pendingTerrainCount() === 0 && world.riversSettled() && host.settled();
       options.onStatus('connected');
       sendStep(0);
     },
+    get runningFrame() { return runningFrame; },
     beginFrame(): number {
-      // A build may finish after a tick's last frame. Sample it before advancing.
-      if (result || !ready() || frame === ticks.length * framesPerTick) return 0;
+      runningFrame = false;
+      if (result || !ready()) return 0;
+      // Evaluate the initial pose once. Extra draws while workers settle must never step plugins.
+      if (!initialized) {
+        initialized = true;
+        runningFrame = true;
+        return 0;
+      }
+      if (frame === ticks.length * framesPerTick) return 0;
+      runningFrame = true;
       if (frame % framesPerTick === 0) sendStep(ticks.length);
       clock.seconds = ++frame / PLAYBACK_FPS;
       return 1 / PLAYBACK_FPS;
     },
     endFrame(): void {
-      if (result || !ready() || frame !== ticks.length * framesPerTick) return;
+      if (!initialized || result || !ready() || frame !== ticks.length * framesPerTick) return;
       ticks.push(counters());
       if (ticks.length === replay.steps.length) {
         result = { hash, plugins: plugins.mountedNames(), ticks };

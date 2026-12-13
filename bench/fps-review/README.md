@@ -54,9 +54,11 @@ Counts apply to `wildlife:entities` broadcasts every two ticks. Animals can be o
 
 ### Compare rendering separately
 
-With permission to run the client, use `pnpm --filter @terrace/client dev` and open the printed localhost URL with `?replay`. Select the local JSON file. This dev-only page never joins a room. It uses the normal terrain, plugin and renderer paths, ignores saved camera poses and disables camera controls. Keep the pointer off the canvas and match display size, graphics settings, browser and adapter.
+With permission to run the client, use `pnpm --filter @terrace/client dev` and open the printed localhost URL with `?replay`. Select the local JSON file. This dev-only page never joins a room. It uses the normal terrain, plugin and renderer paths, ignores saved camera poses and disables canvas input and camera controls. Match display size, graphics settings, browser and adapter. Leave the HUD settings alone during capture.
 
-The client waits for terrain, plugin preloads and shader warmup. It advances six logical frames per 10 Hz tick at 1/60 s each and holds logical time during rebuilds. At each tick boundary it records the camera, buffer size, MSAA, mesher, draw calls, triangles and programs. After the console reports completion, save the result in the same tab.
+Replay loads plugins with asynchronous preloads in discovery order before the first draw. It waits for terrain, due river work and shader warmup. It evaluates the initial pose once, then advances six logical frames per 10 Hz tick at 1/60 s each. Draws while waiting do not step plugin animations. River throttling, terrain quiet time, sky updates and mana regeneration use the replay clock.
+
+The host measures plugin costs but disables time-based frame skips during replay. This can increase work relative to a live session under load. At each tick boundary the report records the camera, buffer size, MSAA, renderer backend, mesher, draw calls, triangles and programs. After the console reports completion, save the result in the same tab.
 
 ```js
 sessionStorage.setItem('terraceReplayA', JSON.stringify(__terraceReplay.result))
@@ -68,7 +70,7 @@ Reload, select the same file and wait for completion again.
 __terraceReplay.compare(JSON.parse(sessionStorage.getItem('terraceReplayA')))
 ```
 
-A different file, plugin set or sampled counter invalidates a matched comparison. Inspect `__terraceReplay.result.ticks` at the reported index. A counter match cannot prove identical pixels or geometry. Worker completion, plugin budget skips, asynchronous assets and GPU scheduling can still vary. Real CPU, GPU and frame intervals remain on their native clocks. Playback changes pacing and adds observation cost. Use the live measurement procedure below for performance claims.
+A different file, plugin attachment order or sampled counter invalidates a matched comparison. Inspect `__terraceReplay.result.ticks` at the reported index. A counter match cannot prove identical pixels or geometry. Worker completion, background assets outside plugin preloads, audio, shader clocks and GPU scheduling can still vary. The report samples tick boundaries, so it can miss differences between them. Real CPU, GPU and frame intervals remain on their native clocks. Playback changes pacing and adds observation cost. Use the live measurement procedure below for performance claims.
 
 ## Continuous, lean readout
 
