@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
+import { Box3, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D } from 'three';
 import { buildIbex, IBEX_ENVELOPE } from '../client/species/ibex.ts';
 import type { SpeciesJoints, SpeciesModelPool } from '../client/species/speciesModel.ts';
 import { applyMoverBodyTilt } from '../../../client/src/plugins/kit/moverBodyTilt.ts';
+import { MOVER_GAITS, type MoverGait } from '../../../client/src/plugins/kit/moverGait.ts';
 import { advanceClimbRiserShift, newClimbRiserShift } from '../../../client/src/plugins/kit/climbRiser.ts';
 import { renderedCellOf } from '../../../client/src/plugins/kit/groundFollow.ts';
 import { cellsAcross, beginClimb, climbingWalkerProfile, climbWireOf } from '@terrace/shared';
@@ -65,17 +66,26 @@ function entity(
   };
 }
 
+const pool: SpeciesModelPool = {
+  keepGeometry: (geometry) => geometry,
+  lambert: (color) => new MeshLambertMaterial({ color }),
+  unlit: (color) => new MeshBasicMaterial({ color }),
+  part: (geometry, material, x, y, z) => {
+    const mesh = new Mesh(geometry, material); mesh.position.set(x, y, z); return mesh;
+  },
+  rigged: () => { const root = new Group(), rig = new Group(); root.add(rig); return { root, rig }; },
+};
+
+function disposeModel(root: Object3D): void {
+  root.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    object.geometry.dispose();
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
+  });
+}
+
 describe('ibex cliff clearance', () => {
   it('keeps the animated ibex clear of a face at every size and grid heading', () => {
-    const pool: SpeciesModelPool = {
-      keepGeometry: (geometry) => geometry,
-      lambert: (color) => new MeshLambertMaterial({ color }),
-      unlit: (color) => new MeshBasicMaterial({ color }),
-      part: (geometry, material, x, y, z) => {
-        const mesh = new Mesh(geometry, material); mesh.position.set(x, y, z); return mesh;
-      },
-      rigged: () => { const root = new Group(), rig = new Group(); root.add(rig); return { root, rig }; },
-    };
     const model = buildIbex(pool);
     for (const gait of ['climb', 'fall'] as const) for (let frame = 0; frame < 120; frame++) {
       const seconds = frame / 60;
@@ -97,11 +107,38 @@ describe('ibex cliff clearance', () => {
       const front = (drawnX - 8) * nx + (drawnY - 8) * ny + reach * normalLength;
       expect(front).toBeLessThan(0.5);
     }
-    model.root.traverse((object) => {
-      if (!(object instanceof Mesh)) return;
-      object.geometry.dispose();
-      for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
-    });
+    disposeModel(model.root);
+  });
+});
+
+// Radians, spread across the cycle including both ends.
+const STATIC_GAIT_PHASES = [0, 1, 2.5, 4, 6.2];
+
+// Offset successive samples from the same point in the animation cycle.
+const ELAPSED_STEP_SECONDS = Math.SQRT2;
+
+describe('ibex static gaits', () => {
+  it('poses each static gait from phase alone, across elapsed time and intervening gaits', () => {
+    const model = buildIbex(pool);
+    expect(model.posesByGait).toBe(true);
+    expect(model.staticGaits).toContain('walk');
+    const jointsOf = Object.values(model.joints);
+    let seconds = 0;
+    const pose = (phase: number, gait: MoverGait): number[][] => {
+      seconds += ELAPSED_STEP_SECONDS;
+      model.animate(model.joints as SpeciesJoints, seconds, phase, gait);
+      applyMoverBodyTilt(model.root, gait, seconds, phase, model.ownsClimbPitch === true);
+      model.root.updateMatrixWorld(true);
+      return jointsOf.map((joint) => joint.matrixWorld.toArray());
+    };
+    for (const gait of model.staticGaits!) for (const phase of STATIC_GAIT_PHASES) {
+      const reference = pose(phase, gait);
+      for (const other of MOVER_GAITS) {
+        pose(phase + 1, other);
+        expect(pose(phase, gait), `${gait} after ${other}`).toEqual(reference);
+      }
+    }
+    disposeModel(model.root);
   });
 });
 

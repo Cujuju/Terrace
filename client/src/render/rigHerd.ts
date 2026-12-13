@@ -54,6 +54,8 @@ export interface RigHerdOptions {
   readonly poseSlots: number;
   readonly poseVariants?: number;
   readonly staticPoses?: boolean;
+  /** In a mixed herd, only these variants depend on slot phase alone. */
+  readonly staticPoseVariants?: readonly number[];
   /**
    * Opt-in: the only blueprint joints the caller may pose (root always driven). Others are
    * frozen at bind and ride their nearest driven ancestor; posing them has no effect. Omitted: all.
@@ -101,6 +103,7 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
   palette.generateMipmaps = false;
 
   const captured = new Uint8Array(poseRows);
+  const dynamicRows = staticPoses ? [] : dynamicPoseRows(captured, poseSlots, options.staticPoseVariants);
   let capturedThisFrame = 0;
 
   // Captured slots the GPU has not received. Kept across frames the herd is not drawn.
@@ -194,7 +197,7 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
       count = 0;
       maxScale = 0;
       if (capturedThisFrame > 0) {
-        if (!staticPoses) captured.fill(0);
+        for (const rows of dynamicRows) rows.fill(0);
         capturedThisFrame = 0;
       }
     },
@@ -302,6 +305,24 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
       for (const mesh of meshes) mesh.dispose();
     },
   };
+}
+
+// Precompute contiguous views into the capture flags. Fully animated herds still clear once.
+function dynamicPoseRows(captured: Uint8Array, poseSlots: number, fixed: readonly number[] = []): Uint8Array[] {
+  if (fixed.length === 0) return [captured];
+  const poseVariants = captured.length / poseSlots;
+  const ranges: Uint8Array[] = [];
+  let start = 0;
+  for (const variant of [...fixed].sort((a, b) => a - b)) {
+    if (!Number.isInteger(variant) || variant < 0 || variant >= poseVariants) {
+      throw new Error(`createRigHerd: static variant ${variant} is not one of ${poseVariants} variants`);
+    }
+    const end = variant * poseSlots;
+    if (start < end) ranges.push(captured.subarray(start, end));
+    start = end + poseSlots;
+  }
+  if (start < captured.length) ranges.push(captured.subarray(start));
+  return ranges;
 }
 
 interface PoseColumn {

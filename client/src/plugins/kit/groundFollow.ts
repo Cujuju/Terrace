@@ -60,7 +60,10 @@ export interface ClimbPose {
   climbEndProgress?: number;
 }
 
-/** Keep entry and arrival inside the same interpolation window as horizontal motion. */
+/**
+ * Keep entry and arrival inside the same interpolation window as horizontal motion.
+ * Clears optional fields to undefined, never deletes them, so per-frame records keep one shape.
+ */
 export function interpolateClimbPose(
   record: ClimbPose,
   from: ClimbPose,
@@ -69,11 +72,9 @@ export function interpolateClimbPose(
 ): void {
   const start = from.climbHeight ?? null;
   const end = to.climbHeight ?? null;
-  if (end === null && start !== null) record.climbEndProgress = lerp(from.climbEndProgress ?? 0, 1, t);
-  else delete record.climbEndProgress;
+  record.climbEndProgress = end === null && start !== null ? lerp(from.climbEndProgress ?? 0, 1, t) : undefined;
   const path = to.climbPath ?? (t < 1 && end === null ? from.climbPath : undefined);
-  if (path === undefined) delete record.climbPath;
-  else record.climbPath = path;
+  record.climbPath = path;
   record.falling = end === null && t < 1 && start !== null ? from.falling === true : to.falling === true;
   if (path === undefined) {
     record.climbHeight = start === null || end === null ? end : lerp(start, end, t);

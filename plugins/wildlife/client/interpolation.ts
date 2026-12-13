@@ -72,7 +72,20 @@ export class WildlifeInterpolator extends PoseInterpolator<
         target.falling = source.falling;
         target.climbEndProgress = 'climbEndProgress' in source ? source.climbEndProgress : undefined;
       },
-      createRecord: (entity) => ({ ...entity }),
+      // Every field written up front, optionals included, so records share one shape.
+      createRecord: (entity) => ({
+        id: entity.id,
+        species: entity.species,
+        x: entity.x,
+        y: entity.y,
+        heading: entity.heading,
+        size: entity.size,
+        climbHeight: entity.climbHeight,
+        climbPath: entity.climbPath,
+        climbEndProgress: undefined,
+        falling: entity.falling,
+        stance: entity.stance,
+      }),
       updateRecord: (record, entity, segment, t) => {
         record.species = entity.species;
         record.size = entity.size;

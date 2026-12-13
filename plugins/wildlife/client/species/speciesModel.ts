@@ -27,6 +27,11 @@ export interface AuthoredSpecies {
   animate(joints: SpeciesJoints, seconds: number, phase: number, gait: MoverGait): void;
   readonly finish?: (part: BufferGeometry) => VertexFinish;
   readonly posesByGait?: boolean;
+  /**
+   * Gaits whose pose depends on phase alone, never seconds or prior state; their captured poses
+   * persist across frames. Requires `posesByGait`.
+   */
+  readonly staticGaits?: readonly MoverGait[];
   /** Climbs are leaps: the pose pitches the body along the arc; phase is leap progress. */
   readonly ownsClimbPitch?: boolean;
 }
