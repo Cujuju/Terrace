@@ -38,6 +38,15 @@ const EASY_HOME: Home = { x: 600, y: 534 };
 const HOMES = [HARD_HOME, EASY_HOME];
 const HARD_ONLY = [HARD_HOME];
 
+type Monster = { readonly id: number; readonly x: number; readonly y: number };
+
+/** East of the moat; its catchment and MONSTER's share no home. */
+const EAST_MONSTER: Monster = { id: 2, x: 620, y: 640 };
+/** In EAST_MONSTER's catchment only, one short search from its viewpoint. */
+const EAST_HOME: Home = { x: 660, y: 700 };
+/** EAST_MONSTER first, so its home precedes MONSTER's in dispatch order. */
+const BOTH_MONSTERS = [EAST_MONSTER, MONSTER];
+
 interface CountingWorld extends PilgrimWorld {
   reads: number;
   freshwaterReads: number;
@@ -71,10 +80,11 @@ function readsDuringTick(
   world: CountingWorld,
   homes: readonly Home[] = HOMES,
   dt: number = TICK,
+  monsters: readonly Monster[] = [MONSTER],
 ): number {
   world.reads = 0;
   world.freshwaterReads = 0;
-  sim.advance(world, [MONSTER], homes, dt);
+  sim.advance(world, monsters, homes, dt);
   return world.reads;
 }
 
@@ -97,14 +107,14 @@ function dispatchedHomes(sim: Pilgrimage): Home[] {
 /** Whole seconds, so settled time sums to the onset exactly. */
 const DISPATCH_TICK_SECONDS = 1;
 
-/** Settles the monster and runs its first dispatch tick. */
-function settled(homes: readonly Home[] = HOMES) {
+/** Settles the monsters and runs their first dispatch tick. */
+function settled(homes: readonly Home[] = HOMES, monsters: readonly Monster[] = [MONSTER]) {
   const world = moatWorld();
   const sim = new Pilgrimage();
-  sim.advance(world, [MONSTER], homes, TICK);
-  sim.advance(world, [MONSTER], homes, PILGRIMAGE_ONSET_SECONDS - DISPATCH_TICK_SECONDS);
+  sim.advance(world, monsters, homes, TICK);
+  sim.advance(world, monsters, homes, PILGRIMAGE_ONSET_SECONDS - DISPATCH_TICK_SECONDS);
   const onsetFreshwaterReads = world.freshwaterReads;
-  const firstReads = readsDuringTick(sim, world, homes, DISPATCH_TICK_SECONDS);
+  const firstReads = readsDuringTick(sim, world, homes, DISPATCH_TICK_SECONDS, monsters);
   return { sim, world, firstReads, onsetFreshwaterReads };
 }
 
@@ -161,6 +171,27 @@ describe('pilgrim dispatch — invalidation', () => {
     searchTicksUntilIdle(sim, world, HARD_ONLY);
     world.map = { at: () => 'none' };
     expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(SLICES);
+  });
+});
+
+describe('pilgrim dispatch — progress', () => {
+  it('serves a later home when every tick invalidates the search', () => {
+    const { sim, world } = settled();
+    for (let tick = 0; tick < SLICES; tick++) {
+      sim.forgetRouteFailures();
+      readsDuringTick(sim, world);
+      expect(dispatchedHomes(sim)).toEqual([EASY_HOME]);
+    }
+  });
+
+  it('resumes a paused search before an earlier monster starts one', () => {
+    const { sim, world } = settled(HARD_ONLY, BOTH_MONSTERS);
+    const homes = [HARD_HOME, EAST_HOME];
+    for (let tick = 1; tick < SLICES; tick++) readsDuringTick(sim, world, homes, TICK, BOTH_MONSTERS);
+    expect(dispatchedHomes(sim)).toEqual([]);
+
+    readsDuringTick(sim, world, homes, TICK, BOTH_MONSTERS);
+    expect(dispatchedHomes(sim)).toEqual([EAST_HOME]);
   });
 });
 
