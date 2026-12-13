@@ -131,7 +131,7 @@ export async function createViewport(
     (globalThis as unknown as { __terraceScene: unknown }).__terraceScene = scene0Holder;
   }
   const gpuTimer = createGpuTimer(renderer);
-  setGpuSampleSource(() => gpuTimer.drain());
+  setGpuSampleSource(gpuTimer);
   setFrameCounterSource(() => ({
     pixelWidth: renderer.domElement.width,
     pixelHeight: renderer.domElement.height,
