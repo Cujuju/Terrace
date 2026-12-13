@@ -38,12 +38,31 @@ const GROUND_RADIANCE_FRACTION = 0.3;
 
 const HORIZON_BRIGHTENING = 1.6;
 
-const SUN_GLOW_SHARPNESS = 256;
+// Glow exponent is 2 ** SUN_GLOW_SQUARINGS (256), raised by repeated squaring.
+const SUN_GLOW_SQUARINGS = 8;
 const SUN_GLOW_GAIN = 6;
 
 const HORIZON_BLEND_HALF_HEIGHT = 0.1;
 
 const TEXEL_COMPONENTS = 4;
+
+// Texel-centre geometry depends only on resolution, so it is computed once.
+const ROW_Y = new Float64Array(SKY_ENVIRONMENT_HEIGHT);
+const ROW_HORIZONTAL = new Float64Array(SKY_ENVIRONMENT_HEIGHT);
+for (let row = 0; row < SKY_ENVIRONMENT_HEIGHT; row++) {
+  const v = (row + 0.5) / SKY_ENVIRONMENT_HEIGHT;
+  const y = Math.sin((v - 0.5) * Math.PI);
+  ROW_Y[row] = y;
+  ROW_HORIZONTAL[row] = Math.sqrt(Math.max(0, 1 - y * y));
+}
+const COLUMN_COS = new Float64Array(SKY_ENVIRONMENT_WIDTH);
+const COLUMN_SIN = new Float64Array(SKY_ENVIRONMENT_WIDTH);
+for (let column = 0; column < SKY_ENVIRONMENT_WIDTH; column++) {
+  const u = (column + 0.5) / SKY_ENVIRONMENT_WIDTH;
+  const azimuth = (u - 0.5) * 2 * Math.PI;
+  COLUMN_COS[column] = Math.cos(azimuth);
+  COLUMN_SIN[column] = Math.sin(azimuth);
+}
 
 export interface SkyEnvironment {
   readonly texture: Texture;
@@ -81,7 +100,6 @@ export function createSkyEnvironment(
   const skyRadiance = new Color();
   const groundRadiance = new Color();
   const sunDirection = new Vector3();
-  const direction = new Vector3();
 
   const paint = (state: SkyRigState): void => {
     skyColor.setHex(state.backgroundColor);
@@ -95,11 +113,15 @@ export function createSkyEnvironment(
     skyRadiance.copy(skyColor).multiplyScalar(zenithScale);
     groundRadiance.copy(groundColor).multiplyScalar(zenithScale * GROUND_RADIANCE_FRACTION);
 
+    const sunX = sunDirection.x;
+    const sunY = sunDirection.y;
+    const sunZ = sunDirection.z;
+    const sunIntensity = state.sunIntensity;
     let i = 0;
     for (let row = 0; row < SKY_ENVIRONMENT_HEIGHT; row++) {
-      const v = (row + 0.5) / SKY_ENVIRONMENT_HEIGHT;
-      const y = Math.sin((v - 0.5) * Math.PI);
-      const horizontal = Math.sqrt(Math.max(0, 1 - y * y));
+      const y = ROW_Y[row];
+      const horizontal = ROW_HORIZONTAL[row];
+      const ySun = y * sunY;
       const t = Math.min(
         1,
         Math.max(0, (y + HORIZON_BLEND_HALF_HEIGHT) / (2 * HORIZON_BLEND_HALF_HEIGHT)),
@@ -114,11 +136,19 @@ export function createSkyEnvironment(
       const baseG = groundRadiance.g + (skyG - groundRadiance.g) * skyWeight;
       const baseB = groundRadiance.b + (skyB - groundRadiance.b) * skyWeight;
       for (let column = 0; column < SKY_ENVIRONMENT_WIDTH; column++) {
-        const u = (column + 0.5) / SKY_ENVIRONMENT_WIDTH;
-        const azimuth = (u - 0.5) * 2 * Math.PI;
-        direction.set(horizontal * Math.cos(azimuth), y, horizontal * Math.sin(azimuth));
-        const towardSun = Math.max(0, direction.dot(sunDirection));
-        const glow = Math.pow(towardSun, SUN_GLOW_SHARPNESS) * state.sunIntensity * SUN_GLOW_GAIN;
+        // Same operand order as Vector3.dot over (horizontal·cos, y, horizontal·sin).
+        const towardSun =
+          horizontal * COLUMN_COS[column] * sunX + ySun + horizontal * COLUMN_SIN[column] * sunZ;
+        if (towardSun <= 0) {
+          texels[i++] = baseR;
+          texels[i++] = baseG;
+          texels[i++] = baseB;
+          texels[i++] = 1;
+          continue;
+        }
+        let falloff = towardSun;
+        for (let s = 0; s < SUN_GLOW_SQUARINGS; s++) falloff *= falloff;
+        const glow = falloff * sunIntensity * SUN_GLOW_GAIN;
         texels[i++] = baseR + sunColor.r * glow;
         texels[i++] = baseG + sunColor.g * glow;
         texels[i++] = baseB + sunColor.b * glow;
