@@ -123,6 +123,10 @@ class RouteOpenSet {
     }
     return top;
   }
+
+  clear(): void {
+    this.items.length = 0;
+  }
 }
 
 function edgeCost(
@@ -177,65 +181,101 @@ export interface RouteSearchOutcome {
   readonly plan: RoutePlan | null;
 }
 
-/** Same search as {@link findRoute}, but the miss is labelled: `exhausted`
- * may succeed later; `unreachable` answers identically until terrain changes.
- * Starved calls report `exhausted`. */
-export function findRouteWithStatus(
-  world: TerrainSampler,
-  profile: TraversalProfile,
-  start: RouteCell,
-  goal: RouteCell,
-  budget: number | RouteBudget = ROUTE_NODE_BUDGET,
-): RouteSearchOutcome {
-  const pool: RouteBudget | null = typeof budget === 'number' ? null : budget;
-  const nodeBudget: number = typeof budget === 'number' ? budget : budget.remaining;
-  const startX = Math.floor(start.x);
-  const startY = Math.floor(start.y);
-  const goalX = Math.floor(goal.x);
-  const goalY = Math.floor(goal.y);
+/** `pending`: the caller's pool ran dry before this search's own cap; resume it. */
+export type RouteSearchProgress =
+  | RouteSearchOutcome
+  | { readonly status: 'pending'; readonly plan: null };
 
-  if (!isWalkableCell(world, profile, startX, startY))
-    return { status: 'unreachable', plan: null };
-  if (!isWalkableCell(world, profile, goalX, goalY))
-    return { status: 'unreachable', plan: null };
-  if (startX === goalX && startY === goalY) {
-    return { status: 'found', plan: { cells: [{ x: startX, y: startY }], cost: 0 } };
+const PENDING: RouteSearchProgress = { status: 'pending', plan: null };
+
+/** {@link findRouteWithStatus}, pausable between pool slices with the same
+ * outcome. `cap` bounds the whole search. Discard it when the sampler changes. */
+export class ResumableRouteSearch {
+  private readonly world: TerrainSampler;
+  private readonly profile: TraversalProfile;
+  private readonly cap: number;
+  private readonly startX: number;
+  private readonly startY: number;
+  private readonly goalX: number;
+  private readonly goalY: number;
+  private readonly minX: number;
+  private readonly maxX: number;
+  private readonly minY: number;
+  private readonly maxY: number;
+  private readonly gScore = new Map<number, number>();
+  private readonly cameFrom = new Map<number, number>();
+  private readonly open = new RouteOpenSet();
+  private spent = 0;
+  private outcome: RouteSearchOutcome | null = null;
+
+  constructor(
+    world: TerrainSampler,
+    profile: TraversalProfile,
+    start: RouteCell,
+    goal: RouteCell,
+    cap: number = ROUTE_NODE_BUDGET,
+  ) {
+    this.world = world;
+    this.profile = profile;
+    this.cap = cap;
+    this.startX = Math.floor(start.x);
+    this.startY = Math.floor(start.y);
+    this.goalX = Math.floor(goal.x);
+    this.goalY = Math.floor(goal.y);
+    this.minX = Math.min(this.startX, this.goalX) - ROUTE_SEARCH_MARGIN_CELLS;
+    this.maxX = Math.max(this.startX, this.goalX) + ROUTE_SEARCH_MARGIN_CELLS;
+    this.minY = Math.min(this.startY, this.goalY) - ROUTE_SEARCH_MARGIN_CELLS;
+    this.maxY = Math.max(this.startY, this.goalY) + ROUTE_SEARCH_MARGIN_CELLS;
+
+    if (
+      !isWalkableCell(world, profile, this.startX, this.startY) ||
+      !isWalkableCell(world, profile, this.goalX, this.goalY)
+    ) {
+      this.outcome = { status: 'unreachable', plan: null };
+      return;
+    }
+    if (this.startX === this.goalX && this.startY === this.goalY) {
+      this.outcome = { status: 'found', plan: { cells: [{ x: this.startX, y: this.startY }], cost: 0 } };
+      return;
+    }
+
+    const startKey = this.cellKey(this.startX, this.startY);
+    const startH = octileHeuristic(this.goalX - this.startX, this.goalY - this.startY);
+    this.gScore.set(startKey, 0);
+    this.open.push({ key: startKey, x: this.startX, y: this.startY, g: 0, f: startH, h: startH });
   }
 
-  const minX = Math.min(startX, goalX) - ROUTE_SEARCH_MARGIN_CELLS;
-  const maxX = Math.max(startX, goalX) + ROUTE_SEARCH_MARGIN_CELLS;
-  const minY = Math.min(startY, goalY) - ROUTE_SEARCH_MARGIN_CELLS;
-  const maxY = Math.max(startY, goalY) + ROUTE_SEARCH_MARGIN_CELLS;
+  /** Expands until settled or `pool` is dry; repays the pool what it used. */
+  advance(pool: RouteBudget): RouteSearchProgress {
+    if (this.outcome !== null) return this.outcome;
+    const spentBefore = this.spent;
+    try {
+      return this.expand(spentBefore + pool.remaining);
+    } finally {
+      pool.remaining -= this.spent - spentBefore;
+    }
+  }
 
-  const worldSize = world.worldSize;
-  const cellKey = (x: number, y: number): number => y * worldSize + x;
-  const startKey = cellKey(startX, startY);
-  const goalKey = cellKey(goalX, goalY);
+  private expand(sliceEnd: number): RouteSearchProgress {
+    const { world, profile, goalX, goalY, minX, maxX, minY, maxY, gScore, cameFrom, open } = this;
+    const goalKey = this.cellKey(goalX, goalY);
 
-  const gScore = new Map<number, number>();
-  const cameFrom = new Map<number, number>();
-  const open = new RouteOpenSet();
-
-  gScore.set(startKey, 0);
-  const startH = octileHeuristic(goalX - startX, goalY - startY);
-  open.push({ key: startKey, x: startX, y: startY, g: 0, f: startH, h: startH });
-
-  let expansions = 0;
-  try {
     while (open.size > 0) {
-      if (expansions >= nodeBudget) return { status: 'exhausted', plan: null };
+      if (this.spent >= this.cap) return this.settle({ status: 'exhausted', plan: null });
+      if (this.spent >= sliceEnd) return PENDING;
       const current = open.pop();
       if (current === undefined) break;
-      expansions++;
+      this.spent++;
 
       const bestKnown = gScore.get(current.key);
       if (bestKnown === undefined || current.g > bestKnown) continue;
 
       if (current.key === goalKey) {
-        return {
+        const startKey = this.cellKey(this.startX, this.startY);
+        return this.settle({
           status: 'found',
-          plan: { cells: reconstructPath(cameFrom, startKey, goalKey, worldSize), cost: current.g },
-        };
+          plan: { cells: reconstructPath(cameFrom, startKey, goalKey, world.worldSize), cost: current.g },
+        });
       }
 
       for (const [dx, dy, baseCost] of NEIGHBOR_OFFSETS) {
@@ -253,7 +293,7 @@ export function findRouteWithStatus(
         if (cost === null) continue;
 
         const tentativeG = current.g + cost;
-        const neighborKey = cellKey(nx, ny);
+        const neighborKey = this.cellKey(nx, ny);
         const known = gScore.get(neighborKey);
         if (known !== undefined && tentativeG >= known) continue;
 
@@ -264,10 +304,39 @@ export function findRouteWithStatus(
       }
     }
 
-    return { status: 'unreachable', plan: null };
-  } finally {
-    if (pool !== null) pool.remaining -= expansions;
+    return this.settle({ status: 'unreachable', plan: null });
   }
+
+  private cellKey(x: number, y: number): number {
+    return y * this.world.worldSize + x;
+  }
+
+  /** Records the final answer and frees the frontier. */
+  private settle(outcome: RouteSearchOutcome): RouteSearchOutcome {
+    this.outcome = outcome;
+    this.gScore.clear();
+    this.cameFrom.clear();
+    this.open.clear();
+    return outcome;
+  }
+}
+
+/** Same search as {@link findRoute}, but the miss is labelled: `exhausted`
+ * may succeed later; `unreachable` answers identically until terrain changes.
+ * Starved calls report `exhausted`. */
+export function findRouteWithStatus(
+  world: TerrainSampler,
+  profile: TraversalProfile,
+  start: RouteCell,
+  goal: RouteCell,
+  budget: number | RouteBudget = ROUTE_NODE_BUDGET,
+): RouteSearchOutcome {
+  const pool: RouteBudget =
+    typeof budget === 'number' ? { remaining: Number.POSITIVE_INFINITY } : budget;
+  const cap = typeof budget === 'number' ? budget : budget.remaining;
+  const progress = new ResumableRouteSearch(world, profile, start, goal, cap).advance(pool);
+  // The cap never exceeds the pool, so a one-shot search cannot pause.
+  return progress.status === 'pending' ? { status: 'exhausted', plan: null } : progress;
 }
 
 export function findRoute(
