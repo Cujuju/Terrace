@@ -57,9 +57,10 @@ Both resolutions are preserved as standalone GLBs with embedded KTX2 textures:
 | `E:\Development\Projects\Terrace\client\src\assets\apache\apache.glb` | Three 256² KTX2 atlases, 9 mip levels | Default game asset |
 | `E:\Development\Projects\Terrace\client\src\assets\apache\apache-high.glb` | Three 2048² KTX2 atlases, 12 mip levels | High-resolution textures for close inspection |
 
-The variants share the final geometry, UVs, rig and plain corrected windows.
-High/low refers to texture resolution; both contain 1,050 triangles. Running the
-builder regenerates both from the same source, including every final correction.
+The builder produces two 1,050-triangle exports sharing a rig and UV layout.
+The [offline finish pass](../../../../plugins/structures/client/assets/authored/README.md#rebuilding-finished-models)
+simplifies the runtime fuselage and adds cockpit posts and baked shading.
+The high-resolution reference stays at its original geometry.
 Compression uses UASTC quality 4 with Zstandard level 18 and complete mip chains.
 Base colour is sRGB; normal and metallic/roughness maps are linear. Both GLBs
 require [KHR_texture_basisu](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_texture_basisu/README.md),
@@ -68,7 +69,7 @@ remain in the builder, and the Blender review file keeps its packed authoring ma
 
 | Budget | Default game asset |
 | --- | --- |
-| Triangles | 1,050 (872 body, 40 main rotor, 40 tail rotor, 98 gun) |
+| Triangles | 1,042 (864 body, 40 main rotor, 40 tail rotor, 98 gun) |
 | Meshes / materials | 4 / 1, shared opaque PBR material |
 | Textures | Three embedded 256² KTX2/UASTC atlases: base colour, packed metallic/roughness, tangent normal |
 | Rest bounds, world units | X 0.997 × Y 0.260 × Z 0.776 |

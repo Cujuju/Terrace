@@ -15,6 +15,7 @@ import {
   type Object3D,
 } from 'three';
 import { bakeRig, type RigBlueprint } from '../../../client/src/render/rigSkin.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import { createRigHerd } from '../../../client/src/render/rigHerd.ts';
 import type { ClientPluginCtx } from '../../../client/src/plugins/types.ts';
 import { createPreloadAssets } from '../../../client/src/plugins/kit/preloadAssets.ts';
@@ -255,6 +256,7 @@ export function createBoatModels(): BoatModels {
     capacity: BOATS_PAYLOAD_CAP,
     poseSlots: OAR_POSE_SLOTS,
     staticPoses: true,
+    drivenJoints: oarJoints,
   });
   for (const mesh of herd.meshes) mesh.name = HULL_MESH_NAME;
 
@@ -270,7 +272,7 @@ export function createBoatModels(): BoatModels {
 
   const sails = new InstancedMesh(installed.sailGeometry, sailMaterial, BOATS_PAYLOAD_CAP);
   sails.name = SAIL_MESH_NAME;
-  sails.count = 0;
+  setInstanceCount(sails, 0);
   sails.instanceColor = new InstancedBufferAttribute(
     new Float32Array(BOATS_PAYLOAD_CAP * COLOR_ELEMENT_COUNT).fill(1),
     COLOR_ELEMENT_COUNT,
@@ -393,10 +395,12 @@ export function createBoatModels(): BoatModels {
     commitFrame(): void {
       herd.endFrame();
       const drawn = slots.drawnCount;
-      sails.count = drawn;
-      sails.instanceMatrix.clearUpdateRanges();
-      sails.instanceMatrix.addUpdateRange(0, drawn * MATRIX_ELEMENT_COUNT);
-      sails.instanceMatrix.needsUpdate = true;
+      setInstanceCount(sails, drawn);
+      if (drawn > 0) {
+        sails.instanceMatrix.clearUpdateRanges();
+        sails.instanceMatrix.addUpdateRange(0, drawn * MATRIX_ELEMENT_COUNT);
+        sails.instanceMatrix.needsUpdate = true;
+      }
 
       const sphere = (sails.boundingSphere ??= new Sphere());
       if (minX > maxX) {
