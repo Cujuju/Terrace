@@ -107,6 +107,17 @@ const SPRING_RING_COUNT = 3;
 
 const SPRING_RING_SEGMENTS = 12;
 
+/** Ring buffer stride: inner edge vertices, then outer edge vertices. */
+const SPRING_RING_VERTS_PER_RING = SPRING_RING_SEGMENTS * 2;
+
+/** Unit direction of each ring segment, shared by every ring; Float32 as the pose reads it. */
+const SPRING_RING_SEGMENT_DIR_X = Float32Array.from({ length: SPRING_RING_SEGMENTS }, (_, s) =>
+  Math.cos((s / SPRING_RING_SEGMENTS) * TWO_PI),
+);
+const SPRING_RING_SEGMENT_DIR_Z = Float32Array.from({ length: SPRING_RING_SEGMENTS }, (_, s) =>
+  Math.sin((s / SPRING_RING_SEGMENTS) * TWO_PI),
+);
+
 const SPRING_RING_MIN_RADIUS_CELLS = 0.18;
 
 const SPRING_RING_MAX_RADIUS_CELLS = 0.45;
@@ -129,7 +140,17 @@ const SPRING_DOME_HEIGHT_WORLD_UNITS = CELL_WORLD_SIZE * 0.12;
 
 const SPRING_DOME_SEGMENTS = 8;
 
+/** Dome buffer layout: base rim, then mid ring, then one apex vertex last. */
+const SPRING_DOME_APEX_VERTEX_OFFSET = SPRING_DOME_SEGMENTS * 2;
+const SPRING_DOME_VERTS_PER_DOME = SPRING_DOME_APEX_VERTEX_OFFSET + 1;
+
 const SPRING_DOME_MID_PROFILE = Math.SQRT1_2;
+
+/** Rest heights above the surface, Float32-rounded as a stored offset; the base rim rests at 0. */
+const SPRING_DOME_MID_REST_OFFSET_Y = Math.fround(
+  SPRING_DOME_HEIGHT_WORLD_UNITS * SPRING_DOME_MID_PROFILE,
+);
+const SPRING_DOME_APEX_REST_OFFSET_Y = Math.fround(SPRING_DOME_HEIGHT_WORLD_UNITS);
 
 const SPRING_DOME_OPACITY = 0.85;
 
@@ -141,19 +162,18 @@ const SPRING_EFFECT_LIFT_WORLD_UNITS = RIVER_SURFACE_LIFT_WORLD_UNITS * 2;
 interface SpringState {
   readonly ringMesh: Mesh;
   readonly ringGeometry: BufferGeometry;
-  readonly ringCentreX: Float32Array;
-  readonly ringCentreZ: Float32Array;
-  readonly ringDirX: Float32Array;
-  readonly ringDirZ: Float32Array;
-  readonly ringEdge: Float32Array;
-  readonly ringCycleOffset: Float32Array;
-  readonly ringPlotScale: Float32Array;
-
   readonly domeMesh: Mesh;
   readonly domeGeometry: BufferGeometry;
-  readonly domeRestOffsetY: Float32Array;
-  readonly domeSurfaceY: Float32Array;
-  readonly domePhase: Float32Array;
+
+  /** Per spring. */
+  readonly centreX: Float32Array;
+  readonly centreZ: Float32Array;
+  readonly plotScale: Float32Array;
+  readonly surfaceY: Float32Array;
+  readonly swellPhase: Float32Array;
+
+  /** Per ring, spring-major. */
+  readonly ringCycleOffset: Float32Array;
 }
 
 export interface RiverRig {
@@ -473,28 +493,23 @@ export function createRiverRig(
     const springs = [...siteCells.values()];
     if (springs.length === 0) return;
 
-    const ringVertsPerRing = SPRING_RING_SEGMENTS * 2;
-    const ringVertsPerSpring = SPRING_RING_COUNT * ringVertsPerRing;
+    const ringVertsPerSpring = SPRING_RING_COUNT * SPRING_RING_VERTS_PER_RING;
     const ringVertexCount = springs.length * ringVertsPerSpring;
     const ringPositions = new Float32Array(ringVertexCount * 3);
     const ringNormals = new Float32Array(ringVertexCount * 3);
-    const ringCentreX = new Float32Array(ringVertexCount);
-    const ringCentreZ = new Float32Array(ringVertexCount);
-    const ringDirX = new Float32Array(ringVertexCount);
-    const ringDirZ = new Float32Array(ringVertexCount);
-    const ringEdge = new Float32Array(ringVertexCount);
-    const ringCycleOffset = new Float32Array(ringVertexCount);
-    const ringPlotScale = new Float32Array(ringVertexCount);
+    const ringCycleOffset = new Float32Array(springs.length * SPRING_RING_COUNT);
     const ringIndices = new Uint32Array(
       springs.length * SPRING_RING_COUNT * SPRING_RING_SEGMENTS * 2 * 3,
     );
 
-    const domeVertsPerDome = SPRING_DOME_SEGMENTS * 2 + 1;
-    const domeVertexCount = springs.length * domeVertsPerDome;
+    const springCentreX = new Float32Array(springs.length);
+    const springCentreZ = new Float32Array(springs.length);
+    const springPlotScale = new Float32Array(springs.length);
+    const springSurfaceY = new Float32Array(springs.length);
+    const springSwellPhase = new Float32Array(springs.length);
+
+    const domeVertexCount = springs.length * SPRING_DOME_VERTS_PER_DOME;
     const domePositions = new Float32Array(domeVertexCount * 3);
-    const domeRestOffsetY = new Float32Array(domeVertexCount);
-    const domeSurfaceY = new Float32Array(domeVertexCount);
-    const domePhase = new Float32Array(domeVertexCount);
     const domeIndices = new Uint32Array(springs.length * SPRING_DOME_SEGMENTS * 3 * 3);
 
     let ringIndexWrite = 0;
@@ -512,23 +527,17 @@ export function createRiverRig(
         plotRadiusCells(mirror, site.x, site.y) * SPRING_RING_PLOT_FILL_FRACTION,
       );
       const plotScale = fittedRadiusCells / SPRING_RING_MAX_RADIUS_CELLS;
+      springCentreX[w] = centreX;
+      springCentreZ[w] = centreZ;
+      springPlotScale[w] = plotScale;
+      springSurfaceY[w] = surfaceY;
 
       for (let r = 0; r < SPRING_RING_COUNT; r++) {
-        const ringBase = w * ringVertsPerSpring + r * ringVertsPerRing;
-        const cycleOffset = (r / SPRING_RING_COUNT + springStagger) % 1;
+        const ringBase = w * ringVertsPerSpring + r * SPRING_RING_VERTS_PER_RING;
+        ringCycleOffset[w * SPRING_RING_COUNT + r] = (r / SPRING_RING_COUNT + springStagger) % 1;
         for (let s = 0; s < SPRING_RING_SEGMENTS; s++) {
-          const angle = (s / SPRING_RING_SEGMENTS) * TWO_PI;
-          const dirX = Math.cos(angle);
-          const dirZ = Math.sin(angle);
           for (let edge = 0; edge < 2; edge++) {
             const v = ringBase + s + edge * SPRING_RING_SEGMENTS;
-            ringCentreX[v] = centreX;
-            ringCentreZ[v] = centreZ;
-            ringDirX[v] = dirX;
-            ringDirZ[v] = dirZ;
-            ringEdge[v] = edge;
-            ringCycleOffset[v] = cycleOffset;
-            ringPlotScale[v] = plotScale;
             ringPositions[v * 3 + 1] = surfaceY;
             ringNormals[v * 3 + 1] = 1;
           }
@@ -546,9 +555,9 @@ export function createRiverRig(
         }
       }
 
-      const domeBase = w * domeVertsPerDome;
-      const apex = domeBase + SPRING_DOME_SEGMENTS * 2;
-      const domeSwellPhase = springStagger * TWO_PI;
+      const domeBase = w * SPRING_DOME_VERTS_PER_DOME;
+      const apex = domeBase + SPRING_DOME_APEX_VERTEX_OFFSET;
+      springSwellPhase[w] = springStagger * TWO_PI;
       for (let s = 0; s < SPRING_DOME_SEGMENTS; s++) {
         const angle = (s / SPRING_DOME_SEGMENTS) * TWO_PI;
         const dirX = Math.cos(angle);
@@ -559,14 +568,14 @@ export function createRiverRig(
           centreX + dirX * SPRING_DOME_RADIUS_CELLS * plotScale * CELL_WORLD_SIZE;
         domePositions[baseV * 3 + 2] =
           centreZ + dirZ * SPRING_DOME_RADIUS_CELLS * plotScale * CELL_WORLD_SIZE;
-        domeRestOffsetY[baseV] = 0;
+        domePositions[baseV * 3 + 1] = surfaceY;
         domePositions[midV * 3] =
           centreX +
           dirX * SPRING_DOME_RADIUS_CELLS * SPRING_DOME_MID_PROFILE * plotScale * CELL_WORLD_SIZE;
         domePositions[midV * 3 + 2] =
           centreZ +
           dirZ * SPRING_DOME_RADIUS_CELLS * SPRING_DOME_MID_PROFILE * plotScale * CELL_WORLD_SIZE;
-        domeRestOffsetY[midV] = SPRING_DOME_HEIGHT_WORLD_UNITS * SPRING_DOME_MID_PROFILE;
+        domePositions[midV * 3 + 1] = surfaceY + SPRING_DOME_MID_REST_OFFSET_Y;
 
         const sn = (s + 1) % SPRING_DOME_SEGMENTS;
         const baseVn = domeBase + sn;
@@ -583,12 +592,7 @@ export function createRiverRig(
       }
       domePositions[apex * 3] = centreX;
       domePositions[apex * 3 + 2] = centreZ;
-      domeRestOffsetY[apex] = SPRING_DOME_HEIGHT_WORLD_UNITS;
-      for (let v = domeBase; v < domeBase + domeVertsPerDome; v++) {
-        domeSurfaceY[v] = surfaceY;
-        domePhase[v] = domeSwellPhase;
-        domePositions[v * 3 + 1] = surfaceY + domeRestOffsetY[v]!;
-      }
+      domePositions[apex * 3 + 1] = surfaceY + SPRING_DOME_APEX_REST_OFFSET_Y;
     }
 
     const ringGeometry = new BufferGeometry();
@@ -612,18 +616,14 @@ export function createRiverRig(
     spring = {
       ringMesh,
       ringGeometry,
-      ringCentreX,
-      ringCentreZ,
-      ringDirX,
-      ringDirZ,
-      ringEdge,
-      ringCycleOffset,
-      ringPlotScale,
       domeMesh,
       domeGeometry,
-      domeRestOffsetY,
-      domeSurfaceY,
-      domePhase,
+      centreX: springCentreX,
+      centreZ: springCentreZ,
+      plotScale: springPlotScale,
+      surfaceY: springSurfaceY,
+      swellPhase: springSwellPhase,
+      ringCycleOffset,
     };
   };
 
@@ -841,25 +841,47 @@ export function createRiverRig(
     const ringArray = ringAttribute.array as Float32Array;
     const ringCycle = seconds / SPRING_RIPPLE_PERIOD_SECONDS;
     const radiusSpanCells = SPRING_RING_MAX_RADIUS_CELLS - SPRING_RING_MIN_RADIUS_CELLS;
-    for (let i = 0; i < spring.ringEdge.length; i++) {
-      const progress = (ringCycle + spring.ringCycleOffset[i]!) % 1;
-      const centreLineRadiusCells = SPRING_RING_MIN_RADIUS_CELLS + radiusSpanCells * progress;
-      const halfWidthCells = (SPRING_RING_MAX_WIDTH_CELLS * Math.sin(Math.PI * progress)) / 2;
-      const radiusWorld =
-        (centreLineRadiusCells + (spring.ringEdge[i]! * 2 - 1) * halfWidthCells) *
-        spring.ringPlotScale[i]! *
-        CELL_WORLD_SIZE;
-      ringArray[i * 3] = spring.ringCentreX[i]! + spring.ringDirX[i]! * radiusWorld;
-      ringArray[i * 3 + 2] = spring.ringCentreZ[i]! + spring.ringDirZ[i]! * radiusWorld;
+    const springCount = spring.centreX.length;
+    for (let w = 0; w < springCount; w++) {
+      const centreX = spring.centreX[w]!;
+      const centreZ = spring.centreZ[w]!;
+      const plotScale = spring.plotScale[w]!;
+      for (let r = 0; r < SPRING_RING_COUNT; r++) {
+        const ring = w * SPRING_RING_COUNT + r;
+        const progress = (ringCycle + spring.ringCycleOffset[ring]!) % 1;
+        const centreLineRadiusCells = SPRING_RING_MIN_RADIUS_CELLS + radiusSpanCells * progress;
+        const halfWidthCells = (SPRING_RING_MAX_WIDTH_CELLS * Math.sin(Math.PI * progress)) / 2;
+        const innerRadiusWorld =
+          (centreLineRadiusCells - halfWidthCells) * plotScale * CELL_WORLD_SIZE;
+        const outerRadiusWorld =
+          (centreLineRadiusCells + halfWidthCells) * plotScale * CELL_WORLD_SIZE;
+        const inner = ring * SPRING_RING_VERTS_PER_RING;
+        const outer = inner + SPRING_RING_SEGMENTS;
+        for (let s = 0; s < SPRING_RING_SEGMENTS; s++) {
+          const dirX = SPRING_RING_SEGMENT_DIR_X[s]!;
+          const dirZ = SPRING_RING_SEGMENT_DIR_Z[s]!;
+          ringArray[(inner + s) * 3] = centreX + dirX * innerRadiusWorld;
+          ringArray[(inner + s) * 3 + 2] = centreZ + dirZ * innerRadiusWorld;
+          ringArray[(outer + s) * 3] = centreX + dirX * outerRadiusWorld;
+          ringArray[(outer + s) * 3 + 2] = centreZ + dirZ * outerRadiusWorld;
+        }
+      }
     }
     ringAttribute.needsUpdate = true;
 
+    // The base rim rests on the surface, so only the mid ring and apex swell.
     const domeAttribute = spring.domeGeometry.getAttribute('position') as BufferAttribute;
     const domeArray = domeAttribute.array as Float32Array;
     const swellAngle = (seconds / SPRING_DOME_SWELL_PERIOD_SECONDS) * TWO_PI;
-    for (let i = 0; i < spring.domeRestOffsetY.length; i++) {
-      const swell = 1 + SPRING_DOME_SWELL_FRACTION * Math.sin(swellAngle + spring.domePhase[i]!);
-      domeArray[i * 3 + 1] = spring.domeSurfaceY[i]! + spring.domeRestOffsetY[i]! * swell;
+    for (let w = 0; w < springCount; w++) {
+      const surfaceY = spring.surfaceY[w]!;
+      const swell = 1 + SPRING_DOME_SWELL_FRACTION * Math.sin(swellAngle + spring.swellPhase[w]!);
+      const midY = surfaceY + SPRING_DOME_MID_REST_OFFSET_Y * swell;
+      const domeBase = w * SPRING_DOME_VERTS_PER_DOME;
+      const mid = domeBase + SPRING_DOME_SEGMENTS;
+      for (let s = 0; s < SPRING_DOME_SEGMENTS; s++) domeArray[(mid + s) * 3 + 1] = midY;
+      domeArray[(domeBase + SPRING_DOME_APEX_VERTEX_OFFSET) * 3 + 1] =
+        surfaceY + SPRING_DOME_APEX_REST_OFFSET_Y * swell;
     }
     domeAttribute.needsUpdate = true;
   };
