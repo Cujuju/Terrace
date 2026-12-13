@@ -27,7 +27,7 @@ import {
   targetsFor,
 } from './census.ts';
 import { reconcileCensus } from './census-index.ts';
-import { randomSigned } from './rng.ts';
+import { randomSigned, wildlifeRandom } from './rng.ts';
 import { incrementIdentity } from './identity.ts';
 import { type SizeWeights, type SpeciesProfile, profileOf, spawnGroundConstrains } from './species.ts';
 
@@ -193,10 +193,10 @@ function reconcileToTargets(): void {
 
 function sampleUnlockedCell(): { x: number; y: number } | null {
   if (spawnChunks.length === 0) return null;
-  const [cx, cy] = spawnChunks[Math.floor(Math.random() * spawnChunks.length)];
+  const [cx, cy] = spawnChunks[Math.floor(wildlifeRandom() * spawnChunks.length)];
   return {
-    x: cx * CHUNK_SIZE + Math.random() * CHUNK_SIZE,
-    y: cy * CHUNK_SIZE + Math.random() * CHUNK_SIZE,
+    x: cx * CHUNK_SIZE + wildlifeRandom() * CHUNK_SIZE,
+    y: cy * CHUNK_SIZE + wildlifeRandom() * CHUNK_SIZE,
   };
 }
 
@@ -228,7 +228,7 @@ function drawSizeClass(weights: SizeWeights): WildlifeSizeClass {
   for (const sizeClass of WILDLIFE_SIZE_CLASSES) total += weights[sizeClass];
   if (total <= 0) return DEFAULT_SIZE_CLASS;
 
-  let roll = Math.random() * total;
+  let roll = wildlifeRandom() * total;
   for (const sizeClass of WILDLIFE_SIZE_CLASSES) {
     roll -= weights[sizeClass];
     if (roll < 0) return sizeClass;
@@ -256,11 +256,11 @@ function spawnGroup(world: HabitatWorld, species: WildlifeHabitatSpecies, wanted
 
   const profile = profileOf(species);
   const sizes = drawGroupSizes(profile, wanted);
-  const cohesive = Math.random() < profile.schoolingProbabilityBySize[groupSizeClassOf(sizes)];
+  const cohesive = wildlifeRandom() < profile.schoolingProbabilityBySize[groupSizeClassOf(sizes)];
   const groupSchoolId = allocateSchoolId();
 
   const scatter = profile.bodyLengthCells * GROUP_SCATTER_BODY_LENGTHS;
-  const heading = Math.random() * Math.PI * 2;
+  const heading = wildlifeRandom() * Math.PI * 2;
   let created = 0;
 
   for (let n = 0; n < wanted; n++) {
@@ -303,7 +303,7 @@ function ripeCreditCount(): number {
 }
 
 function rollSpawnEvent(ripe: number, dt: number): boolean {
-  return Math.random() < Math.min(1, (ripe * dt) / SPAWN_MEAN_WAIT_SECONDS);
+  return wildlifeRandom() < Math.min(1, (ripe * dt) / SPAWN_MEAN_WAIT_SECONDS);
 }
 
 function deferRipeCredits(species: WildlifeHabitatSpecies): void {
@@ -409,7 +409,7 @@ export function applyNaturalTurnover(dt: number): void {
   for (const entity of entities) {
     if (rolled.has(entity.schoolId)) continue;
     rolled.add(entity.schoolId);
-    if (Math.random() < departureChance) departing.add(entity.schoolId);
+    if (wildlifeRandom() < departureChance) departing.add(entity.schoolId);
   }
   if (departing.size === 0) return;
 

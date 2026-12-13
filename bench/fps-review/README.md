@@ -2,6 +2,45 @@
 
 Tracking: https://github.com/Cujuju/Terrace/issues/535. Standing target: 140 FPS, or 7.14 ms. Repository root: `E:\Development\Projects\Terrace`.
 
+## Repeat a development scene
+
+A repeatable scene isolates a change on one workload. It cannot establish typical gameplay performance. Sample more seeds and confirm any gain in ordinary play. A matching simulation can still produce different draw counts or frame times.
+
+From the repository root, use a new output path for each capture. These commands run offline without starting either app.
+
+```sh
+root="$(git rev-parse --show-toplevel)"
+runs="$(mktemp -d)"
+pnpm replay --inputs "$root/bench/fps-review/replay-inputs.json" --out "$runs/a.json"
+pnpm replay --compare "$runs/a.json" --out "$runs/b.json"
+pnpm replay --fresh --seed 42 --ticks 300 --out "$runs/fresh.json"
+pnpm replay --compare "$runs/fresh.json"
+```
+
+- The default is seed 1, 100 ticks at the server default of 10 Hz and no input. Each invocation starts a new process. The tracked Frostwick Gate fixture contains Frostwick Hollows snapshot 1322. Only a temporary copy is opened. Its saved clock, genesis, masks, settings and plugin slices survive. A fixed replay player joins with the usual unlock rules.
+- `--fresh` creates a 512 × 512 world at noon through production genesis. `--seed` accepts unsigned 32-bit integers including zero. It controls fresh terrain, name and independent streams for plugins that normally draw ambient randomness. Plugins with fixed or persisted generators retain them. The runner ignores local gameplay overrides and loads plugins in production directory order.
+- Tick zero records the join. [The sample](./replay-inputs.json) ignites a tree near the centre, raises terrain and lowers it. Inputs run in file order before the specified tick, starting at 1. A sculpt payload goes through the authoritative intent pipeline. A namespaced message goes to its plugin handler. Delivery alone cannot establish acceptance. Inspect the outcomes and broadcasts such as `fire:changes`. A fresh map may have no tree at that cell.
+- `--compare` reruns the recorded scene, seed, tick count and inputs unless overridden. A difference exits nonzero and identifies the first differing field or tick. `MATCH` covers the SHA-256 of the replay including ordered visible messages, input outcomes, seeded stream positions, and initial and final fingerprints of terrain, spans, masks, clocks and saved plugin data. Build stamps and the live generation are excluded or normalized. Private unsaved state can differ without changing those observations.
+- Use the same revision, plugin set and Node runtime for controls. The simulation clock drives the river cache. Wall-clock timers, multiplayer arrivals, network rate limits, client prediction and persistence I/O during play are outside this workload. Files contain the whole visible message stream and grow with duration. Keep them local.
+
+### Compare rendering separately
+
+With permission to run the client, use `pnpm --filter @terrace/client dev` and open the printed localhost URL with `?replay`. Select the local JSON file. This dev-only page never joins a room. It uses the normal terrain, plugin and renderer paths, ignores saved camera poses and disables camera controls. Keep the pointer off the canvas and match display size, graphics settings, browser and adapter.
+
+The client waits for terrain, plugin preloads and shader warmup. It advances six logical frames per 10 Hz tick at 1/60 s each and holds logical time during rebuilds. At each tick boundary it records the camera, buffer size, MSAA, mesher, draw calls, triangles and programs. After the console reports completion, save the result in the same tab.
+
+```js
+sessionStorage.setItem('terraceReplayA', JSON.stringify(__terraceReplay.result))
+```
+
+Reload, select the same file and wait for completion again.
+
+```js
+__terraceReplay.compare(JSON.parse(sessionStorage.getItem('terraceReplayA')))
+```
+
+A different file, plugin set or sampled counter invalidates a matched comparison. Inspect `__terraceReplay.result.ticks` at the reported index. A counter match cannot prove identical pixels or geometry. Worker completion, plugin budget skips, asynchronous assets and GPU scheduling can still vary. Real CPU, GPU and frame intervals remain on their native clocks. Playback changes pacing and adds observation cost. Use the live measurement procedure below for performance claims.
+
 ## Continuous, lean readout
 
 Open **Performance meter** or press **backquote**. The existing FPS readout updates every 500 ms; detailed windows close every 5 seconds. The panel now adds CPU-work p95, rendered-frame interval p99, and a count of CPU frames above the design budget.

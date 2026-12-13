@@ -1,6 +1,7 @@
-import { createRandomSource, hashToIndex, rollEvent as sharedRollEvent } from '@terrace/shared';
+import { createPluginRandomSource } from '../../../server/src/plugins/kit/random.ts';
+import { hashToIndex, rollEvent as sharedRollEvent } from '@terrace/shared';
 
-const source = createRandomSource();
+const source = createPluginRandomSource('monsters');
 
 export const monsterRandom = source.random;
 

@@ -1,3 +1,4 @@
+import { visualReplay } from '../../../client/src/plugins/kit/visualReplay.ts';
 import { createSeededRng } from '@terrace/shared';
 import {
   CTHULHU_EYE_HEIGHT,
@@ -186,7 +187,7 @@ export class LightningSchedule {
   private untilNext: number;
   private sinceStrike = Number.POSITIVE_INFINITY;
 
-  constructor(random: () => number = createStrikeRandom(Date.now())) {
+  constructor(random: () => number = visualReplay?.lightning ?? createStrikeRandom(Date.now())) {
     this.random = random;
     this.untilNext = nextFlashIntervalSeconds(random());
   }

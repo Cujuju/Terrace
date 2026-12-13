@@ -1,10 +1,10 @@
+import { createPluginRandomSource } from '../../../server/src/plugins/kit/random.ts';
 import {
-  createRandomSource,
   randomInRange as sharedRandomInRange,
   randomSigned as sharedRandomSigned,
 } from '@terrace/shared';
 
-const source = createRandomSource();
+const source = createPluginRandomSource('weather');
 
 export const weatherRandom = source.random;
 

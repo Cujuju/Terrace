@@ -17,7 +17,7 @@ import {
   turnToward,
 } from './movement.ts';
 import { allocateEntityId } from './population.ts';
-import { randomSigned } from './rng.ts';
+import { randomSigned, wildlifeRandom } from './rng.ts';
 
 const BIRD_SPECIES: WildlifeFlockSpecies = 'bird';
 
@@ -109,14 +109,14 @@ export function flockCentroid(flock: Flock): { x: number; y: number } {
 }
 
 function randomIntInclusive(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
+  return min + Math.floor(wildlifeRandom() * (max - min + 1));
 }
 
 export function spawnFlock(world: FlockWorld): Flock {
   const centre = world.worldSize / 2;
   const radius = crossingRadiusCells(world.worldSize);
 
-  const entryAngle = Math.random() * Math.PI * 2;
+  const entryAngle = wildlifeRandom() * Math.PI * 2;
   const entryX = centre + Math.cos(entryAngle) * radius;
   const entryY = centre + Math.sin(entryAngle) * radius;
 
@@ -142,7 +142,7 @@ export function spawnFlock(world: FlockWorld): Flock {
 }
 
 function rollFlockArrival(dt: number): boolean {
-  return Math.random() < Math.min(1, dt / FLOCK_MEAN_SPAWN_INTERVAL_SECONDS);
+  return wildlifeRandom() < Math.min(1, dt / FLOCK_MEAN_SPAWN_INTERVAL_SECONDS);
 }
 
 export function advanceBird(

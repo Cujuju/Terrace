@@ -1,0 +1,5 @@
+[
+  { "tick": 10, "type": "fire:ignite", "payload": { "x": 252, "y": 255 } },
+  { "tick": 20, "type": "sculpt", "payload": { "type": "sculpt", "x": 256, "y": 256, "dir": 1, "radius": 2, "seq": 1 } },
+  { "tick": 30, "type": "sculpt", "payload": { "type": "sculpt", "x": 256, "y": 256, "dir": -1, "radius": 2, "seq": 2 } }
+]

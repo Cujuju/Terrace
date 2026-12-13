@@ -1,6 +1,7 @@
-import { createRandomSource, rollEvent } from '@terrace/shared';
+import { createPluginRandomSource } from '../../../server/src/plugins/kit/random.ts';
+import { rollEvent } from '@terrace/shared';
 
-const source = createRandomSource();
+const source = createPluginRandomSource('fire');
 
 export const fireRandom = source.random;
 

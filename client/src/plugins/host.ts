@@ -133,6 +133,8 @@ export interface ClientPluginHost {
   syncLivePlugins(liveNames: readonly string[] | undefined): void;
   resetWorld(worldGeneration?: number): void;
   frameDrawBudget(): number;
+  settled(): boolean;
+  mountedNames(): string[];
   dispose(): void;
 }
 
@@ -1013,6 +1015,9 @@ export function createClientPluginHost(
 
   return {
     frameDrawBudget,
+    settled: () => !holding() && pendingMounts.size === 0 && warmupInFlight === null &&
+      warmupQueued === null && heldTerrainChanges.size === 0 && frameTerrainChanges.size === 0,
+    mountedNames: () => [...mounted.keys()].sort(),
     allowLocalIntent(intent: SculptIntent): boolean {
       for (const handler of localIntentHandlers) {
         try {

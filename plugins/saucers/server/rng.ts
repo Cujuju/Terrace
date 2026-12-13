@@ -1,6 +1,9 @@
-import { createRandomSource, createSeededRng, rollEvent } from '@terrace/shared';
+import { createPluginRandomSource, pluginRandom } from '../../../server/src/plugins/kit/random.ts';
+import { createSeededRng, rollEvent } from '@terrace/shared';
 
-const source = createRandomSource();
+const source = createPluginRandomSource('saucers');
+
+export const siteRandom = pluginRandom('saucers.site');
 
 export const saucerRandom = source.random;
 

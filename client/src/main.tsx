@@ -73,7 +73,11 @@ if (canvas === null || hudRoot === null) {
   throw new Error('index.html must provide #viewport and #hud');
 }
 
+const replay = import.meta.env.DEV && new URLSearchParams(location.search).has('replay')
+  ? await (await import('./replay.ts')).openReplay()
+  : undefined;
 const viewport = await createViewport(canvas, {
+  replay,
   multisampling: multisampleEnabled(multisampleSetting()),
 });
 markBoot(BOOT_MARKS.viewportReady);
@@ -83,7 +87,7 @@ const chunkBuildSource = createWorkerChunkBuildSource() ?? createDirectChunkBuil
 const gpuMesher = await createGpuChunkBuildSource(viewport.renderer, chunkBuildSource);
 // The join is issued right after the last await, so its round trip overlaps the rest of
 // boot; every callback below reaches its target lazily, and nothing runs before wiring.
-const connection = connect({
+const connection = (replay?.connect ?? connect)({
   sink: () => terrainSink,
   operator: {
     onRestorePointList: (msg) => applyRestorePointList(msg),
@@ -166,10 +170,10 @@ viewport.setGroundHeightSampler((worldX, worldZ) => {
   if (cell === null) return null;
   return world.drawnGroundYAt(cell.x, cell.y);
 });
-const cameraBindings = bindCameraControls(canvas, viewport.controls, () => cameraGesture.wheelMoved());
-bindKeyCamera(viewport.controls, (handler) => viewport.onFrame(handler, 'pose'));
+const cameraBindings = replay ? null : bindCameraControls(canvas, viewport.controls, () => cameraGesture.wheelMoved());
+if (!replay) bindKeyCamera(viewport.controls, (handler) => viewport.onFrame(handler, 'pose'));
 const cameraGesture = createCameraGestureLock(canvas, viewport.controls, () =>
-  cameraBindings.pointerLocked(),
+  cameraBindings?.pointerLocked() ?? false,
 );
 
 // `?plugins=off` boots a core-only client (terrain, water, sky) for engine debugging.
@@ -326,6 +330,7 @@ installPerfHandle();
 
 // Last: start() draws a frame synchronously, and that frame bakes shader constants the
 // plugin host is still configuring — nothing may render until the scene is fully wired.
+replay?.start(viewport, world, pluginHost);
 viewport.start();
 
 render(

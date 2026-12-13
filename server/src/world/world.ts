@@ -102,6 +102,12 @@ export class World {
 
   private changedSinceSnapshot = false;
 
+  private riverClock = (): number => Date.now();
+
+  useSimulationTimeForRivers(): void {
+    this.riverClock = () => this.simMillis;
+  }
+
   private riverNetworkCache: RiverNetwork | null = null;
   private riverNetworkComputedAtMs = Number.NEGATIVE_INFINITY;
   private riverNetworkStale = true;
@@ -493,7 +499,7 @@ export class World {
   }
 
   riverNetwork(): RiverNetwork {
-    const now = Date.now();
+    const now = this.riverClock();
     if (
       this.riverNetworkCache === null ||
       (this.riverNetworkStale && now - this.riverNetworkComputedAtMs >= RIVER_RECOMPUTE_INTERVAL_MS)
