@@ -68,10 +68,10 @@ export class CropField {
       const y = baseY + dy;
       for (let dx = 0; dx < CHUNK_SIZE; dx++) {
         const x = baseX + dx;
+        if (this.staged.size >= FLORA_CROP_CAP) return;
 
         if (isBarred(x, y)) continue;
         if (!isFarmlandPlot(world, x, y, CROP_PLOT_TREAD_RING_CELLS)) continue;
-        if (this.staged.size >= FLORA_CROP_CAP) continue;
         this.staged.add(cropKey(x, y));
       }
     }

@@ -109,10 +109,10 @@ export class FringeField {
       const y = baseY + dy;
       for (let dx = 0; dx < CHUNK_SIZE; dx++) {
         const x = baseX + dx;
+        if (this.staged.size >= FLORA_FRINGE_CAP) return;
         if (isBarred(x, y)) continue;
         const species = fringeGrowthAt(world, x, y);
         if (species === null) continue;
-        if (this.staged.size >= FLORA_FRINGE_CAP) continue;
         this.staged.set(fringeKey(x, y), species);
       }
     }

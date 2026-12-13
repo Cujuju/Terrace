@@ -82,10 +82,10 @@ export class GrassField {
       const y = baseY + dy;
       for (let dx = 0; dx < CHUNK_SIZE; dx++) {
         const x = baseX + dx;
+        if (this.staged.size >= FLORA_GRASS_CAP) return;
 
         if (!grassCoversCell(x, y)) continue;
         if (!isMeadowCell(world, isBarred, x, y)) continue;
-        if (this.staged.size >= FLORA_GRASS_CAP) continue;
         this.staged.add(grassKey(x, y));
       }
     }
