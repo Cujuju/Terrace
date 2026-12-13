@@ -37,11 +37,15 @@ function materialDigest({ json, images }) {
   return hash.digest('hex');
 }
 
+export function sharedMaterialDigest(path) {
+  return materialDigest(readModel(path));
+}
+
 function pack(path, source) {
   const model = readModel(path);
   const { file, json, bin, images } = model;
   const packed = !json.materials && !json.images;
-  const digest = materialDigest(readModel(source));
+  const digest = sharedMaterialDigest(source);
   const original = packed ? json.extras?.sharedMaterialSha256 : materialDigest(model);
   if (original !== digest) {
     throw new Error(`Material mismatch at ${path}. Refresh both exports before packing.`);
@@ -81,7 +85,7 @@ function pack(path, source) {
   writeFileSync(path, glb);
 }
 
-for (const quality of ['low', 'original']) {
+if (import.meta.main) for (const quality of ['low', 'original']) {
   const dir = join(root, quality);
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.glb')) continue;

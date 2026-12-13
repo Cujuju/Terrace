@@ -338,11 +338,20 @@ function poseBone(palette: DataArrayTexture, bone: Node<'float'>, layer: Node<'i
   return mat4(texel(0), texel(1), texel(2), texel(3));
 }
 
-// The weighted blend of this vertex's four influences, in the pose this instance
-// names. A zero weight still costs its four texel fetches; a branch would cost more.
-function poseMatrix(palette: DataArrayTexture, skinAttribute: string) {
+// Swimmers can reweight vertices after baking. Inspect the final binding once before constructing the shader.
+function hasOneInfluence(mesh: InstancedMesh): boolean {
+  const weights = mesh.geometry.getAttribute('skinWeight');
+  for (let i = 0; i < weights.count; i++) {
+    if (weights.getX(i) !== 1 || weights.getY(i) !== 0 || weights.getZ(i) !== 0 || weights.getW(i) !== 0) return false;
+  }
+  return true;
+}
+
+// Decide at shader construction. Rigid pieces bind entirely to index.x and need one palette matrix.
+function poseMatrix(palette: DataArrayTexture, skinAttribute: string, rigid: boolean) {
   const layer = int(attribute<'float'>(POSE_SLOT_ATTRIBUTE, 'float'));
   const index = attribute<'vec4'>(skinAttribute, 'vec4');
+  if (rigid) return poseBone(palette, index.x, layer);
   const weight = attribute<'vec4'>('skinWeight', 'vec4');
   return poseBone(palette, index.x, layer)
     .mul(weight.x)
@@ -359,9 +368,10 @@ function poseSkin(
   palette: DataArrayTexture,
   skinAttribute: string,
 ): void {
+  const rigid = hasOneInfluence(mesh);
   compose(material, 'position', () =>
     Fn(() => {
-      const pose = poseMatrix(palette, skinAttribute);
+      const pose = poseMatrix(palette, skinAttribute, rigid);
       const instance = instanceMatrixNode(mesh);
       const normal = attribute<'vec3'>('normal', 'vec3');
       normalLocal.assign(instance.mul(pose.mul(vec4(normal, 0))).xyz);

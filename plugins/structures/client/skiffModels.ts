@@ -145,7 +145,7 @@ export function createSkiffModels(): SkiffModels {
   }
   const { geometry, waterlineLift, reachWorldUnits } = installed;
 
-  const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const material = new MeshLambertMaterial({ vertexColors: true });
 
   const root = new Group();
   root.name = 'structures:skiffs';
@@ -174,15 +174,16 @@ export function createSkiffModels(): SkiffModels {
       const t = elapsedSeconds + skiff.phaseSeconds;
       const dirSign = skiff.orbitClockwise ? 1 : -1;
       const angle = (t / SKIFF_ORBIT_PERIOD_SECONDS) * FULL_TURN_RADIANS * dirSign;
-      const worldX = skiff.x * CELL_WORLD_SIZE + Math.sin(angle) * skiff.orbitRadius;
-      const worldZ = skiff.z * CELL_WORLD_SIZE + Math.cos(angle) * skiff.orbitRadius;
+      const sin = Math.sin(angle), cos = Math.cos(angle);
+      const worldX = skiff.x * CELL_WORLD_SIZE + sin * skiff.orbitRadius;
+      const worldZ = skiff.z * CELL_WORLD_SIZE + cos * skiff.orbitRadius;
       const bob =
         Math.sin((t / SKIFF_BOB_PERIOD_SECONDS) * FULL_TURN_RADIANS) *
         SKIFF_BOB_AMPLITUDE_DRAWN_WORLD_UNITS;
       const worldY = SKIFF_FLOAT_WORLD_Y + waterlineLift + bob;
 
-      const yawSin = dirSign * Math.cos(angle);
-      const yawCos = -dirSign * Math.sin(angle);
+      const yawSin = dirSign * cos;
+      const yawCos = -dirSign * sin;
 
       elements[0] = yawCos * SKIFF_MODEL_SCALE;
       elements[2] = -yawSin * SKIFF_MODEL_SCALE;
