@@ -10,7 +10,12 @@ import {
   Sphere,
   Vector3,
 } from 'three';
-import { StorageInstancedBufferAttribute, type Node, type NodeMaterial } from 'three/webgpu';
+import {
+  StorageInstancedBufferAttribute,
+  type Node,
+  type NodeMaterial,
+  type Renderer,
+} from 'three/webgpu';
 import {
   Fn,
   attribute,
@@ -21,6 +26,7 @@ import {
   textureLoad,
   vec4,
 } from 'three/tsl';
+import { writeFloatRgbaLayers } from './gpuTextureWrite.ts';
 import { setInstanceCount } from './instanceBatch.ts';
 import { instanceMatrix as instanceMatrixNode } from './instanceMatrix.ts';
 import { compose } from './materialSlots.ts';
@@ -97,6 +103,27 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
   const captured = new Uint8Array(poseRows);
   let capturedThisFrame = 0;
 
+  // Captured slots the GPU has not received. Kept across frames the herd is not drawn.
+  const unsent = new Uint8Array(poseRows);
+  let anyUnsent = false;
+
+  // All surfaces share the palette. Three types this hook for WebGLRenderer, but passes our WebGPURenderer.
+  function sendPosesOnDraw(renderer: unknown): void {
+    if (!anyUnsent) return;
+    // A pending native upload already owns the next write, so unsent slots join it.
+    const written =
+      palette.layerUpdates.size === 0 &&
+      writeFloatRgbaLayers(renderer as Renderer, palette, unsent);
+    if (!written) {
+      for (let slot = 0; slot < poseRows; slot++) {
+        if (unsent[slot] !== 0) palette.addLayerUpdate(slot);
+      }
+      palette.needsUpdate = true;
+    }
+    unsent.fill(0);
+    anyUnsent = false;
+  }
+
   const instanceMatrix = new StorageInstancedBufferAttribute(capacity, MATRIX_ELEMENTS);
   const instanceMatrices = instanceMatrix.array as Float32Array;
 
@@ -126,6 +153,7 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
     materials.push(material);
     const mesh = new InstancedMesh(surface.geometry, material, capacity);
     mesh.instanceMatrix = instanceMatrix;
+    mesh.onBeforeRender = sendPosesOnDraw;
     poseSkin(material, mesh, palette, skinAttribute);
     setInstanceCount(mesh, 0);
     mesh.boundingSphere = bounds;
@@ -207,7 +235,8 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
         target += MATRIX_ELEMENTS;
       }
       captured[slot] = 1;
-      palette.addLayerUpdate(slot);
+      unsent[slot] = 1;
+      anyUnsent = true;
       capturedThisFrame++;
     },
 
@@ -247,8 +276,6 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
     },
 
     endFrame(): void {
-      if (capturedThisFrame > 0) palette.needsUpdate = true;
-
       const halfX = (maxX - minX) / 2;
       const halfY = (maxY - minY) / 2;
       const halfZ = (maxZ - minZ) / 2;

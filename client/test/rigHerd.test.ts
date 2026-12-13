@@ -16,9 +16,12 @@ import { createRigHerd } from '../src/render/rigHerd.ts';
 
 const MATRIX_ELEMENTS = 16;
 
+// RGBA float32 palette texels.
+const RGBA_BYTES_PER_TEXEL = 16;
+
 const PLACEMENT_EPSILON = 1e-6;
 
-function bakeTestRig(): RigBlueprint {
+function bakeTestRig(splitSurfaces = false): RigBlueprint {
   const root = new Group();
   const body = new Mesh(new BoxGeometry(0.4, 0.4, 0.4), new MeshLambertMaterial({ color: 0x88aa66 }));
   root.add(body);
@@ -26,7 +29,10 @@ function bakeTestRig(): RigBlueprint {
   const joint = new Group();
   joint.position.set(0, 0.4, 0);
   root.add(joint);
-  const limb = new Mesh(new BoxGeometry(0.1, 0.4, 0.1), new MeshLambertMaterial({ color: 0x6d5334 }));
+  const limb = new Mesh(
+    new BoxGeometry(0.1, 0.4, 0.1),
+    new MeshLambertMaterial({ color: 0x6d5334, flatShading: splitSurfaces }),
+  );
   limb.position.set(0, 0.2, 0);
   joint.add(limb);
 
@@ -46,6 +52,13 @@ function paletteOf(herd: ReturnType<typeof createRigHerd>): DataArrayTexture {
   if (!(palette instanceof DataArrayTexture)) throw new Error('the herd exposed no pose palette');
   return palette;
 }
+
+// Calls each surface's draw hook the way three's renderObject does.
+function drawHerd(herd: ReturnType<typeof createRigHerd>, renderer: unknown): void {
+  for (const mesh of herd.meshes) (mesh.onBeforeRender as (renderer: unknown) => void)(renderer);
+}
+
+const WEBGL_RENDERER = { backend: {} };
 
 describe('placeMatrix', () => {
   it('carries a transform place() has no arguments for', () => {
@@ -194,6 +207,7 @@ describe('staticPoses', () => {
       if (capture !== null && herd.needsPose(capture)) herd.capturePose(capture);
       herd.placeMatrix(0, new Matrix4(), 1);
       herd.endFrame();
+      drawHerd(herd, WEBGL_RENDERER);
       return palette.version;
     };
 
@@ -376,6 +390,121 @@ describe('drivenJoints', () => {
     expect(paletteOf(herd).image.width).toBe(blueprint.jointCount * MATRIX_TEXELS);
     expect(blueprint.surfaces[0]!.geometry.getAttribute('rigPoseColumn')).toBeUndefined();
 
+    herd.dispose();
+  });
+});
+
+interface LayerWrite {
+  readonly layer: number;
+  readonly layers: number;
+  readonly offset: number;
+  readonly bytesPerRow: number;
+  readonly rowsPerImage: number;
+}
+
+// A WebGPU renderer whose palette texture three has, or has not yet, created.
+function webGpuRenderer(palette: DataArrayTexture, state: { initialized: boolean }) {
+  const writes: LayerWrite[] = [];
+  const gpuTexture = {
+    format: 'rgba32float',
+    width: palette.image.width,
+    height: palette.image.height,
+    depthOrArrayLayers: palette.image.depth,
+  };
+  const queue = {
+    writeTexture(
+      destination: { origin: { z: number } },
+      data: unknown,
+      layout: { offset: number; bytesPerRow: number; rowsPerImage: number },
+      size: { depthOrArrayLayers: number },
+    ): void {
+      expect(data).toBe(palette.image.data!.buffer);
+      writes.push({
+        layer: destination.origin.z,
+        layers: size.depthOrArrayLayers,
+        offset: layout.offset,
+        bytesPerRow: layout.bytesPerRow,
+        rowsPerImage: layout.rowsPerImage,
+      });
+    },
+  };
+  const backend = {
+    isWebGPUBackend: true,
+    device: { queue },
+    get: () => ({ texture: gpuTexture, initialized: state.initialized }),
+  };
+  return { renderer: { backend }, writes };
+}
+
+describe('pose palette upload', () => {
+  const POSE_SLOTS = 8;
+
+  function captureFrame(herd: ReturnType<typeof createRigHerd>, slots: readonly number[]): void {
+    herd.beginFrame();
+    for (const slot of slots) herd.capturePose(slot);
+    herd.placeMatrix(0, new Matrix4(), 1);
+    herd.endFrame();
+  }
+
+  it('writes each run of adjacent captured layers once, on draw, across every surface', () => {
+    const herd = createRigHerd(bakeTestRig(true), { capacity: 1, poseSlots: POSE_SLOTS });
+    expect(herd.meshes).toHaveLength(2);
+    const palette = paletteOf(herd);
+    const { renderer, writes } = webGpuRenderer(palette, { initialized: true });
+    const layerBytes = palette.image.width * RGBA_BYTES_PER_TEXEL;
+
+    captureFrame(herd, [5, 1, 3, 2]);
+    expect(writes).toEqual([]);
+    drawHerd(herd, renderer);
+    drawHerd(herd, renderer);
+
+    expect(writes).toEqual([
+      { layer: 1, layers: 3, offset: layerBytes, bytesPerRow: layerBytes, rowsPerImage: 1 },
+      { layer: 5, layers: 1, offset: 5 * layerBytes, bytesPerRow: layerBytes, rowsPerImage: 1 },
+    ]);
+    expect(palette.version).toBe(0);
+    expect(palette.layerUpdates.size).toBe(0);
+    herd.dispose();
+  });
+
+  it('keeps captured slots across frames the herd is not drawn', () => {
+    const herd = createRigHerd(bakeTestRig(), { capacity: 1, poseSlots: POSE_SLOTS });
+    const palette = paletteOf(herd);
+    const { renderer, writes } = webGpuRenderer(palette, { initialized: true });
+
+    captureFrame(herd, [4]);
+    captureFrame(herd, [6]);
+    captureFrame(herd, [5]);
+    drawHerd(herd, renderer);
+
+    expect(writes.map(({ layer, layers }) => [layer, layers])).toEqual([[4, 3]]);
+    herd.dispose();
+  });
+
+  it('hands slots to three until it has created the texture, then writes directly', () => {
+    const herd = createRigHerd(bakeTestRig(), { capacity: 1, poseSlots: POSE_SLOTS });
+    const palette = paletteOf(herd);
+    const state = { initialized: false };
+    const { renderer, writes } = webGpuRenderer(palette, state);
+
+    captureFrame(herd, [0, 2]);
+    drawHerd(herd, renderer);
+    expect(writes).toEqual([]);
+    expect(palette.version).toBe(1);
+    expect(palette.layerUpdates).toEqual(new Set([0, 2]));
+
+    // A later slot joins the pending native upload.
+    state.initialized = true;
+    captureFrame(herd, [3]);
+    drawHerd(herd, renderer);
+    expect(writes).toEqual([]);
+    expect(palette.layerUpdates).toEqual(new Set([0, 2, 3]));
+
+    palette.clearLayerUpdates();
+    captureFrame(herd, [7]);
+    drawHerd(herd, renderer);
+    expect(writes.map(({ layer, layers }) => [layer, layers])).toEqual([[7, 1]]);
+    expect(palette.version).toBe(2);
     herd.dispose();
   });
 });
