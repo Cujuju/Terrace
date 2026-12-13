@@ -24,6 +24,12 @@ export interface TerrainChangeListener {
   notifyTerrainChanged(diff: readonly CellDiff[], sculptorToken?: string): void;
 }
 
+/** The session whose validated intent made a diff, and that intent's own client seq. */
+export interface DiffOrigin {
+  readonly playerId: string;
+  readonly seq: number;
+}
+
 /** An edit on a chunk's rim moves its neighbour's mesh seam, so a resync overshoots by one chunk. */
 export const MESH_SEAM_HALO_CHUNKS = 1;
 
@@ -39,11 +45,12 @@ export function applyServerSculpt(
   options?: SculptOptions,
   sculptorToken?: string,
   pluginConstraint?: { readonly canWrite?: (x: number, y: number) => boolean },
+  origin?: DiffOrigin,
 ): CellDiff[] {
   const diff = timePhase('sculpt.relax', () => pluginConstraint !== undefined
     ? world.applyPluginSculpt(x, y, radius, amount, options ?? {}, pluginConstraint.canWrite)
     : world.applySculpt(x, y, radius, amount, options));
-  return announceSculpt(world, listener, diff, sculptorToken);
+  return announceSculpt(world, listener, diff, sculptorToken, origin);
 }
 
 export function applyServerSculptBatch(
@@ -63,11 +70,12 @@ function announceSculpt(
   listener: TerrainChangeListener,
   diff: CellDiff[],
   sculptorToken?: string,
+  origin?: DiffOrigin,
 ): CellDiff[] {
   if (diff.length === 0) return diff;
 
   timePhase('sculpt.broadcast', () => {
-    broadcastDiff(world, diff);
+    broadcastDiff(world, diff, origin);
   });
 
   timePhase('sculpt.listeners', () => {
@@ -80,7 +88,7 @@ function announceSculpt(
  * One viewer's failed send is that viewer's problem: the others still get the
  * diff, and the one that failed gets the authoritative chunks instead.
  */
-function broadcastDiff(world: World, diff: readonly CellDiff[]): void {
+function broadcastDiff(world: World, diff: readonly CellDiff[], origin?: DiffOrigin): void {
   let shares: ViewerDiff[];
   try {
     shares = partitionDiffByViewer(world, diff);
@@ -93,7 +101,12 @@ function broadcastDiff(world: World, diff: readonly CellDiff[]): void {
   const stranded: string[] = [];
   for (const { playerId, cells } of shares) {
     try {
-      world.sendTo(playerId, { type: 'terrainDiff', cells });
+      world.sendTo(
+        playerId,
+        origin !== undefined && origin.playerId === playerId
+          ? { type: 'terrainDiff', cells, seq: origin.seq }
+          : { type: 'terrainDiff', cells },
+      );
     } catch (error) {
       noteDiffSendFailure(error);
       stranded.push(playerId);

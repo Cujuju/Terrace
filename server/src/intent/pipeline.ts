@@ -126,6 +126,9 @@ export function handleSculptIntent(
     amount,
     sculptOptionsOf(effective),
     player.token,
+    undefined,
+    // The client's seq names its held prediction, not the plugin-rewritten edit.
+    intent.seq === undefined ? undefined : { playerId: player.id, seq: intent.seq },
   );
 
   interceptors.notifyIntentApplied(

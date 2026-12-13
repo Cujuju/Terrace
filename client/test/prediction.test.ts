@@ -9,9 +9,11 @@ import {
   applySculpt,
   bandLevelHeight,
   bandOf,
+  cellIndex,
   chunkIndex,
   createHeightmap,
   heightAt,
+  packColumnSpans,
   sculptOptionsOf,
   sculptReachCells,
   type CellDiff,
@@ -802,5 +804,136 @@ describe('a prediction is guarded by the whole reach, not a one-cell halo', () =
     expect(store.ghostSeqs()).toEqual([]);
     expect(store.pendingCount()).toBe(1);
     expect(dirty.size).toBeGreaterThan(0);
+  });
+});
+
+const CARVE_FLOOR_BAND = 5;
+const CARVE_WALL_BAND = 10;
+const CARVE_WALL_X = 24;
+/** The first band above the floor: open to the riser face, buried under the wall top. */
+const CARVE_SPAN_BAND = CARVE_FLOOR_BAND + 1;
+
+function wallHeightAt(x: number): number {
+  return BAND_HEIGHT * (x >= CARVE_WALL_X ? CARVE_WALL_BAND : CARVE_FLOOR_BAND);
+}
+
+function wallChunks(): ChunkPayload[] {
+  const out: ChunkPayload[] = [];
+  for (let cy = 0; cy < WORLD / CHUNK_SIZE; cy++) {
+    for (let cx = 0; cx < WORLD / CHUNK_SIZE; cx++) {
+      const heights = new Array<number>(CELLS_PER_CHUNK);
+      for (let ly = 0; ly < CHUNK_SIZE; ly++) {
+        for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+          heights[ly * CHUNK_SIZE + lx] = wallHeightAt(cx * CHUNK_SIZE + lx);
+        }
+      }
+      out.push({ cx, cy, heights });
+    }
+  }
+  return out;
+}
+
+function wallServer(): Heightmap {
+  const map = createHeightmap(WORLD);
+  for (let y = 0; y < WORLD; y++) {
+    for (let x = 0; x < WORLD; x++) map.cells[cellIndex(map, x, y)] = wallHeightAt(x);
+  }
+  return map;
+}
+
+function carveIntoWall(seq: number): SculptIntent {
+  return {
+    type: 'sculpt',
+    x: CARVE_WALL_X,
+    y: CENTRE.y,
+    radius: MIN_BRUSH_RADIUS,
+    dir: -1,
+    tool: 'carve',
+    spanBand: CARVE_SPAN_BAND,
+    seq,
+  };
+}
+
+describe('a seq-tagged diff retires its own prediction (#567, #568)', () => {
+  it('retires a layered prediction the untagged path keeps replaying', () => {
+    const intent = carveIntoWall(1);
+    const server = wallServer();
+    const diff = serverSculpt(server, intent);
+    expect(diff.cells.length).toBeGreaterThan(0);
+
+    const untagged = createClient(wallChunks());
+    untagged.store.predict(intent, 0);
+    expect(untagged.mirror.map.columnSpans.size).toBeGreaterThan(0);
+    untagged.store.applyCellDiff(diff, 10);
+    expect(untagged.store.pendingCount()).toBe(1);
+
+    const tagged = createClient(wallChunks());
+    tagged.store.predict(intent, 0);
+    tagged.store.applyCellDiff({ ...diff, seq: intent.seq }, 10);
+
+    expect(tagged.store.pendingCount()).toBe(0);
+    expect(tagged.mirror.map.cells).toEqual(server.cells);
+    expect(packColumnSpans(tagged.mirror.map, intent.x, intent.y)).toEqual(
+      packColumnSpans(server, intent.x, intent.y),
+    );
+  });
+
+  it('leaves nothing for the ack to restore or replay', () => {
+    const intent = carveIntoWall(1);
+    const server = wallServer();
+    const diff = serverSculpt(server, intent);
+    const { mirror, store } = createClient(wallChunks());
+    store.predict(intent, 0);
+    store.applyCellDiff({ ...diff, seq: intent.seq }, 10);
+    const settled = Int16Array.from(mirror.map.cells);
+    const settledSpans = packColumnSpans(mirror.map, intent.x, intent.y);
+
+    expect(store.resolveSeq(1).size).toBe(0);
+    expect(store.pendingCount()).toBe(0);
+    expect(mirror.map.cells).toEqual(settled);
+    expect(packColumnSpans(mirror.map, intent.x, intent.y)).toEqual(settledSpans);
+  });
+
+  it('retires only the matching seq and replays the survivors on the new truth', () => {
+    const { mirror, store } = createClient();
+    const server = createHeightmap(WORLD);
+    const ours: SculptIntent = { ...raise(), seq: 1 };
+    const later: SculptIntent = { ...raise(CENTRE.x + 12), seq: 2 };
+    store.predict(ours, 0);
+    store.predict(later, 0);
+
+    // A plugin rewrite: the value heuristic cannot recognise it, only the seq can.
+    const rewritten = serverSculpt(server, { ...ours, x: CENTRE.x + 2 });
+    store.applyCellDiff({ ...rewritten, seq: ours.seq }, 10);
+
+    const expected = createHeightmap(WORLD);
+    expected.cells.set(server.cells);
+    serverSculpt(expected, later);
+    expect(store.pendingCount()).toBe(1);
+    expect(mirror.map.cells).toEqual(expected.cells);
+    expect(store.authoritativeHeightAt(CENTRE.x + 2, CENTRE.y)).toBe(
+      heightAt(server, CENTRE.x + 2, CENTRE.y),
+    );
+
+    expect(store.resolveSeq(1).size).toBe(0);
+    expect(store.pendingCount()).toBe(1);
+    expect(mirror.map.cells).toEqual(expected.cells);
+
+    store.applyCellDiff({ ...serverSculpt(server, later), seq: later.seq }, 20);
+    expect(store.resolveSeq(2).size).toBe(0);
+    expect(store.pendingCount()).toBe(0);
+    expect(mirror.map.cells).toEqual(server.cells);
+  });
+
+  it('keeps a seq-less prediction and an unmatched seq when the tag names another', () => {
+    const { store } = createClient();
+    const server = createHeightmap(WORLD);
+    store.predict(raise(), 0);
+    store.predict({ ...raise(CENTRE.x + 12), seq: 2 }, 0);
+
+    const elsewhere = serverSculpt(server, raise(CENTRE.x, CENTRE.y + 12));
+    store.applyCellDiff({ ...elsewhere, seq: 99 }, 10);
+
+    expect(store.pendingCount()).toBe(2);
   });
 });

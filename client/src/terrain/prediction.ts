@@ -124,9 +124,14 @@ export function createPredictionStore(mirror: TerrainMirror): PredictionStore {
     return comparable > 0;
   };
 
+  /**
+   * `answeredSeq` names a prediction the authoritative change already carries;
+   * it is retired here so it is never replayed over its own result.
+   */
   const reconcile = (
     mutate: (m: TerrainMirror) => Set<number>,
     nowMs: number,
+    answeredSeq?: number,
   ): Set<number> => {
     const dirty = new Set<number>();
 
@@ -136,7 +141,10 @@ export function createPredictionStore(mirror: TerrainMirror): PredictionStore {
     ledger.commit();
 
     pending = pending.filter(
-      (p) => !isConfirmed(p) && nowMs - p.createdAtMs < PREDICTION_TTL_MS,
+      (p) =>
+        (answeredSeq === undefined || p.intent.seq !== answeredSeq) &&
+        !isConfirmed(p) &&
+        nowMs - p.createdAtMs < PREDICTION_TTL_MS,
     );
     ghosts.prune(nowMs);
     replayPending();
@@ -205,7 +213,9 @@ export function createPredictionStore(mirror: TerrainMirror): PredictionStore {
     },
 
     applyCellDiff(msg: TerrainDiffMessage, nowMs: number): Set<number> {
-      return reconcile((m) => applyTerrainDiff(m, msg, ledger.noteCell), nowMs);
+      const answeredSeq =
+        msg.seq !== undefined && Number.isSafeInteger(msg.seq) ? msg.seq : undefined;
+      return reconcile((m) => applyTerrainDiff(m, msg, ledger.noteCell), nowMs, answeredSeq);
     },
 
     resolveSeq(seq: number): Set<number> {

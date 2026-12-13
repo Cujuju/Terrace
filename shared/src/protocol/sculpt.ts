@@ -166,6 +166,11 @@ export interface SculptAppliedMessage {
 export interface TerrainDiffMessage {
   type: 'terrainDiff';
   cells: CellDiff[];
+  /**
+   * The originating client's own intent seq, on that session's share only.
+   * Absent for every other viewer, plugin edits and seq-less intents.
+   */
+  seq?: number;
 }
 
 export function validateSculptIntent(
