@@ -1,6 +1,6 @@
-import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Ray, Vector3 } from 'three';
+import { CylinderGeometry, Float32BufferAttribute, Vector3 } from 'three';
 
-function append(prim, mesh, swatch, shades) {
+function append(prim, mesh, swatch) {
   const position = prim.getAttribute('POSITION');
   const start = position.getCount();
   const uv = new Float32BufferAttribute(new Float32Array(mesh.attributes.position.count * 2), 2);
@@ -18,10 +18,6 @@ function append(prim, mesh, swatch, shades) {
   }
   const index = prim.getIndices();
   index.setArray(Uint16Array.from([...index.getArray(), ...Array.from(mesh.index.array, (i) => i + start)]));
-  if (shades) {
-    const colors = prim.getAttribute('COLOR_0');
-    colors.setArray(Float32Array.from([...colors.getArray(), ...shades]));
-  }
 }
 
 // The sheet leads from each clew to the aft rail. The backstays run outside the sail to the same station.
@@ -48,91 +44,6 @@ export function rigging(mast, sail) {
       append(mast, line, ropeSwatch);
     }
   }
-}
-
-// Pick the actual roof slope in each export. A small projecting gable gives the attic window depth.
-export function dormers(doc, prim, id) {
-  const attic = {
-    'stone-cottage': [0.132],
-    'timber-house': [0.072],
-    'renaissance-workshop': [-0.14, 0.14],
-  }[id];
-  if (!attic) return;
-  const pos = prim.getAttribute('POSITION'),
-    tex = prim.getAttribute('TEXCOORD_0');
-  const index = prim.getIndices().getArray();
-  const alongX = id === 'timber-house';
-  const local = (x, y, z) => (alongX ? [z, y, -x] : [x, y, z]);
-  const halfSpan = pos.getMax([])[alongX ? 2 : 0];
-  prim.setAttribute(
-    'COLOR_0',
-    doc
-      .createAccessor()
-      .setBuffer(pos.getBuffer())
-      .setType('VEC3')
-      .setArray(new Float32Array(pos.getCount() * 3).fill(1)),
-  );
-  function hit(x, z) {
-    const ray = new Ray(new Vector3(...local(x, pos.getMax([])[1] + 1, z)), new Vector3(0, -1, 0));
-    let y = -Infinity,
-      sample;
-    for (let i = 0; i < index.length; i += 3) {
-      const corners = Array.from(index.subarray(i, i + 3), (j) => new Vector3().fromArray(pos.getElement(j, [])));
-      const p = ray.intersectTriangle(...corners, false, new Vector3());
-      if (!p || p.y <= y) continue;
-      y = p.y;
-      sample = [0, 1].map(
-        (k) =>
-          (tex.getElement(index[i], [])[k] +
-            tex.getElement(index[i + 1], [])[k] +
-            tex.getElement(index[i + 2], [])[k]) /
-          3,
-      );
-    }
-    if (!sample) throw Error('Missing roof on ' + id);
-    return { y, sample };
-  }
-  for (const sign of [-1, 1])
-    for (const z of attic) {
-      const x = halfSpan * 0.7,
-        back = halfSpan * 0.15;
-      const { y, sample } = hit(sign * x, z);
-      const rise = (hit(sign * back, z).y - y) * 0.87;
-      if (rise <= 0) throw Error('Expected a rising roof on ' + id);
-      const width = halfSpan * 0.144;
-      const points = [],
-        colors = [],
-        indices = [];
-      const v = (depth, up, across) =>
-        local(sign * (x - depth * (x - back)), y + up * rise, z + sign * width * across);
-      const wall = [0.8, 0.68, 0.54],
-        slate = [0.53, 0.56, 0.64],
-        glass = [0.036, 0.06, 0.078];
-      function face(tint, ...vertices) {
-        const i = points.length / 3;
-        for (const vertex of vertices) {
-          points.push(...vertex);
-          colors.push(...tint);
-        }
-        indices.push(i, i + 1, i + 2);
-        if (vertices.length === 4) indices.push(i, i + 2, i + 3);
-      }
-      face(wall, v(0, -0.14, 1), v(0, -0.14, -1), v(0, 0.61, -1), v(0, 0.61, 1));
-      face(wall, v(0, 0.61, 1), v(0, 0.61, -1), v(0, 1, 0));
-      for (const s of [-1, 1]) {
-        const side = [v(0, -0.14, s), v(0, 0.61, s), v(1, 0.61, s), v(1, -0.14, s)];
-        const roof = [v(-0.08, 0.56, s * 1.13), v(-0.08, 1, 0), v(1, 1, 0), v(1, 0.56, s * 1.13)];
-        face(wall, ...(s > 0 ? side : side.reverse()));
-        face(slate, ...(s > 0 ? roof : roof.reverse()));
-        const a = s > 0 ? 0.69 : -0.075,
-          b = s > 0 ? 0.075 : -0.69;
-        face(glass, v(-0.007, 0.09, a), v(-0.007, 0.09, b), v(-0.007, 0.55, b), v(-0.007, 0.55, a));
-      }
-      const dormer = new BufferGeometry().setIndex(indices);
-      dormer.setAttribute('position', new Float32BufferAttribute(points, 3));
-      dormer.computeVertexNormals();
-      append(prim, dormer, sample, colors);
-    }
 }
 
 // A projecting rubbing strake follows the skiff's existing sheer line, including the rising stem.

@@ -1,13 +1,10 @@
 // Offline pass on the packed exports. Source and output mirror the repository directory layout.
 import { createRequire } from 'node:module';
-import { mkdirSync, readdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix3, Matrix4, Vector3 } from 'three';
 import { occlusion } from '../../plugins/wildlife/tools/occlusion.mjs';
-import { baseModelOf } from '../../plugins/structures/buildingKinds.ts';
-import { sharedMaterialDigest } from '../../scripts/pack-plain-buildings.mjs';
-import { cockpitPosts, dormers, gunwales, rigging } from './modelJoinery.mjs';
-import { templeMesh } from './templeMesh.mjs';
+import { cockpitPosts, gunwales, rigging } from './modelJoinery.mjs';
 import { canopy, cutSail, fairPlanking, finishBoat, finishSaucer, skiffWood } from './modelDetails.mjs';
 
 const cli = createRequire(import.meta.resolve('@gltf-transform/cli'));
@@ -112,7 +109,7 @@ function paint(doc, id, pieces) {
     normals = [],
     colors = [],
     faces = [];
-  const building = (pieces.length === 1 && id !== 'skiff') || id === 'flipper-shrimp';
+  const building = id === 'durands' || id === 'flipper-shrimp';
   const saucer = id.startsWith('saucer-');
   const spans = [];
   for (const { node, prim } of pieces) {
@@ -187,27 +184,18 @@ function paint(doc, id, pieces) {
 }
 
 async function finish(path) {
-  const id = basename(path, '.glb'),
-    base = baseModelOf(id);
+  const id = basename(path, '.glb');
   const doc = await io.read(join(source, path));
   doc.setLogger(new Logger(Logger.Verbosity.WARN));
   const root = doc.getRoot(),
     extras = root.getExtras();
   if (extras.finishedModel) throw Error('Already finished ' + path);
-  if (id !== base) {
-    const sibling = join(dirname(path), base + '.glb');
-    if (extras.sharedMaterialSha256 !== sharedMaterialDigest(join(source, sibling)))
-      throw Error('Stale plain material ' + id);
-    extras.sharedMaterialSha256 = sharedMaterialDigest(join(output, sibling));
-  }
   root.setExtras({ ...extras, finishedModel: true });
   const pieces = root
     .listNodes()
     .flatMap((node) => (node.getMesh()?.listPrimitives() ?? []).map((prim) => ({ node, prim })));
   for (const { node, prim } of pieces) {
     const name = node.getName();
-    dormers(doc, prim, id);
-    if (id === 'temple') templeMesh(doc, prim, basename(dirname(path)) === 'low');
     if (id === 'apache' && name === 'fuselage') {
       simplify(prim, 0.9, 0.001);
       cockpitPosts(prim);
@@ -248,11 +236,8 @@ for (const name of [
 ])
   await finish(join('plugins', name));
 await finish('client/src/assets/apache/apache.glb');
-for (const plugin of ['structures', 'temples'])
-  for (const quality of ['low', 'original']) {
-    const dir = join('plugins', plugin, 'client/assets/authored', quality);
-    // Base materials must be written before the matching plain geometry.
-    const names = readdirSync(join(source, dir)).filter((name) => name.endsWith('.glb'));
-    names.sort((a, b) => Number(a.endsWith('-plain.glb')) - Number(b.endsWith('-plain.glb')));
-    for (const name of names) await finish(join(dir, name));
+for (const quality of ['low', 'original']) {
+  for (const name of ['durands.glb', 'flipper-shrimp.glb']) {
+    await finish(join('plugins/structures/client/assets/authored', quality, name));
   }
+}
