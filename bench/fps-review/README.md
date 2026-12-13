@@ -56,9 +56,9 @@ Counts apply to `wildlife:entities` broadcasts every two ticks. Animals can be o
 
 With permission to run the client, use `pnpm --filter @terrace/client dev` and open the printed localhost URL with `?replay`. Select the local JSON file. This dev-only page never joins a room. It uses the normal terrain, plugin and renderer paths, ignores saved camera poses and disables canvas input and camera controls. Match display size, graphics settings, browser and adapter. Leave the HUD settings alone during capture.
 
-Replay loads plugins with asynchronous preloads in discovery order before the first draw. It waits for terrain, due river work and shader warmup. It evaluates the initial pose once, then advances six logical frames per 10 Hz tick at 1/60 s each. Draws while waiting do not step plugin animations. River throttling, terrain quiet time, sky updates and mana regeneration use the replay clock.
+Replay loads plugins with asynchronous preloads in discovery order before the first draw. It waits for terrain, due river work and shader warmup. It evaluates the initial pose once, then advances six logical frames per 10 Hz tick at 1/60 s each. Draws while waiting do not step plugin animations. Replay applies each completed terrain batch in chunk order and runs terrain compaction once per logical frame. River throttling, terrain quiet time, sky updates and mana regeneration use the replay clock.
 
-The host measures plugin costs but disables time-based frame skips during replay. This can increase work relative to a live session under load. At each tick boundary the report records the camera, buffer size, MSAA, renderer backend, mesher, draw calls, triangles and programs. After the console reports completion, save the result in the same tab.
+The host measures plugin costs but disables time-based frame skips during replay. This can increase work relative to a live session under load. At each tick boundary the report records the camera, buffer size, MSAA, renderer backend, mesher, draw calls, triangles, lines, points and programs. After the console reports completion, save the result in the same tab.
 
 ```js
 sessionStorage.setItem('terraceReplayA', JSON.stringify(__terraceReplay.result))

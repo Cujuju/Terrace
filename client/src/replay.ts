@@ -60,9 +60,9 @@ function deliver(options: ConnectionOptions, message: ReplayMessage): void {
 }
 
 function sample({ camera, controls, renderer }: Viewport, world: World) {
-  const { drawCalls, triangles } = renderer.info.render;
+  const { drawCalls, triangles, lines, points } = renderer.info.render;
   return {
-    backend: rendererBackendName(renderer), drawCalls, triangles,
+    backend: rendererBackendName(renderer), drawCalls, triangles, lines, points,
     programs: renderer.info.memory.programs, mesher: world.terrainMesherActive(),
     width: renderer.domElement.width, height: renderer.domElement.height, samples: renderer.samples,
     position: camera.position.toArray(), target: controls.target.toArray(),

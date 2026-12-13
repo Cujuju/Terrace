@@ -503,6 +503,7 @@ export function createTerrainMeshes(
   const ready: ChunkAnswer[] = [];
 
   const retry = new Set<number>();
+  const pendingCount = () => pending.size + inFlight.size + ready.length + retry.size;
 
   const SPLICE_SAMPLE_WINDOW = 64;
   const spliceMs: number[] = [];
@@ -555,6 +556,7 @@ export function createTerrainMeshes(
     }
     answerRevisions.set(answer, revision);
     ready.push(answer);
+    if (scheduling?.replay && inFlight.size === 0) ready.sort((a, b) => a.chunkIdx - b.chunkIdx);
   };
 
   const submit = (chunkIdx: number): void => {
@@ -618,7 +620,9 @@ export function createTerrainMeshes(
     let writeMs = 0;
     for (;;) {
 
+      // Replay drains one complete worker batch in chunk order before submitting the next.
       while (
+        (!scheduling?.replay || ready.length === 0) &&
         inFlight.size < buildSource.concurrency &&
         inFlight.size + ready.length < (buildSource.backlogCap ?? CHUNK_ANSWER_BACKLOG_CAP)
       ) {
@@ -627,7 +631,7 @@ export function createTerrainMeshes(
         pending.delete(chunkIdx);
         submit(chunkIdx);
       }
-      if (ready.length === 0) return spliced;
+      if (ready.length === 0 || (scheduling?.replay && inFlight.size > 0)) return spliced;
       const next = ready[0]!;
       const writeCostMs = store.writeCostMs(next);
       if (spliced > 0 && writeMs + writeCostMs > store.frameWriteBudgetMs) return spliced;
@@ -743,10 +747,12 @@ export function createTerrainMeshes(
     }
   };
 
+  let lastMaintenanceMs: number | undefined;
   const stopDraining = scheduling?.onFrame(() => {
+    const replayMs = scheduling.replay?.milliseconds;
     for (const sm of superMeshes.values()) {
       sm.reallocatedThisPass = false;
-      sm.splicedThisPass = false;
+      if (replayMs === undefined) sm.splicedThisPass = false;
     }
     const spliced = drain(CHUNK_SPLICE_FRAME_BUDGET_MS);
     if (
@@ -760,8 +766,15 @@ export function createTerrainMeshes(
       chunksAtQueueEmpty = chunksSpliced;
       markBoot(BOOT_MARKS.terrainQueueEmpty);
     }
-    compact(spliced > 0 ? store.compactStrokeBudgetMs : store.compactIdleBudgetMs);
-    settle();
+    // Compaction changes draw ranges. Waiting for workers must not buy extra maintenance passes.
+    if (replayMs === undefined || (pendingCount() === 0 && replayMs !== lastMaintenanceMs)) {
+      compact(spliced > 0 ? store.compactStrokeBudgetMs : store.compactIdleBudgetMs);
+      settle();
+      lastMaintenanceMs = replayMs;
+      if (replayMs !== undefined) {
+        for (const sm of superMeshes.values()) sm.splicedThisPass = false;
+      }
+    }
     store.commit();
   });
 
@@ -781,9 +794,7 @@ export function createTerrainMeshes(
     },
     flush,
     settle,
-    pendingCount(): number {
-      return pending.size + inFlight.size + ready.length + retry.size;
-    },
+    pendingCount,
     clear,
     pickables(): Mesh[] {
       return Array.from(superMeshes.values(), (sm) => sm.mesh);
