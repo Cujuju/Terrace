@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Group, Mesh, type BufferAttribute } from 'three';
 import { BAND_HEIGHT, cellIndex, chunksPerEdge, computeRiverNetwork } from '@terrace/shared';
 import { createRiverRig, WATER_TILE_FRAME_BUDGET_MS } from '../src/render/riverRig.ts';
-import { flattenRiverNetwork } from '../src/render/water/riverSurface.ts';
+import { EMPTY_RIVER_SURFACE, flattenRiverNetwork } from '../src/render/water/riverSurface.ts';
+import { CELL_WORLD_SIZE } from '../src/config.ts';
 import { createDrawnGround } from '../src/terrain/drawnGround.ts';
 import { createDrawnGroundStore, publishPlannedWorld } from '../src/terrain/drawnGroundStore.ts';
 import { createTerrainMirror } from '../src/terrain/mirror.ts';
@@ -104,5 +105,58 @@ describe('the water-tile drain', () => {
       whole.pump();
     }
     expect(budgeted.triangles()).toEqual(whole.triangles());
+  });
+});
+
+/** riverRig.ts: ring centre lines sweep 0.18 → 0.45 cells per 4.5 s; domes swell over 6 s. */
+const RINGS_PER_SITE = 3;
+const DOME_MID_PROFILE = Math.SQRT1_2;
+/** A quarter swell: two staggered domes reach opposite extremes. */
+const QUARTER_SWELL_SECONDS = 6 / 4;
+const RING_GROWTH_CELLS = ((0.45 - 0.18) * QUARTER_SWELL_SECONDS) / 4.5;
+/** Flat ground past the cone's foot, so each ring keeps its full radius. */
+const FLAT_SPRING_SITES = [{ x: WORLD / 8, y: WORLD / 8 }, { x: (WORLD * 7) / 8, y: WORLD / 8 }];
+const FLOAT32_DIGITS = 3;
+
+describe('the spring animation', () => {
+  it('ripples each first ring and swells staggered domes in opposite directions', () => {
+    const mirror = coneMirror();
+    const sources = Int32Array.from(FLAT_SPRING_SITES, (s) => cellIndex(mirror.map, s.x, s.y));
+    const parent = new Group();
+    let frame: ((dt: number) => void) | null = null;
+    const rig = createRiverRig(parent, (h) => ((frame = h), () => {}), {
+      networkSource: { compute: () => ({ ...EMPTY_RIVER_SURFACE, sources }), dispose: () => {} },
+      now: frozenClock,
+    });
+    const store = createDrawnGroundStore(WORLD);
+    publishPlannedWorld(store, mirror);
+    rig.forceRefresh(mirror, createDrawnGround(mirror, store));
+    frame!(0);
+    // Indexed meshes: rings (inner circle, then outer), then domes (rim, mid ring, apex).
+    const [rings, domes] = parent.children
+      .filter((c): c is Mesh => c instanceof Mesh && c.geometry.getIndex() !== null)
+      .map((m) => m.geometry.getAttribute('position') as BufferAttribute);
+    const ringStride = rings!.count / FLAT_SPRING_SITES.length;
+    const domeStride = domes!.count / FLAT_SPRING_SITES.length;
+    const poseOf = (w: number) => {
+      const outer = w * ringStride + ringStride / RINGS_PER_SITE / 2;
+      const rimY = domes!.getY(w * domeStride);
+      return {
+        ringX: (rings!.getX(w * ringStride) + rings!.getX(outer)) / 2 / CELL_WORLD_SIZE,
+        rimY,
+        midLift: domes!.getY(w * domeStride + (domeStride - 1) / 2) - rimY,
+        apexLift: domes!.getY(w * domeStride + domeStride - 1) - rimY,
+      };
+    };
+    const before = FLAT_SPRING_SITES.map((_, w) => poseOf(w));
+    frame!(QUARTER_SWELL_SECONDS);
+    const after = FLAT_SPRING_SITES.map((_, w) => poseOf(w));
+    for (const [w, pose] of after.entries()) {
+      expect(pose.ringX - before[w]!.ringX).toBeCloseTo(RING_GROWTH_CELLS, FLOAT32_DIGITS);
+      expect(pose.rimY).toBe(before[w]!.rimY);
+      expect(pose.midLift / pose.apexLift).toBeCloseTo(DOME_MID_PROFILE, FLOAT32_DIGITS);
+    }
+    expect(after.map((p, w) => Math.sign(p.apexLift - before[w]!.apexLift))).toEqual([1, -1]);
+    rig.dispose();
   });
 });
