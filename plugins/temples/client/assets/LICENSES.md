@@ -13,6 +13,6 @@ Original work built for Terrace. No downloaded mesh or texture is used.
 
 ## How it is made
 
-Rebuilt in Blender from the first-party procedural temple (`plugins/temples/client/temple.ts`); maps are procedural paint. Build record: `.census/temple/` and `.census/building-kit/README.md`.
+The original stepped temple is archived in `.census/temple/`. The current geometry and paint are authored in `client/scripts/architecture/`.
 
 Concept images for the kit were generated and kept only as references; no generated pixels are used as texture maps.

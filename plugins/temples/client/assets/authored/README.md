@@ -1,7 +1,5 @@
 # Authored temple runtime assets
 
-Original (2048) and low (1024) temple GLBs copied from `E:\Development\Projects\Terrace\.census\temple\`. Both embed three UASTC KTX2 textures with complete mip chains and KHR_texture_basisu. Base colour is sRGB; OpenGL tangent-space normal XYZ and metallic/roughness are linear, without channel swizzle. No Draco or meshopt; geometry matches the PNG GLB exactly.
+The four limestone terraces support a recessed sanctuary with a clay roof. A continuous stair and paired lower portals face +X. Both tiers keep the original ground origin, footprint, apron and height. The crown, beacon and placement ghost remain runtime effects.
 
-The first-party stepped temple was rebuilt and textured in Blender. The census package contains editable sources, maps, reproducible scripts, provenance, validation and finished-model renders. Run `python E:\Development\Projects\Terrace\.census\building-kit\integrate_assets.py` to verify and copy both exports.
-
-The game retains the placement origin, +X entrance, footprint and ground contact. Its celestial crown, placement beacon and legality ghost remain separate runtime effects. The building-quality HUD selection swaps the temple alongside the settlement buildings.
+The temple uses one indexed primitive, one material, an embedded procedural PNG atlas and baked vertex shading. The low tier simplifies the steps, carvings and sun disks. Follow the [settlement rebuild instructions](../../../../structures/client/assets/authored/README.md) with `temple` as the base ID.

@@ -3,7 +3,6 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { baseModelOf } from '../plugins/structures/buildingKinds.ts';
 
-const root = process.argv[2] ?? join(import.meta.dirname, '../plugins/structures/client/assets/authored');
 const GLB_HEADER = 12;
 const CHUNK_HEADER = 8;
 const JSON_START = GLB_HEADER + CHUNK_HEADER;
@@ -37,11 +36,15 @@ function materialDigest({ json, images }) {
   return hash.digest('hex');
 }
 
+export function sourceMaterialDigest(path) {
+  return materialDigest(readModel(path));
+}
+
 function pack(path, source) {
   const model = readModel(path);
   const { file, json, bin, images } = model;
   const packed = !json.materials && !json.images;
-  const digest = materialDigest(readModel(source));
+  const digest = sourceMaterialDigest(source);
   const original = packed ? json.extras?.sharedMaterialSha256 : materialDigest(model);
   if (original !== digest) {
     throw new Error(`Material mismatch at ${path}. Refresh both exports before packing.`);
@@ -81,12 +84,15 @@ function pack(path, source) {
   writeFileSync(path, glb);
 }
 
-for (const quality of ['low', 'original']) {
-  const dir = join(root, quality);
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith('.glb')) continue;
-    const id = name.slice(0, -'.glb'.length);
-    const source = baseModelOf(id);
-    if (source !== id) pack(join(dir, name), join(dir, source + '.glb'));
+if (import.meta.main) {
+  const root = process.argv[2] ?? join(import.meta.dirname, '../plugins/structures/client/assets/authored');
+  for (const quality of ['low', 'original']) {
+    const dir = join(root, quality);
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith('.glb')) continue;
+      const id = name.slice(0, -'.glb'.length);
+      const source = baseModelOf(id);
+      if (source !== id) pack(join(dir, name), join(dir, source + '.glb'));
+    }
   }
 }
