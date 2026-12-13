@@ -3,12 +3,14 @@ import {
   cellsAcross,
   climbWireOf,
   advanceStillness,
+  createRouteBudget,
   newStillness,
   stanceWireOf,
 } from '@terrace/shared';
 import type { ClimbState, Occupant, RouteCell } from '@terrace/shared';
 import { WANDERERS_CAP, hashCell, settlementRace, type PilgrimEntityState } from '../protocol.ts';
 import {
+  PILGRIM_ROUTE_TRIAL_EXPANSIONS,
   PILGRIM_STUCK_SECONDS,
   WalkerIdAllocator,
   advanceWalker,
@@ -38,6 +40,17 @@ export const WANDER_MIN_DISTANCE_CELLS = cellsAcross(8);
 export const WANDER_RANGE_CELLS = cellsAcross(48);
 
 export const WANDERER_VISIT_SECONDS = 10;
+
+/** Full route trials per tick. One measured ~3.6 ms on a 2048² world, so a tick's
+ * dispatch stays near 15 ms and leaves the 100 ms tick to other plugins. */
+export const WANDER_DISPATCH_TRIALS_PER_TICK = 4;
+
+/** Dispatch work per tick, in expansions; destination scans draw on it too. */
+export const WANDER_DISPATCH_POOL = WANDER_DISPATCH_TRIALS_PER_TICK * PILGRIM_ROUTE_TRIAL_EXPANSIONS;
+
+/** A scanned row is one distance test and at most one walkability read; pricing it
+ * as one expansion overstates it and bounds scans by the same pool. */
+const SCAN_ROW_COST = 1;
 
 type WandererLeg = 'outbound' | 'visiting' | 'homebound';
 
@@ -86,12 +99,71 @@ interface SettlementCell {
   readonly age?: number;
 }
 
+/** A home eligible at the roll whose roll passed; rechecked when its turn comes. */
+interface QueuedSender {
+  readonly x: number;
+  readonly y: number;
+  readonly roll: number;
+}
+
+/** The rolled epoch's senders in home order, tried whole across ticks. */
+interface EpochDispatch {
+  readonly senders: readonly QueuedSender[];
+  next: number;
+}
+
+function homeOrder(settlements: ReadonlyArray<SettlementCell>): SettlementCell[] {
+  return [...settlements].sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+/** First index in `ordered` with y >= `y`. */
+function firstRowAtOrAfter(ordered: readonly SettlementCell[], y: number): number {
+  let lo = 0;
+  let hi = ordered.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (ordered[mid].y < y) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** The roll's destination among `ordered[lo, hi)`, the rows within range by y. */
+function pickDestination(
+  ordered: readonly SettlementCell[],
+  lo: number,
+  hi: number,
+  sender: QueuedSender,
+  isWalkable: (cell: SettlementCell) => boolean,
+): SettlementCell | null {
+  const candidates: Array<{ other: SettlementCell; distanceSq: number }> = [];
+  for (let i = lo; i < hi; i++) {
+    const other = ordered[i];
+    const dx = other.x - sender.x;
+    const dy = other.y - sender.y;
+    const distanceSq = dx * dx + dy * dy;
+    if (
+      distanceSq >= WANDER_MIN_DISTANCE_CELLS * WANDER_MIN_DISTANCE_CELLS &&
+      distanceSq <= WANDER_RANGE_CELLS * WANDER_RANGE_CELLS &&
+      isWalkable(other)
+    ) {
+      candidates.push({ other, distanceSq });
+    }
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort(
+    (a, b) => a.distanceSq - b.distanceSq || a.other.y - b.other.y || a.other.x - b.other.x,
+  );
+  return candidates[(sender.roll >>> 8) % candidates.length].other;
+}
+
 export class Wandering {
   private readonly wanderers = new Map<number, Wanderer>();
   private readonly ids: WalkerIdAllocator;
   private readonly dispatchModulus: number;
   private elapsedSeconds = 0;
   private rolledEpoch = -1;
+  private pending: EpochDispatch | null = null;
 
   constructor(ids?: WalkerIdAllocator, dispatchModulus: number = WANDER_DISPATCH_MODULUS) {
     this.ids = ids ?? new WalkerIdAllocator();
@@ -107,10 +179,13 @@ export class Wandering {
     this.elapsedSeconds += dt;
 
     const epoch = Math.floor(this.elapsedSeconds / WANDER_EPOCH_SECONDS);
+    let rolledOrder: SettlementCell[] | null = null;
     if (epoch > this.rolledEpoch) {
       this.rolledEpoch = epoch;
-      this.dispatch(world, settlements, epoch);
+      rolledOrder = homeOrder(settlements);
+      this.pending = this.queueSenders(world, rolledOrder, epoch);
     }
+    if (this.pending !== null) this.dispatch(world, rolledOrder ?? homeOrder(settlements), this.pending);
 
     const own = [...this.wanderers.values()];
     const ownCrowd = walkerOccupants(own);
@@ -166,54 +241,83 @@ export class Wandering {
     }
   }
 
-  private dispatch(
+  /** Queues each distinct home that is established, walkable and free at the roll,
+   * and whose roll passes. A later epoch replaces any unfinished queue. */
+  private queueSenders(
     world: PilgrimWorld,
-    settlements: ReadonlyArray<SettlementCell>,
+    ordered: readonly SettlementCell[],
     epoch: number,
-  ): void {
-    const ordered = [...settlements].sort((a, b) => a.y - b.y || a.x - b.x);
-
-    for (const cell of ordered) {
-      if (this.wanderers.size >= WANDERERS_CAP) break;
-      if (!isEstablished(cell)) continue;
-      if (!isWalkableCell(world, cell.x, cell.y)) continue;
-      if (this.hasWandererFrom(cell.x, cell.y)) continue;
-
+  ): EpochDispatch | null {
+    const senders: QueuedSender[] = [];
+    for (let i = 0; i < ordered.length; ) {
+      const cell = ordered[i];
+      let established = false;
+      for (; i < ordered.length && ordered[i].x === cell.x && ordered[i].y === cell.y; i++) {
+        established ||= isEstablished(ordered[i]);
+      }
       const roll = hashCell(hashCell(cell.x, cell.y) ^ epoch, epoch);
       if (roll % this.dispatchModulus !== 0) continue;
+      if (!established || this.hasWandererFrom(cell.x, cell.y)) continue;
+      if (!isWalkableCell(world, cell.x, cell.y)) continue;
+      senders.push({ x: cell.x, y: cell.y, roll });
+    }
+    return senders.length === 0 ? null : { senders, next: 0 };
+  }
 
-      const candidates = ordered
-        .map((other) => {
-          const dx = other.x - cell.x;
-          const dy = other.y - cell.y;
-          return { other, distanceSq: dx * dx + dy * dy };
-        })
-        .filter(
-          (c) =>
-            c.distanceSq >= WANDER_MIN_DISTANCE_CELLS * WANDER_MIN_DISTANCE_CELLS &&
-            c.distanceSq <= WANDER_RANGE_CELLS * WANDER_RANGE_CELLS &&
-            isWalkableCell(world, c.other.x, c.other.y),
-        )
-        .sort(
-          (a, b) => a.distanceSq - b.distanceSq || a.other.y - b.other.y || a.other.x - b.other.x,
-        );
-      if (candidates.length === 0) continue;
+  /** Tries queued senders against this tick's home-ordered settlements and terrain. A sender
+   * starts only if the pool covers its scan plus a full trial, so no trial is cut. */
+  private dispatch(world: PilgrimWorld, ordered: readonly SettlementCell[], queue: EpochDispatch): void {
+    const keyOf = (cell: { readonly x: number; readonly y: number }) => cell.y * world.worldSize + cell.x;
+    const established = new Set<number>();
+    for (const cell of ordered) if (isEstablished(cell)) established.add(keyOf(cell));
+    const walkable = new Map<number, boolean>();
+    const isWalkable = (cell: { readonly x: number; readonly y: number }): boolean => {
+      const key = keyOf(cell);
+      let known = walkable.get(key);
+      if (known === undefined) {
+        known = isWalkableCell(world, cell.x, cell.y);
+        walkable.set(key, known);
+      }
+      return known;
+    };
+    const pool = createRouteBudget(WANDER_DISPATCH_POOL);
 
-      const destination = candidates[(roll >>> 8) % candidates.length].other;
-      const homeX = cell.x + 0.5;
-      const homeY = cell.y + 0.5;
+    for (; queue.next < queue.senders.length; queue.next++) {
+      if (this.wanderers.size >= WANDERERS_CAP) {
+        queue.next = queue.senders.length;
+        break;
+      }
+      const sender = queue.senders[queue.next];
+      if (!established.has(keyOf(sender))) continue;
+      if (!isWalkable(sender)) continue;
+      if (this.hasWandererFrom(sender.x, sender.y)) continue;
+
+      const lo = firstRowAtOrAfter(ordered, sender.y - WANDER_RANGE_CELLS);
+      const hi = firstRowAtOrAfter(ordered, sender.y + WANDER_RANGE_CELLS + 1);
+      const scanCost = (hi - lo) * SCAN_ROW_COST;
+      // The tick's first sender always runs, so an oversized scan cannot stall the queue.
+      const untouched = pool.remaining === WANDER_DISPATCH_POOL;
+      if (!untouched && pool.remaining < scanCost + PILGRIM_ROUTE_TRIAL_EXPANSIONS) break;
+      pool.remaining -= scanCost;
+
+      const destination = pickDestination(ordered, lo, hi, sender, isWalkable);
+      if (destination === null) continue;
+      const homeX = sender.x + 0.5;
+      const homeY = sender.y + 0.5;
       const goalX = destination.x + 0.5;
       const goalY = destination.y + 0.5;
 
-      const route = planRoute(world, homeX, homeY, goalX, goalY);
+      const trial = createRouteBudget(PILGRIM_ROUTE_TRIAL_EXPANSIONS);
+      const route = planRoute(world, homeX, homeY, goalX, goalY, trial);
+      pool.remaining -= PILGRIM_ROUTE_TRIAL_EXPANSIONS - trial.remaining;
       if (route === null) continue;
 
       const id = this.ids.allocate();
       this.wanderers.set(id, {
         id,
-        race: settlementRace(cell.x, cell.y),
-        homeX: cell.x,
-        homeY: cell.y,
+        race: settlementRace(sender.x, sender.y),
+        homeX: sender.x,
+        homeY: sender.y,
         x: homeX,
         y: homeY,
         heading: Math.atan2(goalY - homeY, goalX - homeX),
@@ -232,6 +336,7 @@ export class Wandering {
         climbCount: 0,
       });
     }
+    if (queue.next >= queue.senders.length) this.pending = null;
   }
 
   private hasWandererFrom(homeX: number, homeY: number): boolean {
@@ -284,5 +389,6 @@ export class Wandering {
     this.wanderers.clear();
     this.elapsedSeconds = 0;
     this.rolledEpoch = -1;
+    this.pending = null;
   }
 }
