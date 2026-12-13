@@ -23,6 +23,35 @@ pnpm replay --compare "$runs/fresh.json"
 - `--compare` reruns the recorded scene, seed, tick count and inputs unless overridden. A difference exits nonzero and identifies the first differing field or tick. `MATCH` covers the SHA-256 of the replay including ordered visible messages, input outcomes, seeded stream positions, and initial and final fingerprints of terrain, spans, masks, clocks and saved plugin data. Build stamps and the live generation are excluded or normalized. Private unsaved state can differ without changing those observations.
 - Use the same revision, plugin set and Node runtime for controls. The simulation clock drives the river cache. Wall-clock timers, multiplayer arrivals, network rate limits, client prediction and persistence I/O during play are outside this workload. Files contain the whole visible message stream and grow with duration. Keep them local.
 
+### Script spawns
+
+Run the [Frostwick script](./replay-spawns.json) for controlled wildlife, an Apache pass and a tornado. Use the [fresh-world script](./replay-fresh.json) for a saucer flyby and a monster at tick 50. That seed has a qualifying lair. Frostwick disables saucers.
+
+```sh
+root="$(git rev-parse --show-toplevel)"
+runs="$(mktemp -d)"
+pnpm replay --inputs "$root/bench/fps-review/replay-spawns.json" --out "$runs/spawns.json"
+pnpm replay --compare "$runs/spawns.json"
+pnpm replay --fresh --seed 2654435761 --inputs "$root/bench/fps-review/replay-fresh.json" --out "$runs/arrival.json"
+pnpm replay --compare "$runs/arrival.json"
+```
+
+A `worldPluginAct` payload takes `plugin`, `action`, `x` and `y`. Omit the admin key. The offline runner invokes the same declared action as the admin panel. Coordinates are nonnegative integer cells. The host clamps them to the map, then the plugin chooses a legal site. Monsters use the best surveyed lair regardless of the coordinates. Schedule them after a survey. An unknown, disabled or refused action stops recording with the tick and reason. Success records the plugin's detail. An arrival can take time to enter view.
+
+| Plugin | Action keys |
+| --- | --- |
+| `monsters` | `kraken`, `cthulhu`, `yeti` |
+| `saucers` | `flyby`, `dogfight` |
+| `apache` | `flyby` |
+| `tornado`, `cyclone`, `rain`, `snow`, `fog`, `thunderstorm` | Same as the plugin name |
+| `fire` | `ignite` |
+| `mudslides` | `slide` |
+| `volcanoes` | `vent`, `erupt` |
+
+The replay-only `wildlife:population` payload maps species names to exact integer counts. Each entry replaces all targets from that tick onward. Omitted species count as zero. The habitat cap is 850 combined across `fish`, `whale`, `deepsea`, `grazer`, `ibex`, `bison`, `ray`, `shark`, `eel`, `angelfish` and `wolf`. Set `bird` separately to zero or 5–18 for one or two flocks.
+
+Counts apply to `wildlife:entities` broadcasts every two ticks. Animals can be outside the camera frustum and birds enter from off-map. The plugin retains eligible survivors and fills losses in the replay player's revealed habitat using normal group placement and body clearance. Failed placement aborts the recording. Movement still runs, while exact counts replace natural turnover, census targets and random flock arrivals. Omit this control for representative ecology and timing measurements. It is unavailable to live clients.
+
 ### Compare rendering separately
 
 With permission to run the client, use `pnpm --filter @terrace/client dev` and open the printed localhost URL with `?replay`. Select the local JSON file. This dev-only page never joins a room. It uses the normal terrain, plugin and renderer paths, ignores saved camera poses and disables camera controls. Keep the pointer off the canvas and match display size, graphics settings, browser and adapter.

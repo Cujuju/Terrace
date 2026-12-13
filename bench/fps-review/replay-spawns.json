@@ -1,0 +1,6 @@
+[
+  { "tick": 1, "type": "wildlife:population", "payload": { "fish": 12, "grazer": 6, "bird": 10 } },
+  { "tick": 10, "type": "worldPluginAct", "payload": { "plugin": "apache", "action": "flyby", "x": 256, "y": 256 } },
+  { "tick": 30, "type": "worldPluginAct", "payload": { "plugin": "tornado", "action": "tornado", "x": 256, "y": 256 } },
+  { "tick": 60, "type": "wildlife:population", "payload": { "fish": 6, "grazer": 12, "bird": 5 } }
+]

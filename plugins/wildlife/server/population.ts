@@ -28,6 +28,7 @@ import {
 } from './census.ts';
 import { reconcileCensus } from './census-index.ts';
 import { randomSigned, wildlifeRandom } from './rng.ts';
+import type { ReplayPopulation } from './replay.ts';
 import { incrementIdentity } from './identity.ts';
 import { type SizeWeights, type SpeciesProfile, profileOf, spawnGroundConstrains } from './species.ts';
 
@@ -250,7 +251,12 @@ function groupSizeClassOf(sizes: readonly WildlifeSizeClass[]): WildlifeSizeClas
   return largest < 0 ? DEFAULT_SIZE_CLASS : sizeClassAt(largest);
 }
 
-function spawnGroup(world: HabitatWorld, species: WildlifeHabitatSpecies, wanted: number): number {
+function spawnGroup(
+  world: HabitatWorld,
+  species: WildlifeHabitatSpecies,
+  wanted: number,
+  visible?: ReplayPopulation['visible'],
+): number {
   const seed = findSpawnCell(world, species);
   if (seed === null) return 0;
 
@@ -266,6 +272,7 @@ function spawnGroup(world: HabitatWorld, species: WildlifeHabitatSpecies, wanted
   for (let n = 0; n < wanted; n++) {
     const x = n === 0 ? seed.x : seed.x + randomSigned(scatter);
     const y = n === 0 ? seed.y : seed.y + randomSigned(scatter);
+    if (visible && !visible(x, y)) continue;
     if (!canSettleAt(world, species, x, y)) continue;
     const size = sizes[n]!;
     const id = nextEntityIdValue();
@@ -472,6 +479,35 @@ export function killEntities(ids: readonly number[]): number {
     killed++;
   }
   return killed;
+}
+
+// The same sampling budget bounds consecutive failed groups when filling sparse habitat.
+export function stockReplayPopulation(world: HabitatWorld, replay: ReplayPopulation): void {
+  const { counts, total, visible } = replay;
+  for (let i = entities.length - 1; i >= 0; i--) {
+    if (!visible(entities[i].x, entities[i].y)) entities.splice(i, 1);
+  }
+  if (targets === counts && entities.length === total) return;
+  targets = counts;
+  credits = [];
+  reconcileToTargets();
+  if (credits.length === 0) return;
+
+  spawnChunks = reconcileCensus(world).chunks.filter(([x, y]) => visible(x * CHUNK_SIZE, y * CHUNK_SIZE));
+  for (const species of WILDLIFE_HABITAT_SPECIES) {
+    let remaining = creditsFor(species);
+    let misses = 0;
+    while (remaining > 0) {
+      const wanted = Math.min(profileOf(species).groupSize, remaining);
+      const created = spawnGroup(world, species, wanted, visible);
+      remaining -= created;
+      misses = created === 0 ? misses + 1 : 0;
+      if (misses >= SPAWN_SAMPLE_ATTEMPTS) {
+        throw new Error(`Could place only ${counts[species] - remaining} of ${counts[species]} ${species} in unlocked habitat`);
+      }
+    }
+  }
+  credits = [];
 }
 
 export function advancePopulation(world: HabitatWorld, dt: number): void {

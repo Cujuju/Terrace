@@ -305,6 +305,16 @@ export class PluginHost implements TerrainChangeListener, ChunkUnlockListener, W
     return this.handlersByType.get(type);
   }
 
+  applyReplayInput(type: string, player: Player, payload: unknown): string | undefined {
+    for (const { loaded: { plugin }, api } of this.entries) {
+      if (!plugin.replayInputs) continue;
+      for (const [key, apply] of Object.entries(plugin.replayInputs)) {
+        if (namespacedMessageType(plugin.name, key) === type) return apply(api, player, payload);
+      }
+    }
+    return undefined;
+  }
+
   invokeAction(
     pluginName: string,
     key: string,

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  chunkHeightsAsCells, REPLAY_FORMAT,
+  chunkHeightsAsCells, REPLAY_FORMAT, validatePluginAction,
   type Replay, type ReplayInput, type ReplayMessage, type ReplayStep,
 } from '@terrace/shared';
 import { DEFAULT_TICK_HZ } from '../config.ts';
@@ -31,12 +31,27 @@ function apply(scene: Scene, input: ReplayInput): string {
   if (input.type === 'sculpt') {
     const outcome = handleSculptIntent({ world, interceptors: host }, PLAYER, input.payload);
     if (outcome.applied) return `applied ${outcome.diff.length} cells`;
-    if (outcome.reason === 'malformed') throw new Error(`Malformed sculpt at tick ${input.tick}`);
+    if (outcome.reason === 'malformed') throw new Error('Malformed sculpt');
     return `denied ${outcome.reason}: ${outcome.detail ?? ''}`;
   }
+  if (input.type === 'worldPluginAct') {
+    const request = validatePluginAction(input.payload);
+    if (!request || (typeof input.payload === 'object' && input.payload && 'key' in input.payload)) {
+      throw new Error('Expected {plugin, action, x, y} without an admin key');
+    }
+    const { plugin, action, x, y } = request;
+    const result = host.invokeAction(plugin, action, { x, y });
+    const label = `${plugin}.${action}`;
+    if (typeof result === 'string') throw new Error(`${label} failed: ${result}`);
+    if (!result.ok) throw new Error(`${label} refused: ${result.detail}`);
+    return `${label} applied: ${result.detail}`;
+  }
+  const payload = structuredClone(input.payload);
+  const control = host.applyReplayInput(input.type, PLAYER, payload);
+  if (control !== undefined) return control;
   const handler = host.handlerFor(input.type);
   if (!handler) throw new Error(`Unknown plugin message: ${input.type}`);
-  handler(PLAYER, structuredClone(input.payload));
+  handler(PLAYER, payload);
   return `delivered ${input.type}`;
 }
 
@@ -77,7 +92,15 @@ export function record(
     for (let tick = 1; tick <= ticks; tick++) {
       messages = [];
       const outcomes: string[] = [];
-      while (inputs[next]?.tick === tick) outcomes.push(apply(simulation, inputs[next++]));
+      while (inputs[next]?.tick === tick) {
+        const input = inputs[next++];
+        try {
+          outcomes.push(apply(simulation, input));
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new Error(`Tick ${tick}, ${input.type}: ${reason}`, { cause: error });
+        }
+      }
       host.tick(1 / DEFAULT_TICK_HZ);
       steps.push({ messages, outcomes, streams: streamStates() });
     }
