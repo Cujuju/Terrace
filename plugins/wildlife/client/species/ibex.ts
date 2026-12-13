@@ -166,6 +166,8 @@ export const buildIbex: SpeciesModelBuilder = (pool) => {
     joints: { rig, head: headPivot, ...legs },
     finish: ibexCoat({ hull, neck, head, muzzle, horns, nose, beard }),
     posesByGait: true,
+    // Walking has no head scan, and this rig has no animated tail.
+    staticGaits: ['walk'],
     animate(joints, seconds, phase, gait) {
       poseAttention(joints, seconds, phase, gait);
       if (gait === 'climb' || gait === 'descend') {

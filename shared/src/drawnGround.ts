@@ -272,27 +272,36 @@ function bandSolidAt(map: Heightmap, qx: number, qz: number, band: number): bool
   const x1 = clampCell(i0 + 1, map.size);
   const z0 = clampCell(j0, map.size);
   const z1 = clampCell(j0 + 1, map.size);
-  const raw = [
-    rawSampleOf(map, x0, z0, band),
-    rawSampleOf(map, x1, z0, band),
-    rawSampleOf(map, x1, z1, band),
-    rawSampleOf(map, x0, z1, band),
-  ];
-  let lowest = Infinity;
-  let highest = -Infinity;
-  for (const h of raw) {
-    const b = drawnBandOfSample(h);
-    if (b < lowest) lowest = b;
-    if (b > highest) highest = b;
-  }
+  const northWest = rawSampleOf(map, x0, z0, band);
+  const northEast = rawSampleOf(map, x1, z0, band);
+  const southEast = rawSampleOf(map, x1, z1, band);
+  const southWest = rawSampleOf(map, x0, z1, band);
+  const bandNW = drawnBandOfSample(northWest);
+  const bandNE = drawnBandOfSample(northEast);
+  const bandSE = drawnBandOfSample(southEast);
+  const bandSW = drawnBandOfSample(southWest);
+  const lowest = Math.min(bandNW, bandNE, bandSE, bandSW);
+  const highest = Math.max(bandNW, bandNE, bandSE, bandSW);
+  const tx = qx - i0 * DRAWN_GROUND_COORD_DENOM;
+  const tz = qz - j0 * DRAWN_GROUND_COORD_DENOM;
   if (highest - lowest <= 1) {
-    return bandOfNumerator(drawnFieldNumerator(map, qx, qz, band)) >= band;
+    // drawnFieldNumerator's blend, from the samples already read.
+    const numerator = drawnCornerNumerator(
+      drawnBandField(northWest, band),
+      drawnBandField(northEast, band),
+      drawnBandField(southWest, band),
+      drawnBandField(southEast, band),
+      tx,
+      tz,
+    );
+    return bandOfNumerator(numerator) >= band;
   }
+  // drawnSquareHoldsBand walks the corners clockwise from north-west.
   return drawnSquareHoldsBand(
-    raw,
+    [northWest, northEast, southEast, southWest],
     band,
-    (qx - i0 * DRAWN_GROUND_COORD_DENOM) / DRAWN_GROUND_COORD_DENOM,
-    (qz - j0 * DRAWN_GROUND_COORD_DENOM) / DRAWN_GROUND_COORD_DENOM,
+    tx / DRAWN_GROUND_COORD_DENOM,
+    tz / DRAWN_GROUND_COORD_DENOM,
   );
 }
 
@@ -307,9 +316,11 @@ export function drawnBandAt(map: Heightmap, x: number, z: number): number {
     return drawnBandOfSample(sampleOf(map, cx, cz, TOP_CEILING_FIELD));
   }
   const top = highestCornerBand(map, qx, qz);
+  // setColumn keeps drawn spans ascending under each top, so lowestDrawnBandNear <= top: a solid top skips its span scan.
+  if (layered && bandSolidAt(map, qx, qz, top)) return top;
   // Every corner covers the lowest corner band, so nothing below it needs a test.
   const lowest = layered ? lowestDrawnBandNear(map, qx, qz) : lowestCornerBand(map, qx, qz);
-  for (let band = top; band > lowest; band--) {
+  for (let band = layered ? top - 1 : top; band > lowest; band--) {
     if (bandSolidAt(map, qx, qz, band)) return band;
   }
   return lowest;

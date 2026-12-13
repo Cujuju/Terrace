@@ -173,6 +173,34 @@ describe('staticPoses', () => {
     herd.dispose();
   });
 
+  it('keeps only captured slots of a static variant across an idle frame', () => {
+    const herd = createRigHerd(bakeTestRig(), {
+      capacity: 2, poseSlots: 8, poseVariants: 3, staticPoseVariants: [1],
+    });
+    const rows = [herd.poseSlotOf(1, 0), herd.poseSlotOf(1, 1), herd.poseSlotOf(1, 2)];
+    herd.beginFrame();
+    expect(rows.map(herd.needsPose)).toEqual([true, true, true]);
+    for (const row of rows) herd.capturePose(row);
+    herd.endFrame();
+    const uploaded = herd.posePalette.version;
+    herd.beginFrame();
+    expect(rows.map(herd.needsPose)).toEqual([true, false, true]);
+    expect(herd.needsPose(herd.poseSlotOf(Math.PI, 1))).toBe(true);
+    herd.placeMatrix(rows[1]!, new Matrix4(), 1);
+    herd.endFrame();
+    expect(herd.posePalette.version).toBe(uploaded);
+    herd.beginFrame();
+    expect(rows.map(herd.needsPose)).toEqual([true, false, true]);
+
+    herd.dispose();
+  });
+
+  it('rejects a static variant the herd would alias onto variant 0', () => {
+    const options = { capacity: 2, poseSlots: 8, poseVariants: 2 };
+    expect(() => createRigHerd(bakeTestRig(), { ...options, staticPoseVariants: [2] })).toThrow(/static variant/);
+    expect(() => createRigHerd(bakeTestRig(), { ...options, staticPoseVariants: [0.5] })).toThrow(/static variant/);
+  });
+
   it('re-asks for every row each frame by default', () => {
     const herd = createRigHerd(bakeTestRig(), { capacity: 2, poseSlots: 8 });
     herd.beginFrame();

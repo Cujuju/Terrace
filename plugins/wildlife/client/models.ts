@@ -167,11 +167,17 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
   function herdFor(
     rig: SpeciesRig,
     posesByGait: boolean = false,
+    staticGaits: readonly MoverGait[] = [],
   ): { herd: RigHerd; joints: Readonly<Record<string, Bone>>; rigRoot: Bone } {
+    // Without per-gait variants every gait shares one band, so a static gait would freeze the rest.
+    if (staticGaits.length > 0 && !posesByGait) {
+      throw new Error('createWildlifeModels: staticGaits needs posesByGait');
+    }
     const herd = createRigHerd(rig.blueprint, {
       capacity: instanceCapacity,
       poseSlots: POSE_SLOTS_PER_HERD,
       poseVariants: posesByGait ? MOVER_GAITS.length : 1,
+      staticPoseVariants: staticGaits.map(moverGaitIndex),
       // animate reaches only the named joints; body tilt only the root.
       drivenJoints: [rig.rootJoint, ...Object.values(rig.jointIndices)],
     });
@@ -214,7 +220,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     const authored = build(speciesPool);
     const posesByGait = authored.posesByGait === true;
     const rig = bakeSpecies(authored);
-    const { herd, joints, rigRoot } = herdFor(rig, posesByGait);
+    const { herd, joints, rigRoot } = herdFor(rig, posesByGait, authored.staticGaits);
     return {
       herd,
       animate(seconds, phase, gait) {
