@@ -185,6 +185,14 @@ function forgetViews(): void {
   interpolator.clear();
 }
 
+// Hidden specimens are never projected, so their matrices go unread. Warmup shows the group
+// before compileAsync updates matrices, which restores Three's normal traversal for that pass.
+class SpecimenGroup extends Group {
+  override updateMatrixWorld(force?: boolean): void {
+    if (this.visible) super.updateMatrixWorld(force);
+  }
+}
+
 // One never-drawn instance per template: each template builds its own materials, and the
 // settle warmup only compiles what the scene already holds.
 function keepSpecimen(kind: MonsterKind, variant: YetiVariant | undefined): void {
@@ -280,7 +288,7 @@ export const clientPlugin: TerraceClientPlugin = {
     requestShaderWarmup = () => {
       ctx.requestShaderWarmup();
     };
-    specimenGroup = new Group();
+    specimenGroup = new SpecimenGroup();
     specimenGroup.name = 'monsters:warm-specimens';
     // Hidden: no draws, no draw budget, and outside the living container.
     specimenGroup.visible = false;
