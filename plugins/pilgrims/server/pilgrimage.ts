@@ -96,12 +96,71 @@ interface CatchmentMemo extends DispatchTarget {
   readonly unroutable: Set<number>;
 }
 
-/** The one dispatch search carried between ticks when the pool runs dry. */
-interface PendingDispatch extends DispatchTarget {
+/** One settled monster and one home cell: the unit dispatch schedules. */
+interface DispatchPair {
   readonly monsterId: number;
   readonly homeX: number;
   readonly homeY: number;
+}
+
+/** The one dispatch search carried between ticks when the pool runs dry. */
+interface PendingDispatch extends DispatchTarget, DispatchPair {
   readonly search: ResumableRouteSearch;
+}
+
+type HomeCell = { readonly x: number; readonly y: number };
+
+interface Candidate {
+  readonly cell: HomeCell;
+  readonly distanceSq: number;
+}
+
+function candidateOf(cell: HomeCell, monster: SettledMonster): Candidate {
+  const dx = cell.x - monster.x;
+  const dy = cell.y - monster.y;
+  return { cell, distanceSq: dx * dx + dy * dy };
+}
+
+/** Nearest first; cell row then column break ties deterministically. */
+function compareCandidates(a: Candidate, b: Candidate): number {
+  return a.distanceSq - b.distanceSq || a.cell.y - b.cell.y || a.cell.x - b.cell.x;
+}
+
+function catchmentCandidates(
+  monster: SettledMonster,
+  settlements: ReadonlyArray<HomeCell>,
+): Candidate[] {
+  return settlements
+    .map((cell) => candidateOf(cell, monster))
+    .filter((c) => c.distanceSq <= PILGRIMAGE_CATCHMENT_CELLS * PILGRIMAGE_CATCHMENT_CELLS)
+    .sort(compareCandidates);
+}
+
+/** Where a dispatch pass enters the pair order; it wraps once back to here. */
+interface ScanStart {
+  readonly monsterIndex: number;
+  readonly home: HomeCell | null;
+  /** Start at `home` itself (resume it) rather than after it (rotate past it). */
+  readonly inclusive: boolean;
+}
+
+const SCAN_FROM_FIRST: ScanStart = { monsterIndex: 0, home: null, inclusive: true };
+
+/** Index of the first candidate at or after the scan start in candidate order. */
+function scanSplit(candidates: readonly Candidate[], monster: SettledMonster, start: ScanStart): number {
+  if (start.home === null) return 0;
+  const anchor = candidateOf(start.home, monster);
+  const index = candidates.findIndex((c) => {
+    const order = compareCandidates(c, anchor);
+    return start.inclusive ? order >= 0 : order > 0;
+  });
+  return index < 0 ? candidates.length : index;
+}
+
+/** One tick's dispatch: the shared pool and the first pair it searched. */
+interface DispatchPass {
+  readonly budget: RouteBudget;
+  firstAttempt: DispatchPair | null;
 }
 
 function sameTarget(a: DispatchTarget, b: DispatchTarget): boolean {
@@ -551,6 +610,9 @@ export class Pilgrimage {
   private readonly ownsIds: boolean;
   private readonly catchmentMemos = new Map<number, CatchmentMemo>();
   private pendingDispatch: PendingDispatch | null = null;
+  /** First pair searched by the last pool-limited pass. Absent a valid pending search,
+   * the next pass starts after it, rotating full first slices. Survives invalidation. */
+  private rotateAfter: DispatchPair | null = null;
   /** The freshwater the memos and pending search were read against. */
   private routeFreshwater: FreshwaterMap | undefined | typeof UNSEEN_FRESHWATER = UNSEEN_FRESHWATER;
 
@@ -669,96 +731,117 @@ export class Pilgrimage {
     settlements: ReadonlyArray<{ readonly x: number; readonly y: number }>,
   ): void {
     this.dropIneligiblePending(world, settledById, settlements);
-    const dispatchBudget = createRouteBudget(PILGRIM_DISPATCH_EXPANSION_POOL);
-    let dispatchAllowanceSpent = false;
-
-    for (const monster of settled) {
-      if (dispatchAllowanceSpent) break;
-      const viewpoint = pickViewpoint(world, monster.x, monster.y);
-      if (viewpoint === null) continue;
-      const target: DispatchTarget = {
-        anchorX: monster.x,
-        anchorY: monster.y,
-        viewpointX: viewpoint.x,
-        viewpointY: viewpoint.y,
-      };
-
-      let memo = this.catchmentMemos.get(monster.monsterId);
-      if (memo !== undefined && !sameTarget(memo, target)) {
-        this.catchmentMemos.delete(monster.monsterId);
-        memo = undefined;
-      }
-
-      const candidates = settlements
-        .map((cell) => {
-          const dx = cell.x - monster.x;
-          const dy = cell.y - monster.y;
-          return { cell, distanceSq: dx * dx + dy * dy };
-        })
-        .filter((c) => c.distanceSq <= PILGRIMAGE_CATCHMENT_CELLS * PILGRIMAGE_CATCHMENT_CELLS)
-        .sort(
-          (a, b) =>
-            a.distanceSq - b.distanceSq ||
-            a.cell.y - b.cell.y ||
-            a.cell.x - b.cell.x,
-        );
-
-      for (const { cell } of candidates) {
-        if (this.pilgrims.size >= PILGRIMS_CAP) break;
-        if (!this.isDispatchableHome(world, monster, cell)) continue;
-
-        const settlementKey = cell.y * SETTLEMENT_KEY_STRIDE + cell.x;
-        if (memo !== undefined && memo.unroutable.has(settlementKey)) continue;
-
-        if (dispatchBudget.remaining <= 0) {
-          dispatchAllowanceSpent = true;
-          break;
-        }
-
-        const homeX = cell.x + 0.5;
-        const homeY = cell.y + 0.5;
-        const search = this.dispatchSearch(world, monster.monsterId, cell, target);
-        const outcome = search.advance(dispatchBudget);
-        if (outcome.status === 'pending') {
-          dispatchAllowanceSpent = true;
-          break;
-        }
-        this.pendingDispatch = null;
-        if (outcome.plan === null) {
-          if (memo === undefined) {
-            memo = { ...target, unroutable: new Set<number>() };
-            this.catchmentMemos.set(monster.monsterId, memo);
-          }
-          memo.unroutable.add(settlementKey);
-          continue;
-        }
-
-        const id = this.ids.allocate();
-        this.pilgrims.set(id, {
-          id,
-          race: settlementRace(cell.x, cell.y),
-          homeX: cell.x,
-          homeY: cell.y,
-          monsterId: monster.monsterId,
-          x: homeX,
-          y: homeY,
-          heading: Math.atan2(viewpoint.y - homeY, viewpoint.x - homeX),
-          leg: 'outbound',
-          goalX: viewpoint.x,
-          goalY: viewpoint.y,
-          lingerSeconds: 0,
-          stuckSeconds: 0,
-          ...newStillness(homeX, homeY),
-          panicSecondsRemaining: 0,
-          panicFromX: 0,
-          panicFromY: 0,
-          route: [...outcome.plan.cells],
-          routeIndex: 0,
-          climb: null,
-          climbCount: 0,
-        });
+    const pass: DispatchPass = {
+      budget: createRouteBudget(PILGRIM_DISPATCH_EXPANSION_POOL),
+      firstAttempt: null,
+    };
+    const start = this.scanStart(settled);
+    // Monster order, entered at `start`, wrapping once back to the start monster's earlier homes.
+    const startMonster = settled[start.monsterIndex];
+    const startCandidates = catchmentCandidates(startMonster, settlements);
+    const split = scanSplit(startCandidates, startMonster, start);
+    let cutShort =
+      split < startCandidates.length &&
+      this.dispatchMonster(world, startMonster, startCandidates, split, startCandidates.length, pass);
+    for (let step = 1; step < settled.length && !cutShort; step++) {
+      const monster = settled[(start.monsterIndex + step) % settled.length];
+      const candidates = catchmentCandidates(monster, settlements);
+      if (candidates.length > 0) {
+        cutShort = this.dispatchMonster(world, monster, candidates, 0, candidates.length, pass);
       }
     }
+    if (!cutShort && split > 0) {
+      cutShort = this.dispatchMonster(world, startMonster, startCandidates, 0, split, pass);
+    }
+    this.rotateAfter = cutShort ? pass.firstAttempt : null;
+  }
+
+  /** The pass starts at a valid pending search, else after the last cut-short pass's first pair. */
+  private scanStart(settled: readonly SettledMonster[]): ScanStart {
+    const pending = this.pendingDispatch;
+    const anchor: DispatchPair | null = pending ?? this.rotateAfter;
+    if (anchor === null) return SCAN_FROM_FIRST;
+    const monsterIndex = settled.findIndex((m) => m.monsterId === anchor.monsterId);
+    if (monsterIndex < 0) return SCAN_FROM_FIRST;
+    return { monsterIndex, home: { x: anchor.homeX, y: anchor.homeY }, inclusive: pending !== null };
+  }
+
+  /** Searches `candidates[from, to)` for one monster; true when the pool ran dry first. */
+  private dispatchMonster(
+    world: PilgrimWorld,
+    monster: SettledMonster,
+    candidates: readonly Candidate[],
+    from: number,
+    to: number,
+    pass: DispatchPass,
+  ): boolean {
+    const viewpoint = pickViewpoint(world, monster.x, monster.y);
+    if (viewpoint === null) return false;
+    const target: DispatchTarget = {
+      anchorX: monster.x,
+      anchorY: monster.y,
+      viewpointX: viewpoint.x,
+      viewpointY: viewpoint.y,
+    };
+
+    let memo = this.catchmentMemos.get(monster.monsterId);
+    if (memo !== undefined && !sameTarget(memo, target)) {
+      this.catchmentMemos.delete(monster.monsterId);
+      memo = undefined;
+    }
+
+    for (let index = from; index < to; index++) {
+      const { cell } = candidates[index];
+      if (this.pilgrims.size >= PILGRIMS_CAP) return false;
+      if (!this.isDispatchableHome(world, monster, cell)) continue;
+
+      const settlementKey = cell.y * SETTLEMENT_KEY_STRIDE + cell.x;
+      if (memo !== undefined && memo.unroutable.has(settlementKey)) continue;
+
+      if (pass.budget.remaining <= 0) return true;
+      pass.firstAttempt ??= { monsterId: monster.monsterId, homeX: cell.x, homeY: cell.y };
+
+      const homeX = cell.x + 0.5;
+      const homeY = cell.y + 0.5;
+      const search = this.dispatchSearch(world, monster.monsterId, cell, target);
+      const outcome = search.advance(pass.budget);
+      if (outcome.status === 'pending') return true;
+      this.pendingDispatch = null;
+      if (outcome.plan === null) {
+        if (memo === undefined) {
+          memo = { ...target, unroutable: new Set<number>() };
+          this.catchmentMemos.set(monster.monsterId, memo);
+        }
+        memo.unroutable.add(settlementKey);
+        continue;
+      }
+
+      const id = this.ids.allocate();
+      this.pilgrims.set(id, {
+        id,
+        race: settlementRace(cell.x, cell.y),
+        homeX: cell.x,
+        homeY: cell.y,
+        monsterId: monster.monsterId,
+        x: homeX,
+        y: homeY,
+        heading: Math.atan2(viewpoint.y - homeY, viewpoint.x - homeX),
+        leg: 'outbound',
+        goalX: viewpoint.x,
+        goalY: viewpoint.y,
+        lingerSeconds: 0,
+        stuckSeconds: 0,
+        ...newStillness(homeX, homeY),
+        panicSecondsRemaining: 0,
+        panicFromX: 0,
+        panicFromY: 0,
+        route: [...outcome.plan.cells],
+        routeIndex: 0,
+        climb: null,
+        climbCount: 0,
+      });
+    }
+    return false;
   }
 
   private isDispatchableHome(
@@ -878,7 +961,8 @@ export class Pilgrimage {
     return this.pilgrims.delete(id);
   }
 
-  /** Drops route answers and in-flight work read from terrain that changed. */
+  /** Drops route answers and in-flight work read from terrain that changed.
+   * Keeps the rotation cursor: it holds no route data, only whose turn is next. */
   forgetRouteFailures(): void {
     this.catchmentMemos.clear();
     this.pendingDispatch = null;
@@ -888,6 +972,7 @@ export class Pilgrimage {
     this.tracker.clear();
     this.pilgrims.clear();
     this.forgetRouteFailures();
+    this.rotateAfter = null;
     this.routeFreshwater = UNSEEN_FRESHWATER;
     if (this.ownsIds) this.ids.reset();
   }
