@@ -1,9 +1,12 @@
 import type { ClientPluginCtx, TerraceClientPlugin } from '../../../client/src/plugins/types.ts';
 import {
   FLORA_CHANGES_MESSAGE,
+  FLORA_CROP_CAP,
   FLORA_CROPS_MESSAGE,
   FLORA_CROP_CHANGES_MESSAGE,
   FLORA_FOREST_MESSAGE,
+  FLORA_FRINGE_CAP,
+  FLORA_GRASS_CAP,
   FLORA_GRASS_MESSAGE,
   FLORA_GRASS_CHANGES_MESSAGE,
   FLORA_FRINGE_MESSAGE,
@@ -11,6 +14,8 @@ import {
   FLORA_STUMP_MESSAGE,
   FLORA_STUMP_CHANGES_MESSAGE,
   FLORA_PLUGIN_NAME,
+  FLORA_STUMP_CAP,
+  FLORA_TREE_CAP,
   fringeKey,
   parseChangesPayload,
   parseCropChangesPayload,
@@ -38,7 +43,7 @@ import { placementsFor, supportedTreeGroundAt } from './placement.ts';
 import { createStumpModels } from './stumpModels.ts';
 import { stumpPlacementsFor } from './stumpPlacement.ts';
 import { FloraGroundChanges } from './groundChanges.ts';
-import { GroundedPlants } from './groundedPlants.ts';
+import { GroundedPlants, positionOnly } from './groundedPlants.ts';
 
 interface FringePlant extends FringeCell {
   readonly species: FringeSpecies;
@@ -75,20 +80,23 @@ export const clientPlugin: TerraceClientPlugin = {
     const models = [treeModels, cropModels, grassModels, fringeModels, stumpModels];
     for (const model of models) ctx.layer.add(model.root);
 
-    const trees = new GroundedPlants(treeModels, placementsFor, new FloraGroundChanges(
-      (ground, x, y) => supportedTreeGroundAt(
-        (sx, sy) => ground.drawnGroundYAt(sx, sy), x, y, ground.worldSize(),
+    const trees = new GroundedPlants(treeModels, placementsFor, {
+      capacity: FLORA_TREE_CAP,
+      sameData: positionOnly,
+      ground: new FloraGroundChanges((ground, x, y) =>
+        supportedTreeGroundAt((sx, sy) => ground.drawnGroundYAt(sx, sy), x, y, ground.worldSize()),
       ),
-    ));
-    const crops = new GroundedPlants(cropModels, cropPlacementsFor);
-    const grass = new GroundedPlants(grassModels, grassPlacementsFor);
+    });
+    const crops = new GroundedPlants(cropModels, cropPlacementsFor, { capacity: FLORA_CROP_CAP, sameData: positionOnly });
+    const grass = new GroundedPlants(grassModels, grassPlacementsFor, { capacity: FLORA_GRASS_CAP, sameData: positionOnly });
     const fringe = new GroundedPlants(fringeModels, (plants: Iterable<FringePlant>, groundAt) =>
       fringePlacementsFor(
         Array.from(plants, (plant) => [fringeKey(plant.x, plant.y), plant.species] as const),
         groundAt,
       ),
+      { capacity: FLORA_FRINGE_CAP, sameData: (a, b) => a.species === b.species },
     );
-    const stumps = new GroundedPlants(stumpModels, stumpPlacementsFor);
+    const stumps = new GroundedPlants(stumpModels, stumpPlacementsFor, { capacity: FLORA_STUMP_CAP, sameData: positionOnly });
     const views = [trees, crops, grass, fringe, stumps];
 
     const unmarkPickable = [
