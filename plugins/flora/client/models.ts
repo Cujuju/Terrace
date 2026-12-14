@@ -32,6 +32,7 @@ import {
   createPlacementExtent,
   geometryReach,
   includePlacement,
+  removePlacementAt,
   scaledReach,
   uploadAllInstances,
   uploadInstanceRun,
@@ -245,6 +246,7 @@ export function createFloraModels(): FloraModels {
     }
     kindCounts[kind] = kindLast;
     cellOfKindSlot[kind].length = kindLast;
+    removePlacementAt(extents[kindMeshIndex(kind)]!, kindSlot);
 
     const trunkLast = trunkCount - 1;
     if (trunkSlot !== trunkLast) {
@@ -260,6 +262,7 @@ export function createFloraModels(): FloraModels {
     cellOfTrunk.length = trunkLast;
     kindOfTrunk.length = trunkLast;
     kindSlotOfTrunk.length = trunkLast;
+    removePlacementAt(extents[0]!, trunkSlot);
   };
 
   const publish = (): void => {

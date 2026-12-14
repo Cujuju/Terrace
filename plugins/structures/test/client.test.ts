@@ -20,7 +20,7 @@ import {
   structureVariation,
   type StructureCell,
 } from '../protocol.ts';
-import { placementsFor, type GroundLookup } from '../client/placement.ts';
+import { createPlacementIndex, placementsFor, type GroundLookup } from '../client/placement.ts';
 import { MAX_BUILDING_TIER } from '../buildingKinds.ts';
 import { BUILDING_KIND_COUNT, buildingKindOf, tierOfKind } from '../settlementRules.ts';
 import {
@@ -475,5 +475,46 @@ describe('settler races', () => {
       settlementRace(0, 0),
       settlementRace(other[0], other[1]),
     ]);
+  });
+});
+
+describe('placement index keepalive equivalence and survey preservation', () => {
+  it('skips unchanged keepalives in any order, preserves surveys across changes, and clears on reset', () => {
+    let reads = 0;
+    let revision = 1;
+    const groundAt: GroundLookup = (x) => {
+      reads++;
+      return x >= 103 ? -1 : 4;
+    };
+    const index = createPlacementIndex(() => 256, groundAt, () => revision);
+    const [a, b, c] = cells([100, 100, 'upturned-hull'], [120, 120, 'camp'], [140, 140, 'timber-house']);
+
+    const first = index.replace([a!, b!]);
+    expect(first?.placements).toHaveLength(2);
+    const readsAfterFirst = reads;
+    expect(readsAfterFirst).toBeGreaterThan(10);
+
+    // Same set in reverse order skips completely with zero ground reads.
+    expect(index.replace([b!, a!])).toBeNull();
+    expect(reads).toBe(readsAfterFirst);
+
+    // Adding a third building reuses cached surveys for a and b instead of re-surveying the whole coast.
+    reads = 0;
+    const second = index.replace([a!, b!, c!]);
+    expect(second?.placements).toHaveLength(3);
+    const readsForOneNew = reads;
+    expect(readsForOneNew).toBeLessThan(readsAfterFirst);
+
+    // Invalidation forces next identical replace to republish.
+    index.invalidate();
+    expect(index.replace([a!, b!, c!])).not.toBeNull();
+    index.confirmPublished();
+    expect(index.replace([a!, b!, c!])).toBeNull();
+
+    // Reset clears surveys so a new world surveys fresh even at the same revision.
+    expect(index.reset().placements).toHaveLength(0);
+    reads = 0;
+    expect(index.replace([a!])?.placements).toHaveLength(1);
+    expect(reads).toBeGreaterThan(10);
   });
 });

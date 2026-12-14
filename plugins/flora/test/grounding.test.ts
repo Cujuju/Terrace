@@ -219,6 +219,72 @@ describe('full replace equivalence', () => {
     plants.terrainChanged(ctx, new Set([5]));
     expect(models.changes.at(-1)?.placed).toEqual([{ ...pending, groundY: 2 }]);
   });
+
+  it('clears staged entries if the incoming iterable throws mid-iteration', () => {
+    const { plants, ctx, rebuilds } = setup();
+    plants.replace(ctx, [reed(1, 1)]);
+    function* failing(): Generator<SpeciesCell> {
+      yield reed(2, 2);
+      throw new Error('bad iterable');
+    }
+    expect(() => plants.replace(ctx, failing())).toThrow('bad iterable');
+    plants.replace(ctx, [reed(1, 1)]);
+    expect(rebuilds()).toBe(1);
+    expect(plants.cells.has(treeKey(2, 2))).toBe(false);
+  });
+
+  it('recovers plants that arrived before terrain (worldSize 0) on terrainChanged and replace', () => {
+    const { models, plants, known, rebuilds } = setup();
+    let worldSize = 0;
+    const ctx: GroundContext = {
+      worldSize: () => worldSize,
+      drawnGroundYAt: (x, y) =>
+        worldSize > 0 && known.has(treeKey(Math.round(x), Math.round(y))) ? 2 : null,
+    };
+    const far = reed(CHUNK_SIZE + 1, CHUNK_SIZE + 1);
+    known.add(treeKey(far.x, far.y));
+    plants.replace(ctx, [far]);
+    expect(models.replacements[0]).toHaveLength(0);
+    // Still unsynced at worldSize 0: keepalive cannot skip once terrain size is known.
+    worldSize = CHUNK_SIZE * 4;
+    plants.terrainChanged(ctx, new Set([5]));
+    expect(rebuilds()).toBe(2);
+    expect(models.replacements[1]).toEqual([{ ...far, groundY: 2 }]);
+    // Now synced at the real world size: identical keepalive skips.
+    plants.replace(ctx, [far]);
+    expect(rebuilds()).toBe(2);
+  });
+
+  it('matchesPacked skips unchanged wire arrays without allocation and rejects mismatches/duplicates', () => {
+    const { plants, ctx, rebuilds } = setup();
+    const isReed = (c: SpeciesCell) => c.species === 'reed';
+    const isHeather = (c: SpeciesCell) => c.species === 'heather';
+    plants.replace(ctx, [reed(1, 1), heather(2, 2)]);
+    expect(rebuilds()).toBe(1);
+
+    // Out of order + malformed pairs skipped + same-species duplicate matches exact standing set.
+    expect(
+      plants.matchesPacked(ctx, [
+        { raw: [-1, 0, 1, 1, 1, 1], limit: 8, match: isReed },
+        { raw: [2, 2, 'bad', 3], limit: 8, match: isHeather },
+      ]),
+    ).toBe(true);
+
+    // Duplicate of one cell cannot satisfy a missing second cell.
+    expect(
+      plants.matchesPacked(ctx, [
+        { raw: [1, 1, 1, 1], limit: 8, match: isReed },
+      ]),
+    ).toBe(false);
+
+    // Species change or cross-species duplicate returns false so replace handles last-wins.
+    expect(
+      plants.matchesPacked(ctx, [
+        { raw: [1, 1, 2, 2], limit: 8, match: isReed },
+        { raw: [2, 2], limit: 8, match: isHeather },
+      ]),
+    ).toBe(false);
+  });
 });
 
 describe('tree support at rendered world edges', () => {

@@ -400,6 +400,38 @@ export function createClientPluginHost(
   let buildHeld = false;
   const holding = (): boolean => buildHeld || world.terrainBuildHeld();
   const pluginLayers = new Set<Group>();
+  const skyEnvLayers = new Set<Group>();
+
+  const subtreeUsesEnv = (node: Object3D, envTexture: unknown): boolean => {
+    if (!node.visible) return false;
+    const drawable = node as Object3D & {
+      isMesh?: boolean;
+      isInstancedMesh?: boolean;
+      count?: number;
+      material?: { envMap?: unknown } | { envMap?: unknown }[];
+    };
+    if (drawable.isMesh === true && (drawable.isInstancedMesh !== true || (drawable.count ?? 0) > 0)) {
+      const mat = drawable.material;
+      if (Array.isArray(mat)) {
+        for (const m of mat) if (m?.envMap === envTexture) return true;
+      } else if (mat?.envMap === envTexture) {
+        return true;
+      }
+    }
+    for (const child of node.children) {
+      if (subtreeUsesEnv(child, envTexture)) return true;
+    }
+    return false;
+  };
+
+  viewport.skyEnvironment?.setActivePredicate(() => {
+    if (holding() || skyEnvLayers.size === 0) return false;
+    const envTexture = viewport.skyEnvironment.texture;
+    for (const layer of skyEnvLayers) {
+      if (subtreeUsesEnv(layer, envTexture)) return true;
+    }
+    return false;
+  });
   type TerrainHandler = (dirty: ReadonlySet<number>) => void;
   const heldTerrainChanges = new Map<TerrainHandler, Set<number>>();
   const frameTerrainChanges = new Map<TerrainHandler, Set<number>>();
@@ -484,6 +516,7 @@ export function createClientPluginHost(
     };
     const deferredFrameHandlers: FrameHandler[] = [];
     const layer = new Group();
+    layer.matrixAutoUpdate = false;
     layer.name = `plugin:${plugin.name}`;
     pluginLayers.add(layer);
     viewport.scene.add(layer);
@@ -711,6 +744,10 @@ export function createClientPluginHost(
         refreshSkyRig();
       },
       loadRigAsset(url, lighting) {
+        if (lighting === 'sky-environment') {
+          skyEnvLayers.add(layer);
+          track(() => { skyEnvLayers.delete(layer); });
+        }
         return loadRigAsset(
           url,
           lighting === 'sky-environment' ? viewport.skyEnvironment.texture : null,
@@ -1086,6 +1123,8 @@ export function createClientPluginHost(
     },
 
     dispose(): void {
+      viewport.skyEnvironment?.setActivePredicate(null);
+      skyEnvLayers.clear();
       stopSampling();
       stopGroundShade();
       stopSkyRigRefresh();

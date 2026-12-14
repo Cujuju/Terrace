@@ -15,6 +15,7 @@ import {
 import { CELL_WORLD_SIZE, drawnCells } from '@terrace/shared';
 import { weldFlatShaded } from '../../../client/src/render/weld.ts';
 import { bakeSolidColor } from '../../../client/src/render/bakeSolidColor.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import {
   FLORA_GRASS_CAP,
   GRASS_BLADES_PER_TUFT,
@@ -36,6 +37,7 @@ import {
   createPlacementExtent,
   geometryReach,
   includePlacement,
+  removePlacementAt,
   scaledReach,
   uploadAllInstances,
   uploadInstanceRun,
@@ -280,7 +282,7 @@ export function createGrassModels(): GrassModels {
   const root = new Group();
   root.name = 'flora:grass';
   for (const mesh of meshes) {
-    mesh.count = 0;
+    setInstanceCount(mesh, 0);
     root.add(mesh);
   }
 
@@ -412,6 +414,7 @@ export function createGrassModels(): GrassModels {
     tuftCount = last;
     cellOfSlot.length = last;
     blossomOfSlot.length = last;
+    removePlacementAt(extent, slot);
   };
 
   const addCell = (key: number, placement: GrassPlacement): void => {
@@ -435,9 +438,10 @@ export function createGrassModels(): GrassModels {
   };
 
   const publish = (): void => {
-    blades.count = tuftCount * GRASS_BLADES_PER_TUFT;
-    tips.count = blades.count;
-    blossoms.count = blossomCount;
+    const bladeCount = tuftCount * GRASS_BLADES_PER_TUFT;
+    setInstanceCount(blades, bladeCount);
+    setInstanceCount(tips, bladeCount);
+    setInstanceCount(blossoms, blossomCount);
     for (let i = 0; i < meshes.length; i++) {
       writeInstanceSphere(meshes[i]!, extent, reaches[i]!);
     }

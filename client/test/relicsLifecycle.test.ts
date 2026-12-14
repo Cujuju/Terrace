@@ -19,9 +19,16 @@ describe('relic views across world generations', () => {
     const messages = new Map<string, (payload: unknown) => void>();
     const frames: ((dt: number) => void)[] = [];
     const resets: (() => void)[] = [];
+    let revision = 0;
+    let groundY = 0;
+    let groundReads = 0;
     const ctx = {
       layer,
-      drawnGroundYAt: () => 0,
+      terrainRevisionAt: () => revision,
+      drawnGroundYAt: () => {
+        groundReads++;
+        return groundY;
+      },
       onMessage(type: string, handler: (payload: unknown) => void) {
         messages.set(type, handler);
         return () => {};
@@ -44,6 +51,14 @@ describe('relic views across world generations', () => {
       messages,
       frame: () => frames.forEach((handler) => handler(0)),
       reset: () => resets.forEach((handler) => handler()),
+      reads: () => groundReads,
+      resetReads: () => {
+        groundReads = 0;
+      },
+      raiseTerrain: (nextY: number) => {
+        groundY = nextY;
+        revision++;
+      },
     };
   }
 
@@ -96,5 +111,22 @@ describe('relic views across world generations', () => {
     expect(original.visible).toBe(false);
     expect(live.layer.getObjectByName('relic:r1')).not.toBe(original);
     expect(live.layer.getObjectByName('relic:r1')!.position.x).toBe(NEW_CELL * CELL_WORLD_SIZE);
+  });
+
+  it('caches drawn ground height per relic until support terrain revision changes', () => {
+    const live = harness();
+    live.messages.get('relics')!({ relics: [gem(OLD_CELL)] });
+    live.frame();
+    expect(live.reads()).toBeGreaterThan(0);
+
+    live.resetReads();
+    live.frame();
+    live.frame();
+    expect(live.reads()).toBe(0);
+
+    live.raiseTerrain(5);
+    live.frame();
+    expect(live.reads()).toBeGreaterThan(0);
+    expect(live.layer.getObjectByName('relic-spire:r1')!.position.y).toBe(5);
   });
 });

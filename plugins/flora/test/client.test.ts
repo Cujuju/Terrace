@@ -26,6 +26,8 @@ import { cropPlacementsFor } from '../client/cropPlacement.ts';
 import { stumpPlacementsFor } from '../client/stumpPlacement.ts';
 import { createFloraModels, type TreePlacement } from '../client/models.ts';
 import { createCropModels } from '../client/cropModels.ts';
+import { createFringeModels } from '../client/fringeModels.ts';
+import { createGrassModels } from '../client/grassModels.ts';
 import { createStumpModels } from '../client/stumpModels.ts';
 
 const TWO_PI = Math.PI * 2;
@@ -311,6 +313,59 @@ describe('flora models contract', () => {
       }
     } finally {
       stumps.dispose();
+    }
+  });
+
+  it('tightens culling spheres when outlying plants disappear, switch species, or empty (#673)', () => {
+    const grass = createGrassModels();
+    try {
+      grass.apply([
+        { x: 0, z: 0, cellX: 0, cellY: 0, groundY: 0, scale: 1, yaw: 0 },
+        { x: 1, z: 0, cellX: 1, cellY: 0, groundY: 0, scale: 1, yaw: 0 },
+        { x: 100, z: 0, cellX: 100, cellY: 0, groundY: 0, scale: 1, yaw: 0 },
+      ]);
+      const blades = grass.root.children[0] as InstancedMesh;
+      const wideRadius = blades.boundingSphere!.radius;
+      expect(wideRadius).toBeGreaterThan(45);
+
+      // Removing interior cell keeps the wide extent.
+      grass.applyDelta([], [{ x: 1, y: 0 }]);
+      expect(blades.boundingSphere!.radius).toBeCloseTo(wideRadius, 5);
+
+      // Removing outlying extremum shrinks the sphere tightly around (0, 0).
+      grass.applyDelta([], [{ x: 100, y: 0 }]);
+      expect(blades.boundingSphere!.radius).toBeLessThan(5);
+      expect(blades.boundingSphere!.center.x).toBeCloseTo(0, 5);
+
+      // Removing last plant makes the sphere empty and hides the mesh.
+      grass.applyDelta([], [{ x: 0, y: 0 }]);
+      expect(blades.boundingSphere!.isEmpty()).toBe(true);
+      expect(blades.visible).toBe(false);
+    } finally {
+      grass.dispose();
+    }
+
+    const fringe = createFringeModels();
+    try {
+      fringe.apply([
+        { x: 0, z: 0, cellX: 0, cellY: 0, groundY: 0, species: 'reed', scale: 1, yaw: 0 },
+        { x: 80, z: 0, cellX: 80, cellY: 0, groundY: 0, species: 'reed', scale: 1, yaw: 0 },
+      ]);
+      const reedBase = fringe.root.children[0] as InstancedMesh;
+      const heatherBase = fringe.root.children[2] as InstancedMesh;
+      expect(reedBase.boundingSphere!.radius).toBeGreaterThan(35);
+      expect(heatherBase.visible).toBe(false);
+
+      // Switching the outlying reed to heather tightens reed bounds and expands heather bounds.
+      fringe.applyDelta(
+        [{ x: 80, z: 0, cellX: 80, cellY: 0, groundY: 0, species: 'heather', scale: 1, yaw: 0 }],
+        [],
+      );
+      expect(reedBase.boundingSphere!.radius).toBeLessThan(5);
+      expect(heatherBase.visible).toBe(true);
+      expect(heatherBase.boundingSphere!.center.x).toBeCloseTo(80, 5);
+    } finally {
+      fringe.dispose();
     }
   });
 });

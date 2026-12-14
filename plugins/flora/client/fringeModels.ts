@@ -13,6 +13,7 @@ import {
 import { CELL_WORLD_SIZE, drawnCells } from '@terrace/shared';
 import { weldFlatShaded } from '../../../client/src/render/weld.ts';
 import { bakeSolidColor } from '../../../client/src/render/bakeSolidColor.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 import {
   FLORA_FRINGE_CAP,
   FRINGE_CLUSTER_CELL_SPAN,
@@ -32,6 +33,7 @@ import {
   createPlacementExtent,
   geometryReach,
   includePlacement,
+  removePlacementAt,
   scaledReach,
   uploadAllInstances,
   uploadInstanceRun,
@@ -270,8 +272,8 @@ export function createFringeModels(): FringeModels {
       written: 0,
     };
 
-    base.count = 0;
-    tip.count = 0;
+    setInstanceCount(base, 0);
+    setInstanceCount(tip, 0);
     root.add(base);
     root.add(tip);
   }
@@ -355,16 +357,23 @@ export function createFringeModels(): FringeModels {
 
       target.written = last;
       target.cellOfSlot.length = last;
+      removePlacementAt(target.extent, slot);
       return;
     }
   };
 
-  const addCell = (key: number, placement: FringePlacement): void => {
+  const insertCell = (key: number, placement: FringePlacement): number => {
     const target = bySpecies[placement.species];
     const slot = target.written++;
     writePlant(target, slot, placement);
     target.slotOfCell.set(key, slot);
     target.cellOfSlot[slot] = key;
+    return slot;
+  };
+
+  const addCell = (key: number, placement: FringePlacement): void => {
+    const target = bySpecies[placement.species];
+    const slot = insertCell(key, placement);
 
     const run = target.offsets.length;
     uploadInstanceRun(target.base.instanceMatrix, slot * run, run, MATRIX_FLOATS_PER_INSTANCE);
@@ -375,8 +384,8 @@ export function createFringeModels(): FringeModels {
     for (const species of SPECIES) {
       const target = bySpecies[species];
       const drawn = target.written * target.offsets.length;
-      target.base.count = drawn;
-      target.tip.count = drawn;
+      setInstanceCount(target.base, drawn);
+      setInstanceCount(target.tip, drawn);
       writeInstanceSphere(target.base, target.extent, target.reaches[0]);
       writeInstanceSphere(target.tip, target.extent, target.reaches[1]);
     }
@@ -396,7 +405,7 @@ export function createFringeModels(): FringeModels {
 
       for (const placement of placements) {
         if (plantCount() >= FLORA_FRINGE_CAP) break;
-        addCell(fringeKey(placement.cellX, placement.cellY), placement);
+        insertCell(fringeKey(placement.cellX, placement.cellY), placement);
       }
 
       publish();

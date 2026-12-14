@@ -67,6 +67,7 @@ for (let column = 0; column < SKY_ENVIRONMENT_WIDTH; column++) {
 export interface SkyEnvironment {
   readonly texture: Texture;
   retint(state: SkyRigState): void;
+  setActivePredicate(isActive: (() => boolean) | null): void;
   flush(nowMs: number): void;
   dispose(): void;
 }
@@ -176,6 +177,8 @@ export function createSkyEnvironment(
   let painted = fingerprintOf(initial);
   let lastPaintMs = nowMs;
   let pending: SkyRigState | null = null;
+  let isActive: (() => boolean) | null = null;
+  let wasActive = true;
   let disposed = false;
 
   return {
@@ -187,9 +190,21 @@ export function createSkyEnvironment(
       }
       pending = state;
     },
+    setActivePredicate(predicate: (() => boolean) | null): void {
+      isActive = predicate;
+      wasActive = predicate === null;
+    },
     flush(now: number): void {
       if (pending === null || disposed) return;
-      if (now - lastPaintMs < SKY_ENVIRONMENT_REFRESH_MS) return;
+      const active = isActive === null || isActive();
+      if (!active) {
+        wasActive = false;
+        return;
+      }
+      // Catch up immediately on the first frame a consumer becomes visible; throttle steady updates.
+      const justActivated = !wasActive;
+      wasActive = true;
+      if (!justActivated && now - lastPaintMs < SKY_ENVIRONMENT_REFRESH_MS) return;
       paint(pending);
       target = pmrem.fromEquirectangular(source, target);
       painted = fingerprintOf(pending);

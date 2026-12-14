@@ -152,6 +152,7 @@ export function createFrontierFog(
   onFrame: (handler: (dt: number) => void) => () => void,
 ): FrontierFog {
   const group = new Group();
+  group.matrixAutoUpdate = false;
   group.visible = false;
   parent.add(group);
 
@@ -214,6 +215,7 @@ export function createFrontierFog(
     sm.positions = positions;
     sm.colors = colors;
     sm.segmentCapacity = capacity;
+    sm.mesh.matrixAutoUpdate = false;
     bindGeometry(sm);
   };
 
@@ -232,6 +234,7 @@ export function createFrontierFog(
       occupants: [],
       segmentCapacity: INITIAL_SEGMENT_CAPACITY,
     };
+    sm.mesh.matrixAutoUpdate = false;
     bindGeometry(sm);
     group.add(sm.mesh);
     superMeshes.set(superIdx, sm);

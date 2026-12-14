@@ -259,4 +259,38 @@ describe('continuous drawn climb support', () => {
     mover.climbHeight = path.fromHeight;
     expect(followClimbGroundY(state, ctx, mover, y, 0, frameSeconds)).toBe(0.5);
   });
+
+  it('caches climb riser probes within a band step and re-probes on revision or step exit', () => {
+    let revision = 0;
+    let cliffHeight = 4;
+    let calls = 0;
+    const ctx = {
+      drawnGroundYAt: (x: number) => {
+        calls++;
+        return x < 0.5 ? 0 : cliffHeight;
+      },
+      terrainRevisionAt: () => revision,
+    };
+    const shift = newClimbRiserShift();
+    const mover = { x: 0.5, y: 0.5, heading: 0, climbHeight: 97, climbPath: path };
+
+    advanceClimbRiserShift(shift, ctx, mover, 1.0, frameSeconds);
+    const firstCalls = calls;
+    expect(firstCalls).toBeGreaterThan(0);
+
+    // Staying inside [0, 4) reuses the cached probe interval with zero ground reads.
+    advanceClimbRiserShift(shift, ctx, mover, 2.5, frameSeconds);
+    expect(calls).toBe(firstCalls);
+
+    // Crossing above the cached cliff height invalidates and re-probes.
+    advanceClimbRiserShift(shift, ctx, mover, 4.5, frameSeconds);
+    expect(calls).toBeGreaterThan(firstCalls);
+    const afterCrossCalls = calls;
+
+    // Terrain revision bump forces a fresh probe even at the same feetY.
+    cliffHeight = 6;
+    revision++;
+    advanceClimbRiserShift(shift, ctx, mover, 4.5, frameSeconds);
+    expect(calls).toBeGreaterThan(afterCrossCalls);
+  });
 });

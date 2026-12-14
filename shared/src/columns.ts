@@ -46,6 +46,7 @@ export {
   columnSampleAtBand,
   fillBandRun,
   highestCeilingBelow,
+  packedColumnSampleAtBand,
   runFloorBandAt,
   spanIndexBelowBand,
   spanIndexCoveringBand,

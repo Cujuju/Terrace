@@ -130,12 +130,26 @@ export function createPlacementIndex(
   revisionAt: TerrainRevisionLookup,
 ) {
   const sites = new Map<number, Site>();
+  const incoming = new Map<number, StructureCell>();
   const byChunk = new Map<number, Set<number>>();
   const surveys = createSiteSurveyCache(revisionAt);
 
   // Settlement messages can precede the first chunk publication. Index against the
   // dimensions of the terrain that actually supplied the dirty indices.
   let indexedSize = 0;
+  let sampledSize = 0;
+  let publishedSynced = true;
+
+  function matchesSites(next: ReadonlyMap<number, StructureCell>): boolean {
+    if (next.size !== sites.size) return false;
+    for (const [key, cell] of next) {
+      const current = sites.get(key);
+      if (current === undefined || current.cell.tier !== cell.tier || current.cell.kind !== cell.kind) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   function track(key: number, { x, y }: StructureCell): void {
     for (const chunk of surveyChunks(indexedSize, x, y)) {
@@ -189,15 +203,43 @@ export function createPlacementIndex(
   }
 
   return {
-    replace(cells: readonly StructureCell[]): PlacementResult {
+    invalidate(): void {
+      publishedSynced = false;
+    },
+
+    confirmPublished(): void {
+      publishedSynced = true;
+    },
+
+    reset(): PlacementResult {
       sites.clear();
       indexedSize = 0;
+      sampledSize = 0;
       byChunk.clear();
       surveys.clear();
-      surveys.beginPass();
-      for (const cell of cells) put(cell);
-      surveys.endPass();
       return assemble(sites.values());
+    },
+
+    replace(cells: readonly StructureCell[]): PlacementResult | null {
+      try {
+        for (const cell of cells) incoming.set(structureKey(cell.x, cell.y), cell);
+        const size = worldSize();
+        const sizeMatches = sites.size === 0 || (sampledSize > 0 && size === sampledSize);
+        if (publishedSynced && sizeMatches && matchesSites(incoming)) return null;
+
+        if (sampledSize !== 0 && size !== sampledSize) surveys.clear();
+        sites.clear();
+        indexedSize = 0;
+        sampledSize = size;
+        byChunk.clear();
+        // surveys stays warm across keepalives/updates; terrainRevisionAt invalidates stale sites.
+        surveys.beginPass();
+        for (const cell of incoming.values()) put(cell);
+        surveys.endPass();
+        return assemble(sites.values());
+      } finally {
+        incoming.clear();
+      }
     },
 
     change(changes: {
@@ -205,6 +247,8 @@ export function createPlacementIndex(
       upgraded: readonly StructureCell[];
       demolished: readonly { x: number; y: number }[];
     }): PlacementResult {
+      const size = worldSize();
+      if (sites.size === 0 && size > 0) sampledSize = size;
       for (const cell of changes.demolished) remove(cell);
       surveys.beginPass();
       for (const cell of changes.founded) put(cell);
@@ -215,10 +259,12 @@ export function createPlacementIndex(
 
     terrainChanged(dirty: ReadonlySet<number>): PlacementResult | null {
       if (sites.size === 0) return null;
+      const size = worldSize();
       const affected = affectedSites(dirty);
       if (!affected) return null;
 
       let changed = false;
+      if (size > 0) sampledSize = size;
       surveys.beginPass();
       for (const key of affected) {
         const previous = sites.get(key)!;

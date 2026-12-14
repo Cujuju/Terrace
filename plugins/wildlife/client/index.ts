@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import { cellsAcross } from '@terrace/shared';
+import { CHUNK_SIZE, cellsAcross, moverStanceFromWire } from '@terrace/shared';
 import type {
   ClientPluginCtx,
   TerraceClientPlugin,
@@ -11,6 +11,7 @@ import {
   sizeClassAt,
   MAX_BIRDS_ALOFT,
   WILDLIFE_POPULATION_CAP,
+  type WildlifeSizeClass,
 } from '../protocol.ts';
 import { WildlifeInterpolator, type InterpolatedEntity } from './interpolation.ts';
 import type { MoverPose } from '../../../client/src/plugins/types.ts';
@@ -21,6 +22,7 @@ import { disposeSpeciesAssets, prepareSpeciesAsset, installPreparedSpecies } fro
 import { SPECIES_ASSETS } from './species/assets.ts';
 import { modelScaleFor } from './modelScale.ts';
 import {
+  renderedCellOf,
   serverGroundSampler,
   serverWorldPosition,
   followClimbGroundY,
@@ -33,7 +35,6 @@ import {
   type ClimbRiserShift,
 } from '../../../client/src/plugins/kit/climbRiser.ts';
 import { leapProgressOf, moverGaitOf, type MoverGait } from '../../../client/src/plugins/kit/moverGait.ts';
-import { moverStanceFromWire } from '@terrace/shared';
 import {
   BODY_COLUMNS,
   WALKER_CLIMB_REACH_BY_SPECIES,
@@ -61,6 +62,31 @@ const LOD_FULL_EVERY = 6;
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
 
+const TERRAIN_SUPPORT_MARGIN_CELLS = 1;
+const TERRAIN_REVISION_UNSET = -1;
+// Four-corner revision check covers every chunk touched only when total footprint stays under CHUNK_SIZE.
+const MAX_FOUR_CORNER_REACH_CELLS = CHUNK_SIZE / 2 - 1;
+
+function creatureSupportRevision(
+  ctx: ClientPluginCtx,
+  serverX: number,
+  serverY: number,
+  reachCells: number,
+): number {
+  const rx = Math.floor(renderedCellOf(serverX));
+  const ry = Math.floor(renderedCellOf(serverY));
+  const west = rx - reachCells;
+  const north = ry - reachCells;
+  const east = rx + 1 + reachCells;
+  const south = ry + 1 + reachCells;
+  return (
+    ctx.terrainRevisionAt(west, north) +
+    ctx.terrainRevisionAt(east, north) +
+    ctx.terrainRevisionAt(west, south) +
+    ctx.terrainRevisionAt(east, south)
+  );
+}
+
 interface CreatureView {
   phase: number;
   /** Phase the last full update posed with; a hold re-addresses that slot. */
@@ -80,6 +106,12 @@ interface CreatureView {
   sinceFullSeconds: number;
   lastFullX: number;
   lastFullZ: number;
+  terrainX: number;
+  terrainYPos: number;
+  terrainHeading: number;
+  terrainSizeClass: WildlifeSizeClass | null;
+  terrainRev: number;
+  terrainGroundY: number | null;
 }
 
 let models: WildlifeModels | null = null;
@@ -112,6 +144,12 @@ function reconcileViews(sampled: ReadonlyMap<number, InterpolatedEntity>): void 
       sinceFullSeconds: 0,
       lastFullX: 0,
       lastFullZ: 0,
+      terrainX: NaN,
+      terrainYPos: NaN,
+      terrainHeading: NaN,
+      terrainSizeClass: null,
+      terrainRev: TERRAIN_REVISION_UNSET,
+      terrainGroundY: null,
     }),
     release: () => {},
   });
@@ -184,19 +222,63 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     const sizeClass = sizeClassAt(entity.size);
     const kind = placementKindOf(entity.species);
     const swimProfile = swimProfileOf(entity.species, id);
-    const terrainY =
-      kind === 'flyer'
-        ? null
-        : kind === 'walker' || swimProfile === null
-          ? walkerGroundY(sample, entity.x, entity.y, entity.species)
-          : swimmerSeabedY(
-              sample,
-              entity.x,
-              entity.y,
-              entity.heading,
-              swimProfile,
-              modelScaleFor(entity.species, sizeClass, id),
-            );
+    let terrainY: number | null = null;
+    if (kind !== 'flyer') {
+      if (kind === 'walker' || swimProfile === null) {
+        const rev = creatureSupportRevision(ctx, entity.x, entity.y, TERRAIN_SUPPORT_MARGIN_CELLS);
+        if (
+          view.terrainGroundY !== null &&
+          view.terrainRev === rev &&
+          view.terrainX === entity.x &&
+          view.terrainYPos === entity.y
+        ) {
+          terrainY = view.terrainGroundY;
+        } else {
+          terrainY = walkerGroundY(sample, entity.x, entity.y, entity.species);
+          view.terrainX = entity.x;
+          view.terrainYPos = entity.y;
+          view.terrainHeading = entity.heading;
+          view.terrainSizeClass = sizeClass;
+          view.terrainRev = rev;
+          view.terrainGroundY = terrainY;
+        }
+      } else {
+        const scale = modelScaleFor(entity.species, sizeClass, id);
+        const reach =
+          Math.ceil(Math.max(cellsAcross(swimProfile.halfLength * scale), cellsAcross(swimProfile.halfWidth * scale))) +
+          TERRAIN_SUPPORT_MARGIN_CELLS;
+        const canCache = reach <= MAX_FOUR_CORNER_REACH_CELLS;
+        const rev = canCache
+          ? creatureSupportRevision(ctx, entity.x, entity.y, reach)
+          : TERRAIN_REVISION_UNSET;
+        if (
+          canCache &&
+          view.terrainGroundY !== null &&
+          view.terrainRev === rev &&
+          view.terrainX === entity.x &&
+          view.terrainYPos === entity.y &&
+          view.terrainHeading === entity.heading &&
+          view.terrainSizeClass === sizeClass
+        ) {
+          terrainY = view.terrainGroundY;
+        } else {
+          terrainY = swimmerSeabedY(
+            sample,
+            entity.x,
+            entity.y,
+            entity.heading,
+            swimProfile,
+            scale,
+          );
+          view.terrainX = entity.x;
+          view.terrainYPos = entity.y;
+          view.terrainHeading = entity.heading;
+          view.terrainSizeClass = sizeClass;
+          view.terrainRev = rev;
+          view.terrainGroundY = terrainY;
+        }
+      }
+    }
     if (kind !== 'flyer' && terrainY === null) continue;
     // The full path spends the whole hold interval at once: smoothers get the elapsed
     // time and the stride integral the travel since the last full update.
