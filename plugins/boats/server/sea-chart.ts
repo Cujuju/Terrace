@@ -98,7 +98,7 @@ export class SeaChart {
       regions.advance({
         worldSize: CHUNK_SIZE,
         heightAt: (dx, dy) => left + dx >= this.world.worldSize || top + dy >= this.world.worldSize
-          ? MAX_HEIGHT : this.beam.heightAt(left + dx, top + dy),
+          ? MAX_HEIGHT : this.channel.heightAt(left + dx, top + dy),
       }, COMPLETE_FLOOD);
       tile = { x: left, y: top, regions, stale: false };
       this.tiles.set(key, tile);
@@ -160,11 +160,23 @@ export class Passage {
     return tile;
   }
 
+  // A moored hull can fit closer to a bank than a cell-centred crossing.
+  private approach(point: RouteCell): RouteCell | null {
+    const { channel, beam, profile } = this.chart;
+    if (isWalkableCell(channel, profile, point.x, point.y)) return point;
+    if (!isWalkableCell(beam, profile, point.x, point.y)) return null;
+    for (const [dx, dy] of SIDES) {
+      const x = point.x + dx, y = point.y + dy;
+      if (isWalkableCell(channel, profile, x, y)) return { x, y };
+    }
+    return null;
+  }
+
   private *plan(): Generator<void, RouteCell[] | null> {
-    const { chart, start, goal } = this;
-    if (!isWalkableCell(chart.beam, chart.profile, start.x, start.y) ||
-        !isWalkableCell(chart.beam, chart.profile, goal.x, goal.y)) return null;
-    if (this.clearLine()) {
+    const { chart } = this;
+    const start = this.approach(this.start), goal = this.approach(this.goal);
+    if (!start || !goal) return null;
+    if (start === this.start && goal === this.goal && this.clearLine()) {
       this.direct = true;
       const cells: RouteCell[] = [];
       forEachLineCell(start.x, start.y, goal.x, goal.y, (x, y) => cells.push({ x, y }));
@@ -181,7 +193,12 @@ export class Passage {
     while (frontier.length) {
       const current = frontier.pop()!;
       const { tile } = current;
-      if (tile === last && current.region === destination) return yield* this.refine(current);
+      if (tile === last && current.region === destination) {
+        const cells = yield* this.refine(current, goal);
+        if (cells && start !== this.start) cells.unshift(this.start);
+        if (cells && goal !== this.goal) cells.push(this.goal);
+        return cells;
+      }
       yield;
       for (const [dx, dy] of SIDES) {
         const left = tile.x + dx * CHUNK_SIZE, top = tile.y + dy * CHUNK_SIZE;
@@ -224,7 +241,7 @@ export class Passage {
     return null;
   }
 
-  private *refine(end: Crossing): Generator<void, RouteCell[] | null> {
+  private *refine(end: Crossing, goal: RouteCell): Generator<void, RouteCell[] | null> {
     const crossings: Crossing[] = [];
     for (let c: Crossing | null = end; c; c = c.previous) crossings.push(c);
     const cells: RouteCell[] = [];
@@ -232,7 +249,7 @@ export class Passage {
     for (let i = crossings.length - 1; i >= 0; i--) {
       yield;
       const { entry, tile } = crossings[i];
-      const exit = i ? crossings[i - 1].exit : this.goal;
+      const exit = i ? crossings[i - 1].exit : goal;
       const from = { x: entry.x - tile.x, y: entry.y - tile.y };
       const to = { x: exit.x - tile.x, y: exit.y - tile.y };
       // Stay inside the labelled chunk. Only narrow crossings relax turning room.
@@ -241,7 +258,7 @@ export class Passage {
         heightAt: (x, y) => tile.x + x >= chart.world.worldSize || tile.y + y >= chart.world.worldSize
           ? MAX_HEIGHT : terrain.heightAt(tile.x + x, tile.y + y),
       }, chart.profile, from, to, limit);
-      const local = cross(chart.turning, TILE_AREA) ?? cross(chart.channel, TILE_AREA) ?? cross(chart.beam);
+      const local = cross(chart.turning, TILE_AREA) ?? cross(chart.channel);
       if (!local) return null;
       for (const p of local.cells) cells.push({ x: p.x + tile.x, y: p.y + tile.y });
     }

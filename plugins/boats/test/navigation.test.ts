@@ -27,6 +27,7 @@ import { SQUADRON_LEG_LENGTH_CELLS, SQUADRON_MUSTER_RADIUS_CELLS } from '../serv
 
 const TICK_SECONDS = 0.1;
 const WORLD_SIZE = 512;
+const PAIR_SPACING = 5;
 const HOMES = [[39, 38], [39, 39]] as const;
 const KRAKEN = { x: 130, y: 250 };
 
@@ -42,6 +43,12 @@ const FIXTURES = [
     wallX: 250, launchX: 300, launchSpreadY: 0, timeoutSeconds: 200,
   },
   {
+    name: 'a detour around a channel too narrow for the gunwales',
+    isLand: (x: number, y: number) =>
+      x >= 244 && x <= 255 && y >= 215 && y <= 280 && Math.abs(y - 250) > 1,
+    wallX: 244, launchX: 300, launchSpreadY: 0, timeoutSeconds: 200,
+  },
+  {
     name: 'a detour beyond the cell search margin during distant edits',
     isLand: (x: number, y: number) => x === 320 && y >= 95 && y <= 405,
     wallX: 320, launchX: 450, launchSpreadY: 8, timeoutSeconds: 300,
@@ -51,7 +58,38 @@ const FIXTURES = [
 
 afterEach(resetFleet);
 
+function dispatchPair(launchX: number, launchY: number, spreadY = 0): void {
+  restoreFleet({
+    villages: HOMES.map(([x, y]) => ({ x, y, rebuildSeconds: 0 })),
+    boats: HOMES.map(([homeX, homeY], rank) => ({
+      id: rank + 1, homeX, homeY,
+      x: launchX + rank * PAIR_SPACING, y: launchY + rank * spreadY,
+      heading: Math.PI, fighting: false,
+    })),
+    nextBoatId: HOMES.length + 1,
+  });
+}
+
 describe('long-range combat dispatch', () => {
+  it('gets underway while the kraken drifts during a long search', () => {
+    const wall = 480;
+    const launchX = 800;
+    const y = 180;
+    const world: BoatWorld = {
+      worldSize: 1024,
+      heightAt: (x, row) => x === wall && row <= 550 ? 500 : -100,
+      isCellUnlocked: () => true,
+    };
+    dispatchPair(launchX, y);
+    const driftCellsPerSecond = 2.4;
+    const seconds = 30;
+    for (let tick = 0; tick < seconds / TICK_SECONDS; tick++) {
+      advanceFleet(world, { x: KRAKEN.x + tick * TICK_SECONDS * driftCellsPerSecond, y }, TICK_SECONDS);
+    }
+    const underway = livingBoats().filter(boat => boat.x < launchX - SQUADRON_LEG_LENGTH_CELLS / 2);
+    expect(underway.map(boat => boat.id)).toEqual([1, 2]);
+  });
+
   it.each(FIXTURES)('gets both original boats into combat through $name', (fixture) => {
     const world: BoatWorld = {
       worldSize: WORLD_SIZE,
@@ -60,15 +98,7 @@ describe('long-range combat dispatch', () => {
         HOMES.some(([hx, hy]) => x === hx && y === hy) ? 500 : -100,
       isCellUnlocked: () => true,
     };
-    restoreFleet({
-      villages: HOMES.map(([x, y]) => ({ x, y, rebuildSeconds: 0 })),
-      boats: HOMES.map(([homeX, homeY], rank) => ({
-        id: rank + 1, homeX, homeY,
-        x: fixture.launchX + rank * 5, y: 250 + rank * fixture.launchSpreadY,
-        heading: Math.PI, fighting: false,
-      })),
-      nextBoatId: HOMES.length + 1,
-    });
+    dispatchPair(fixture.launchX, KRAKEN.y, fixture.launchSpreadY);
     const crossed = new Set<number>();
     const engaged = new Set<number>();
     for (let tick = 0; tick < fixture.timeoutSeconds / TICK_SECONDS; tick++) {
@@ -94,8 +124,22 @@ const START_X = 160;
 const WALL_X = START_X + SQUADRON_LEG_LENGTH_CELLS / 2;
 const PATROL_ROWS = [80, 400];
 const HEADLAND_HALF_LENGTH = 20;
-const PAIR_SPACING = 5;
 const BROADCAST_SECONDS = BROADCAST_TICK_INTERVAL * TICK_SECONDS;
+
+it('connects a bank-side berth to the wider sailing channel', () => {
+  const world: BoatWorld = {
+    worldSize: WORLD_SIZE,
+    heightAt: x => x === WALL_X ? LAND : SEA,
+    isCellUnlocked: () => true,
+  };
+  const chart = new SeaChart(world, BOAT_DRAFT_HEIGHT_UNITS, BOAT_BEAM_CLEARANCE_CELLS, BOAT_TURN_CLEARANCE_CELLS);
+  const berth = { x: WALL_X - BOAT_BEAM_CLEARANCE_CELLS - 1, y: START_X };
+  const goal = { x: START_X, y: START_X };
+  const passage = new Passage(chart, berth, goal);
+  passage.advance({ remaining: WORLD_SIZE });
+  expect(passage.cells?.[0]).toEqual(berth);
+  expect(passage.cells?.at(-1)).toEqual(goal);
+});
 
 it('remembers a disconnected destination until the blocked passage reopens', () => {
   let closed = true;

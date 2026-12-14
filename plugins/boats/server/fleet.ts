@@ -1147,9 +1147,12 @@ function sailBoat(tick: SailTick, index: number): void {
 
   const patrol = squadronRank === 0 ? chain?.passage : undefined;
   let voyage = voyages.get(boat.id);
+  // Keep a distant detour while the kraken moves. Refresh the station on final approach.
+  const refresh = voyage && (target === null || voyage.passage.direct || voyage.passage.cells === null ||
+    (voyage.passage.cells && voyage.routeIndex + BOAT_AIM_AHEAD_CELLS >= voyage.passage.cells.length));
   if (!voyage || voyage.slotList !== slotList || voyage.passage.stale ||
       (patrol && patrol !== voyage.passage) ||
-      distance(goalX, goalY, voyage.passage.goal.x, voyage.passage.goal.y) > REPLAN_GOAL_DRIFT_CELLS) {
+      (refresh && distance(goalX, goalY, voyage.passage.goal.x, voyage.passage.goal.y) > REPLAN_GOAL_DRIFT_CELLS)) {
     voyage = {
       passage: patrol ?? new Passage(chart, boat, { x: goalX, y: goalY }),
       routeIndex: 0, slot: slotIndex, slotList, noProgressSeconds: 0, bestRange: range, bestAngle: Infinity,
