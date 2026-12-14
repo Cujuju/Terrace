@@ -267,7 +267,9 @@ function updateCreaturePose(
     climbReach === null ? undefined : cellsAcross(climbReach * modelScale));
   const drawnX = serverWorldPosition(entity.x + view.riserShift.x);
   const drawnZ = serverWorldPosition(entity.y + view.riserShift.y);
-  if (kind === 'walker' && previousDrawnY !== null) {
+  if (view.bound?.stridePhase !== undefined) {
+    view.phase = view.bound.stridePhase;
+  } else if (kind === 'walker' && previousDrawnY !== null) {
     view.phase += walkerStrideRadians(
       entity.species,
       Math.hypot(drawnX - view.lastFullX, drawnY - previousDrawnY, drawnZ - view.lastFullZ),

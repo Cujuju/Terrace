@@ -6,11 +6,13 @@ import {
   canProceedAlong,
   climbingWalkerProfile,
   stepLeapRise,
+  worldUnitsAcross,
 } from '@terrace/shared';
 import type { GroundSampler } from '../../../client/src/plugins/kit/groundFollow.ts';
 import type { ClientPluginCtx } from '../../../client/src/plugins/types.ts';
 import type { InterpolatedEntity } from './interpolation.ts';
-import { WALKER_FOOTPRINT_HALF_EXTENT_CELLS_BY_SPECIES } from './placement.ts';
+import { WALKER_FOOTPRINT_HALF_EXTENT_CELLS_BY_SPECIES, walkerStrideRadians } from './placement.ts';
+import { WOLF_CONTACT_FRACTION, WOLF_EXIT_PHASE } from './species/wolf.ts';
 
 // The low side needs room for the muzzle and for the forefeet to fold before reaching the wall.
 const LOW_RUN_IN_HALF_EXTENTS = 2.5;
@@ -22,6 +24,7 @@ const IBEX_WALK = climbingWalkerProfile(0);
 export interface WalkedStep {
   gait: 'stepUp' | 'stepDown';
   progress: number;
+  stridePhase?: number;
   y: number;
 }
 
@@ -41,10 +44,15 @@ export function walkedStep(
   const extent = WALKER_FOOTPRINT_HALF_EXTENT_CELLS_BY_SPECIES[species]!;
   const lowRun = extent * LOW_RUN_IN_HALF_EXTENTS;
   const highRun = extent * HIGH_RUN_IN_HALF_EXTENTS;
+  const flight = lowRun + highRun;
+  const contact = species === 'wolf' ? WOLF_CONTACT_FRACTION : 0;
+  const total = flight / (1 - 2 * contact);
+  const gather = contact * total;
+  const reach = lowRun + gather;
   const ux = dx / travel, uy = dy / travel;
   for (const direction of [1, -1]) {
-    const endX = x + ux * direction * lowRun;
-    const endY = y + uy * direction * lowRun;
+    const endX = x + ux * direction * reach;
+    const endY = y + uy * direction * reach;
     const other = sample(endX, endY);
     if (other === null || Math.abs(other - ground) !== WORLD_UNITS_PER_BAND) continue;
     const profile = species === 'ibex' ? IBEX_WALK : LAND_WALKER_PROFILE;
@@ -53,7 +61,7 @@ export function walkedStep(
       heightAt: (cx, cy) => ctx.terrainSampleAt(cx, cy) ?? SEA_LEVEL,
     }, profile, x, y, endX, endY)) continue;
 
-    let near = 0, far = lowRun;
+    let near = 0, far = reach;
     while (far - near > EDGE_RESOLUTION_CELLS) {
       const mid = (near + far) / 2;
       const support = sample(x + ux * direction * mid, y + uy * direction * mid);
@@ -62,14 +70,19 @@ export function walkedStep(
       else return null;
     }
     const distance = (near + far) / 2;
-    if (ground > other && distance >= highRun) continue;
+    if (ground > other && distance >= highRun + gather) continue;
     const descending = (other < ground) === (direction > 0);
     const approach = descending ? highRun : lowRun;
-    const progress = (approach - direction * distance) / (lowRun + highRun);
+    const along = approach - direction * distance;
+    const progress = (along + gather) / total;
+    const airborne = Math.max(0, Math.min(1, along / flight));
     return {
       gait: descending ? 'stepDown' : 'stepUp',
       progress,
-      y: Math.min(ground, other) + WORLD_UNITS_PER_BAND * stepLeapRise(progress, descending),
+      stridePhase: species === 'wolf'
+        ? WOLF_EXIT_PHASE - walkerStrideRadians(species, worldUnitsAcross((1 - progress) * total))
+        : undefined,
+      y: Math.min(ground, other) + WORLD_UNITS_PER_BAND * stepLeapRise(airborne, descending),
     };
   }
   return null;
