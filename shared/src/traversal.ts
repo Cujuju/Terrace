@@ -186,7 +186,7 @@ export function admitsEveryRise(profile: TraversalProfile): boolean {
 
 export type FreshwaterPassability = 'blocked' | 'channels' | 'all';
 
-function admitsFreshwater(passability: FreshwaterPassability, water: Freshwater): boolean {
+export function admitsFreshwater(passability: FreshwaterPassability, water: Freshwater): boolean {
   if (water === 'none' || passability === 'all') return true;
   return passability === 'channels' && water === 'channel';
 }

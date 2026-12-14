@@ -1,17 +1,12 @@
 import {
-  ROUTE_NODE_BUDGET,
-  CorridorSearch,
   RouteCorridors,
-  cellsAcross,
   createRouteBudget,
-  floodReachableRegion,
-  type ReachableRegion,
   climbWireOf,
   advanceStillness,
   newStillness,
   stanceWireOf,
 } from '@terrace/shared';
-import type { ClimbState, Occupant, RouteCell } from '@terrace/shared';
+import type { ClimbState, Occupant, RouteBudget, RouteCell } from '@terrace/shared';
 import { SETTLERS_CAP, hashCell, settlementRace, type PilgrimEntityState } from '../protocol.ts';
 import type { SettlerRace } from '../protocol.ts';
 import {
@@ -21,7 +16,6 @@ import {
   advanceWalker,
   isWalkableCell,
   panicStep,
-  planRoute,
   walkerOccupants,
   walkerHasArrived,
   type MovingWalker,
@@ -29,122 +23,77 @@ import {
   type PilgrimWorld,
 } from './pilgrimage.ts';
 import { WalkerRoutes } from './routes.ts';
-import { canFoundStructureAt, foundStructureAt } from './structures-bridge.ts';
+import {
+  HOMESTEAD_EDGE_CELLS,
+  HOMESTEAD_MIN_CELLS,
+  SETTLE_DISTANCE_STEPS,
+  SETTLE_MAX_DISTANCE_CELLS,
+  SETTLE_MIN_DISTANCE_CELLS,
+  SETTLE_RING_SAMPLES,
+  SETTLE_SCAN_TICK_BUDGET,
+  SettlerSiteScan,
+  type SettleOrigin,
+  type SettleSite,
+} from './site-scan.ts';
+import { foundStructureAt } from './structures-bridge.ts';
 import type { BridgedTemple } from './temples-bridge.ts';
 
+export {
+  SETTLE_DISTANCE_STEPS,
+  SETTLE_MAX_DISTANCE_CELLS,
+  SETTLE_MIN_DISTANCE_CELLS,
+  SETTLE_RING_SAMPLES,
+  SETTLE_SCAN_TICK_BUDGET,
+};
+
 export const SETTLER_DISPATCH_SECONDS = 25;
-
-export const SETTLE_MIN_DISTANCE_CELLS = cellsAcross(4);
-
-export const SETTLE_MAX_DISTANCE_CELLS = cellsAcross(20);
-
-export const SETTLE_RING_SAMPLES = 48;
-
-export const SETTLE_DISTANCE_STEPS = 16;
-
-const SETTLE_SCAN_EXPANSION_POOL = ROUTE_NODE_BUDGET / 4;
-
-const SETTLE_PROBE_EXPANSIONS = ROUTE_NODE_BUDGET / 16;
 
 export const SETTLER_SITE_ATTEMPTS = 3;
 
 const TEMPLE_KEY_STRIDE = 65536;
 
-const HOMESTEAD_EDGE_CELLS = 2;
-
-const HOMESTEAD_MIN_CELLS = 3;
-
-interface SettleOrigin {
-  readonly x: number;
-  readonly y: number;
-}
-
-interface SettleSite {
-  readonly x: number;
-  readonly y: number;
-  readonly goalX: number;
-  readonly goalY: number;
-}
+export type SettlerSiteCheckStatus = 'reachable' | 'pending' | 'unreachable';
 
 function doorOf(temple: BridgedTemple): { x: number; y: number } {
   return { x: temple.doorX ?? temple.x + 0.5, y: temple.doorY ?? temple.y + 0.5 };
 }
 
-function scanSettleSites(
-  world: PilgrimWorld,
-  origin: SettleOrigin,
-  start: { readonly x: number; readonly y: number },
-  roll: number,
-): { site: SettleSite; planned: RouteCell[] } | null {
-  const bearingOffset = roll % SETTLE_RING_SAMPLES;
-  const span = SETTLE_MAX_DISTANCE_CELLS - SETTLE_MIN_DISTANCE_CELLS;
-  const atlas = new RouteCorridors(world, PILGRIM_WALKER_PROFILE);
-  const probeBudget = createRouteBudget(SETTLE_PROBE_EXPANSIONS);
-  const scanBudget = createRouteBudget(SETTLE_SCAN_EXPANSION_POOL);
-  let local: ReachableRegion | undefined;
-  const distant: SettleSite[] = [];
-  const search = (site: SettleSite) => {
-    const result = new CorridorSearch(atlas, start, { x: site.goalX, y: site.goalY }).advance(scanBudget);
-    return result.plan ? { site, planned: [...result.plan.cells] } : null;
-  };
-
-  for (let s = 0; s < SETTLE_RING_SAMPLES; s++) {
-    const bearing = ((bearingOffset + s) % SETTLE_RING_SAMPLES) / SETTLE_RING_SAMPLES;
-    const angle = bearing * Math.PI * 2;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-
-    for (let d = 0; d < SETTLE_DISTANCE_STEPS; d++) {
-      const distance =
-        SETTLE_MIN_DISTANCE_CELLS + (span * d) / Math.max(1, SETTLE_DISTANCE_STEPS - 1);
-      const anchorX = Math.floor(origin.x + cos * distance);
-      const anchorY = Math.floor(origin.y + sin * distance);
-      if (!isBlockSettleable(world, anchorX, anchorY)) continue;
-
-      const site: SettleSite = {
-        x: anchorX,
-        y: anchorY,
-        goalX: anchorX + HOMESTEAD_EDGE_CELLS / 2,
-        goalY: anchorY + HOMESTEAD_EDGE_CELLS / 2,
-      };
-      if (!local) {
-        const planned = planRoute(world, start.x, start.y, site.goalX, site.goalY, probeBudget);
-        if (planned) return { site, planned };
-        // Reserve the synchronous scan for reachable neighbours before probing paths beyond the settlement ring.
-        const reach = SETTLE_MAX_DISTANCE_CELLS + HOMESTEAD_EDGE_CELLS;
-        local = floodReachableRegion(world, PILGRIM_WALKER_PROFILE, start, {
-          minX: Math.floor(origin.x - reach), minY: Math.floor(origin.y - reach),
-          maxX: Math.ceil(origin.x + reach), maxY: Math.ceil(origin.y + reach),
-        });
-      }
-      if (!local.has(site.goalX, site.goalY)) distant.push(site);
-      else return search(site);
-    }
-  }
-  for (const site of distant) {
-    const found = search(site);
-    if (found) return found;
-    if (scanBudget.remaining <= 0) break;
-  }
-  return null;
-}
-
-function isBlockSettleable(world: PilgrimWorld, anchorX: number, anchorY: number): boolean {
-  for (let dy = 0; dy < HOMESTEAD_EDGE_CELLS; dy++) {
-    for (let dx = 0; dx < HOMESTEAD_EDGE_CELLS; dx++) {
-      const x = anchorX + dx;
-      const y = anchorY + dy;
-      if (!isWalkableCell(world, x, y)) return false;
-      if (!canFoundStructureAt(world, x, y)) return false;
-    }
-  }
-  return true;
-}
-
 export function canDispatchSettler(world: PilgrimWorld, temple: BridgedTemple): boolean {
   const door = doorOf(temple);
   if (!isWalkableCell(world, Math.floor(door.x), Math.floor(door.y))) return false;
-  return scanSettleSites(world, temple, door, 0) !== null;
+  const atlas = new RouteCorridors(world, PILGRIM_WALKER_PROFILE);
+  const scan = new SettlerSiteScan(atlas, temple, door, 0, 'reachability');
+  return scan.advance(world, createRouteBudget(Number.POSITIVE_INFINITY)).status === 'found';
+}
+
+interface PendingRetarget {
+  readonly roll: number;
+  readonly startCellX: number;
+  readonly startCellY: number;
+  scan: SettlerSiteScan;
+}
+
+interface PendingTempleDispatch {
+  readonly templeKey: number;
+  readonly origin: SettleOrigin;
+  readonly door: { readonly x: number; readonly y: number };
+  readonly roll: number;
+  scan: SettlerSiteScan;
+}
+
+interface PendingHouseEmission {
+  readonly origin: SettleOrigin;
+  readonly start: { readonly x: number; readonly y: number };
+  readonly roll: number;
+  scan: SettlerSiteScan;
+}
+
+interface PendingTempleCheck {
+  readonly x: number;
+  readonly y: number;
+  readonly doorX: number;
+  readonly doorY: number;
+  scan: SettlerSiteScan;
 }
 
 interface Settler {
@@ -171,6 +120,7 @@ interface Settler {
   stillSeconds: number;
   stillX: number;
   stillY: number;
+  retarget: PendingRetarget | null;
 }
 
 function crowd(
@@ -194,9 +144,50 @@ export class Settling {
   private elapsedSeconds = 0;
   private rolledEpoch = -1;
   private templeKey: number | null = null;
+  private emitSequence = 1;
+  private pendingDispatch: PendingTempleDispatch | null = null;
+  private readonly pendingEmissions: PendingHouseEmission[] = [];
+  private templeCheck: PendingTempleCheck | null = null;
+  private readonly emitBudget = createRouteBudget(SETTLE_SCAN_TICK_BUDGET);
 
   constructor(ids?: WalkerIdAllocator) {
     this.ids = ids ?? new WalkerIdAllocator();
+  }
+
+  /** Bounded per-tick temple placement reachability check, carried across ticks until settled. */
+  checkTempleSite(world: PilgrimWorld, temple: BridgedTemple): SettlerSiteCheckStatus {
+    const door = doorOf(temple);
+    if (!isWalkableCell(world, Math.floor(door.x), Math.floor(door.y))) {
+      this.templeCheck = null;
+      return 'unreachable';
+    }
+    const atlas = this.navigation.map(world);
+    let check = this.templeCheck;
+    if (
+      check === null ||
+      check.x !== temple.x ||
+      check.y !== temple.y ||
+      check.doorX !== door.x ||
+      check.doorY !== door.y ||
+      check.scan.atlas !== atlas
+    ) {
+      check = {
+        x: temple.x,
+        y: temple.y,
+        doorX: door.x,
+        doorY: door.y,
+        scan: new SettlerSiteScan(atlas, temple, door, 0, 'reachability'),
+      };
+      this.templeCheck = check;
+    }
+    const result = check.scan.advance(world, createRouteBudget(SETTLE_SCAN_TICK_BUDGET));
+    if (result.status === 'pending') return 'pending';
+    this.templeCheck = null;
+    return result.status === 'found' ? 'reachable' : 'unreachable';
+  }
+
+  cancelTempleCheck(): void {
+    this.templeCheck = null;
   }
 
   advance(
@@ -206,11 +197,15 @@ export class Settling {
     occupants: readonly Occupant[] = [],
   ): void {
     this.navigation.beginTick();
+    this.emitBudget.remaining = SETTLE_SCAN_TICK_BUDGET;
+    const scanBudget = createRouteBudget(SETTLE_SCAN_TICK_BUDGET);
+
     const key = temple === null ? null : temple.y * TEMPLE_KEY_STRIDE + temple.x;
     if (key !== this.templeKey) {
       this.templeKey = key;
       this.elapsedSeconds = 0;
       this.rolledEpoch = -1;
+      this.pendingDispatch = null;
     }
 
     this.elapsedSeconds += dt;
@@ -218,8 +213,11 @@ export class Settling {
     const epoch = Math.floor(this.elapsedSeconds / SETTLER_DISPATCH_SECONDS);
     if (epoch > this.rolledEpoch) {
       this.rolledEpoch = epoch;
-      if (temple !== null) this.dispatch(world, temple, epoch);
+      if (temple !== null && key !== null) this.armTempleDispatch(world, temple, key, epoch);
     }
+
+    this.advanceTempleDispatch(world, temple, key, scanBudget);
+    this.advancePendingEmissions(world, scanBudget);
 
     const own = [...this.settlers.values()];
     const ownCrowd = walkerOccupants(own);
@@ -228,6 +226,11 @@ export class Settling {
       advanceStillness(settler, dt);
 
       if (panicStep(world, settler, dt, crowd(settler, own, ownCrowd, occupants), this.navigation)) continue;
+
+      if (settler.retarget !== null) {
+        this.advanceRetarget(world, settler, temple, scanBudget);
+        continue;
+      }
 
       const advance = advanceWalker(
         world,
@@ -245,12 +248,80 @@ export class Settling {
       else settler.stuckSeconds += dt;
 
       if (walkerHasArrived(world, settler)) {
-        this.arrive(world, settler, temple, epoch);
+        this.arrive(world, settler, temple, epoch, scanBudget);
         continue;
       }
 
       if (settler.stuckSeconds >= PILGRIM_STUCK_SECONDS) {
-        this.retryOrRetire(world, settler, temple, epoch);
+        this.retryOrRetire(world, settler, temple, epoch, scanBudget);
+      }
+    }
+  }
+
+  private armTempleDispatch(world: PilgrimWorld, temple: BridgedTemple, templeKey: number, epoch: number): void {
+    if (this.pendingDispatch !== null) return;
+    if (this.settlers.size + this.pendingEmissions.length >= SETTLERS_CAP) return;
+    const roll = hashCell(hashCell(temple.x, temple.y) ^ epoch, epoch);
+    const door = doorOf(temple);
+    const atlas = this.navigation.map(world);
+    this.pendingDispatch = {
+      templeKey,
+      origin: { x: temple.x, y: temple.y },
+      door,
+      roll,
+      scan: new SettlerSiteScan(atlas, temple, door, roll, 'route'),
+    };
+  }
+
+  private advanceTempleDispatch(
+    world: PilgrimWorld,
+    temple: BridgedTemple | null,
+    key: number | null,
+    budget: RouteBudget,
+  ): void {
+    const job = this.pendingDispatch;
+    if (job === null) return;
+    if (temple === null || key !== job.templeKey || this.settlers.size >= SETTLERS_CAP) {
+      this.pendingDispatch = null;
+      return;
+    }
+    const door = doorOf(temple);
+    if (!isWalkableCell(world, Math.floor(door.x), Math.floor(door.y))) {
+      this.pendingDispatch = null;
+      return;
+    }
+    const atlas = this.navigation.map(world);
+    if (job.scan.atlas !== atlas || door.x !== job.door.x || door.y !== job.door.y) {
+      job.scan = new SettlerSiteScan(atlas, job.origin, door, job.roll, 'route');
+    }
+    const result = job.scan.advance(world, budget);
+    if (result.status === 'pending') return;
+    this.pendingDispatch = null;
+    if (result.status === 'found') {
+      this.spawnSettler(job.origin, door.x, door.y, result.site, result.planned, true);
+    }
+  }
+
+  private advancePendingEmissions(world: PilgrimWorld, budget: RouteBudget): void {
+    while (this.pendingEmissions.length > 0 && budget.remaining > 0) {
+      if (this.settlers.size >= SETTLERS_CAP) {
+        this.pendingEmissions.length = 0;
+        return;
+      }
+      const job = this.pendingEmissions[0];
+      if (!isWalkableCell(world, job.origin.x, job.origin.y)) {
+        this.pendingEmissions.shift();
+        continue;
+      }
+      const atlas = this.navigation.map(world);
+      if (job.scan.atlas !== atlas) {
+        job.scan = new SettlerSiteScan(atlas, job.origin, job.start, job.roll, 'route');
+      }
+      const result = job.scan.advance(world, budget);
+      if (result.status === 'pending') return;
+      this.pendingEmissions.shift();
+      if (result.status === 'found') {
+        this.spawnSettler(job.origin, job.start.x, job.start.y, result.site, result.planned, false);
       }
     }
   }
@@ -260,6 +331,7 @@ export class Settling {
     settler: Settler,
     temple: BridgedTemple | null,
     epoch: number,
+    budget: RouteBudget,
   ): void {
     let raised = 0;
     for (let dy = 0; dy < HOMESTEAD_EDGE_CELLS; dy++) {
@@ -272,7 +344,7 @@ export class Settling {
       this.settlers.delete(settler.id);
       return;
     }
-    this.retryOrRetire(world, settler, temple, epoch);
+    this.retryOrRetire(world, settler, temple, epoch, budget);
   }
 
   private retryOrRetire(
@@ -280,6 +352,7 @@ export class Settling {
     settler: Settler,
     temple: BridgedTemple | null,
     epoch: number,
+    budget: RouteBudget,
   ): void {
     if (settler.attempts >= SETTLER_SITE_ATTEMPTS) {
       this.settlers.delete(settler.id);
@@ -290,84 +363,71 @@ export class Settling {
       return;
     }
 
-    const found = scanSettleSites(
-      world,
-      settler.origin,
-      settler,
-      hashCell(epoch, settler.id + settler.attempts),
-    );
-    if (found === null) {
+    const roll = hashCell(epoch, settler.id + settler.attempts);
+    const atlas = this.navigation.map(world);
+    settler.retarget = {
+      roll,
+      startCellX: Math.floor(settler.x),
+      startCellY: Math.floor(settler.y),
+      scan: new SettlerSiteScan(atlas, settler.origin, settler, roll, 'route'),
+    };
+    this.advanceRetarget(world, settler, temple, budget);
+  }
+
+  private advanceRetarget(
+    world: PilgrimWorld,
+    settler: Settler,
+    temple: BridgedTemple | null,
+    budget: RouteBudget,
+  ): void {
+    const job = settler.retarget;
+    if (job === null) return;
+    if (settler.boundToTemple && temple === null) {
       this.settlers.delete(settler.id);
       return;
     }
-    const { site, planned: route } = found;
-
-    settler.siteX = site.x;
-    settler.siteY = site.y;
-    settler.goalX = site.goalX;
-    settler.goalY = site.goalY;
+    const cellX = Math.floor(settler.x);
+    const cellY = Math.floor(settler.y);
+    const atlas = this.navigation.map(world);
+    let active = job;
+    if (active.scan.atlas !== atlas || active.startCellX !== cellX || active.startCellY !== cellY) {
+      active = {
+        roll: active.roll,
+        startCellX: cellX,
+        startCellY: cellY,
+        scan: new SettlerSiteScan(atlas, settler.origin, settler, active.roll, 'route'),
+      };
+      settler.retarget = active;
+    }
+    const result = active.scan.advance(world, budget);
+    if (result.status === 'pending') return;
+    settler.retarget = null;
+    if (result.status === 'unreachable') {
+      this.settlers.delete(settler.id);
+      return;
+    }
+    settler.siteX = result.site.x;
+    settler.siteY = result.site.y;
+    settler.goalX = result.site.goalX;
+    settler.goalY = result.site.goalY;
     settler.attempts++;
     settler.stuckSeconds = 0;
-    settler.route = route;
+    settler.route = result.planned;
     settler.routeIndex = 0;
   }
 
-  private dispatch(world: PilgrimWorld, temple: BridgedTemple, epoch: number): void {
-    if (this.settlers.size >= SETTLERS_CAP) return;
-
-    const roll = hashCell(hashCell(temple.x, temple.y) ^ epoch, epoch);
-    const door = doorOf(temple);
-    const { x: doorX, y: doorY } = door;
-    const found = scanSettleSites(world, temple, door, roll);
-    if (found === null) return;
-    const { site, planned: route } = found;
-
+  private spawnSettler(
+    origin: SettleOrigin,
+    startX: number,
+    startY: number,
+    site: SettleSite,
+    route: RouteCell[],
+    boundToTemple: boolean,
+  ): void {
     const id = this.ids.allocate();
     this.settlers.set(id, {
       id,
-      race: settlementRace(temple.x, temple.y),
-      x: doorX,
-      y: doorY,
-      heading: Math.atan2(site.goalY - doorY, site.goalX - doorX),
-      goalX: site.goalX,
-      goalY: site.goalY,
-      siteX: site.x,
-      siteY: site.y,
-      origin: { x: temple.x, y: temple.y },
-      boundToTemple: true,
-      attempts: 1,
-      stuckSeconds: 0,
-      ...newStillness(doorX, doorY),
-      panicSecondsRemaining: 0,
-      panicFromX: 0,
-      panicFromY: 0,
-      route,
-      routeIndex: 0,
-      climb: null,
-      climbCount: 0,
-    });
-  }
-
-  emitFrom(world: PilgrimWorld, x: number, y: number): boolean {
-    if (this.settlers.size >= SETTLERS_CAP) return false;
-
-    const origin: SettleOrigin = { x, y };
-    const startX = x + 0.5;
-    const startY = y + 0.5;
-
-    const id = this.ids.allocate();
-    const found = scanSettleSites(
-      world,
-      origin,
-      { x: startX, y: startY },
-      hashCell(hashCell(x, y), id),
-    );
-    if (found === null) return false;
-    const { site, planned: route } = found;
-
-    this.settlers.set(id, {
-      id,
-      race: settlementRace(x, y),
+      race: settlementRace(origin.x, origin.y),
       x: startX,
       y: startY,
       heading: Math.atan2(site.goalY - startY, site.goalX - startX),
@@ -375,8 +435,8 @@ export class Settling {
       goalY: site.goalY,
       siteX: site.x,
       siteY: site.y,
-      origin,
-      boundToTemple: false,
+      origin: { x: origin.x, y: origin.y },
+      boundToTemple,
       attempts: 1,
       stuckSeconds: 0,
       ...newStillness(startX, startY),
@@ -387,7 +447,26 @@ export class Settling {
       routeIndex: 0,
       climb: null,
       climbCount: 0,
+      retarget: null,
     });
+  }
+
+  emitFrom(world: PilgrimWorld, x: number, y: number): boolean {
+    if (this.settlers.size + this.pendingEmissions.length >= SETTLERS_CAP) return false;
+    if (this.pendingEmissions.some((job) => job.origin.x === x && job.origin.y === y)) return false;
+
+    const origin: SettleOrigin = { x, y };
+    const start = { x: x + 0.5, y: y + 0.5 };
+    const roll = hashCell(hashCell(x, y), this.emitSequence++);
+    const atlas = this.navigation.map(world);
+    const scan = new SettlerSiteScan(atlas, origin, start, roll, 'route');
+    const result = scan.advance(world, this.emitBudget);
+    if (result.status === 'unreachable') return false;
+    if (result.status === 'pending') {
+      this.pendingEmissions.push({ origin, start, roll, scan });
+      return true;
+    }
+    this.spawnSettler(origin, start.x, start.y, result.site, result.planned, false);
     return true;
   }
 
@@ -430,5 +509,10 @@ export class Settling {
     this.elapsedSeconds = 0;
     this.rolledEpoch = -1;
     this.templeKey = null;
+    this.emitSequence = 1;
+    this.pendingDispatch = null;
+    this.pendingEmissions.length = 0;
+    this.templeCheck = null;
+    this.emitBudget.remaining = SETTLE_SCAN_TICK_BUDGET;
   }
 }

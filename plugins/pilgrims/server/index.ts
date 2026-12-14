@@ -20,7 +20,7 @@ import {
   walkerOccupants,
   type PanickingWalker,
 } from './pilgrimage.ts';
-import { Settling, canDispatchSettler } from './settling.ts';
+import { Settling, canDispatchSettler, type SettlerSiteCheckStatus } from './settling.ts';
 import { Wandering } from './wandering.ts';
 
 export const BROADCAST_TICK_INTERVAL = 2;
@@ -226,7 +226,22 @@ export function currentWandering(): Wandering {
   return wandering;
 }
 
-export { canDispatchSettler };
+export { canDispatchSettler, type SettlerSiteCheckStatus };
+
+export function checkTempleSettlerSite(
+  world: WorldApi,
+  temple: { readonly x: number; readonly y: number; readonly doorX?: number; readonly doorY?: number },
+): SettlerSiteCheckStatus {
+  return settling.checkTempleSite(world, temple);
+}
+
+export function cancelTempleSettlerCheck(): void {
+  settling.cancelTempleCheck();
+}
+
+export function invalidateTempleSettlerCheck(cells?: readonly CellDiff[]): void {
+  settling.forgetRouteFailures(cells);
+}
 
 export function currentSettling(): Settling {
   return settling;
