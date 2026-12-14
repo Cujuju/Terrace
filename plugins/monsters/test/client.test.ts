@@ -392,4 +392,38 @@ describe('frustum culling independence', () => {
       monstersClientPlugin.dispose?.();
     }
   });
+
+  it('skips terrain sampling for off-screen monsters without dread', () => {
+    const layer = new Group();
+    let groundSamples = 0;
+    let onMonsters: ((payload: unknown) => void) | null = null;
+    let onFrame: ((dt: number) => void) | null = null;
+    const ctx = {
+      layer,
+      requestShaderWarmup: () => {},
+      drawnGroundYAt: () => {
+        groundSamples++;
+        return 2;
+      },
+      isSphereInView: () => false,
+      onMessage: (type: string, handler: (payload: unknown) => void) => {
+        if (type === MONSTERS_STATE_MESSAGE) onMonsters = handler;
+        return () => {};
+      },
+      onFrame: (handler: (dt: number) => void) => {
+        onFrame = handler;
+        return () => {};
+      },
+      onWorldReset: () => () => {},
+    } as unknown as ClientPluginCtx;
+
+    monstersClientPlugin.attach(ctx);
+    try {
+      onMonsters!({ monsters: [{ id: 2, kind: 'yeti', x: 10, y: 10, heading: 0 }] });
+      onFrame!(0.05);
+      expect(groundSamples).toBe(0);
+    } finally {
+      monstersClientPlugin.dispose?.();
+    }
+  });
 });

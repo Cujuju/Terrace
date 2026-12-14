@@ -106,15 +106,17 @@ it('a completed boat preload is released when its mount is canceled before attac
 it('updates wildlife moverPose on demand while culled without submitting culled draws', () => {
   wildlife.draw.mockClear();
   let inView = true;
+  let ground: number | null = 2;
   let onEntities: ((payload: unknown) => void) | null = null;
   let onFrame: ((dt: number) => void) | null = null;
   let lookupMover: ((id: number) => MoverPose | null) | null = null;
   const ctx = {
     signal: new AbortController().signal,
     layer: new Group(),
-    drawnGroundYAt: () => 2,
+    drawnGroundYAt: () => ground,
     terrainRevisionAt: () => 1,
-    cameraPosition: () => new Vector3(0, 20, 0),
+    // Place camera well beyond wildlife LOD threshold so reentry would hold if lodReady stayed true.
+    cameraPosition: () => new Vector3(500, 20, 500),
     isSphereInView: () => inView,
     markPickable: () => () => {},
     publishMovers: (lookup: (id: number) => MoverPose | null) => {
@@ -151,4 +153,20 @@ it('updates wildlife moverPose on demand while culled without submitting culled 
   expect(pose).not.toBeNull();
   expect(pose!.x).toBeCloseTo(serverWorldPosition(22), 5);
   expect(wildlife.draw).not.toHaveBeenCalled();
+
+  // Reentering view far from the camera after a lazy lookup forces a full (non-hold) draw.
+  inView = true;
+  onFrame!(0.016);
+  expect(wildlife.draw).toHaveBeenCalledTimes(1);
+  expect(wildlife.draw.mock.calls[0]?.[9]).toBeUndefined();
+
+  // Culled creature moving onto unsupported terrain returns null to every caller that frame.
+  inView = false;
+  ground = null;
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 30, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+  expect(lookupMover!(11)).toBeNull();
+  expect(lookupMover!(11)).toBeNull();
 });

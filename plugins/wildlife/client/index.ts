@@ -119,6 +119,7 @@ interface CreatureView {
   terrainRev: number;
   terrainGroundY: number | null;
   culled: boolean;
+  poseAvailable: boolean;
 }
 
 let models: WildlifeModels | null = null;
@@ -160,6 +161,7 @@ function reconcileViews(sampled: ReadonlyMap<number, InterpolatedEntity>): void 
       terrainRev: TERRAIN_REVISION_UNSET,
       terrainGroundY: null,
       culled: false,
+      poseAvailable: false,
     }),
     release: () => {},
   });
@@ -340,6 +342,7 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       // size-class change lands on the next full frame.
       view.drawnX = serverWorldPosition(entity.x + view.riserShift.x);
       view.drawnZ = serverWorldPosition(entity.y + view.riserShift.y);
+      view.poseAvailable = true;
       models.draw(
         entity.species,
         sizeClassAt(entity.size),
@@ -354,7 +357,11 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       );
       continue;
     }
-    if (!updateCreaturePose(ctx, id, entity, view, sample, gait)) continue;
+    if (!updateCreaturePose(ctx, id, entity, view, sample, gait)) {
+      view.poseAvailable = false;
+      continue;
+    }
+    view.poseAvailable = true;
     // Progress is recorded only past the last bail, so a frame that draws nothing
     // neither consumes the hold interval nor claims a gait it never captured.
     view.lodGait = gait;
@@ -381,17 +388,28 @@ function drawnPoseOf(id: number): MoverPose | null {
   if (view.culled) {
     view.culled = false;
     const entity = lastSampled.get(id);
-    if (entity !== undefined && activeCtx !== null) {
-      const gait = moverGaitOf(
-        entity.climbHeight,
-        entity.falling,
-        moverStanceFromWire(entity.stance),
-        entity.climbPath,
-      );
-      updateCreaturePose(activeCtx, id, entity, view, serverGroundSampler(activeCtx), gait);
+    if (entity === undefined || activeCtx === null) {
+      view.poseAvailable = false;
+      return null;
     }
+    const gait = moverGaitOf(
+      entity.climbHeight,
+      entity.falling,
+      moverStanceFromWire(entity.stance),
+      entity.climbPath,
+    );
+    view.poseAvailable = updateCreaturePose(
+      activeCtx,
+      id,
+      entity,
+      view,
+      serverGroundSampler(activeCtx),
+      gait,
+    );
+    // Lazy lookup advances posePhase without submitting a draw; force a full capture on reentry.
+    if (view.poseAvailable) view.lodReady = false;
   }
-  if (view.drawnY === null) return null;
+  if (!view.poseAvailable || view.drawnY === null) return null;
   return {
     x: view.drawnX,
     y: view.drawnY,

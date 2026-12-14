@@ -225,6 +225,21 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     if (view === undefined) continue;
 
     const root = view.model.root;
+    const monsterWorldX = serverWorldPosition(monster.x);
+    const monsterWorldZ = serverWorldPosition(monster.y);
+    const inView =
+      ctx.isSphereInView === undefined ||
+      ctx.isSphereInView(
+        monsterWorldX,
+        MONSTER_FRUSTUM_CENTER_Y,
+        monsterWorldZ,
+        MONSTER_FRUSTUM_RADIUS_WORLD_UNITS,
+      );
+    if (!inView && view.dread === null) {
+      root.visible = false;
+      continue;
+    }
+
     const placedY = monsterOriginY(monster.kind, groundAt, monster.x, monster.y);
     // Continuous climb progress joins drawn support at both ends.
     const drawnY = placedY === null ? null
@@ -238,22 +253,12 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     }
     view.drawnY = drawnY;
 
-    const monsterWorldX = serverWorldPosition(monster.x);
-    const monsterWorldZ = serverWorldPosition(monster.y);
     if (view.dread !== null) {
       view.dread.root.visible = true;
       view.dread.root.position.set(monsterWorldX, SEA_SURFACE_WORLD_Y, monsterWorldZ);
       view.dread.update(animationSeconds, step, true);
     }
 
-    const inView =
-      ctx.isSphereInView === undefined ||
-      ctx.isSphereInView(
-        monsterWorldX,
-        MONSTER_FRUSTUM_CENTER_Y,
-        monsterWorldZ,
-        MONSTER_FRUSTUM_RADIUS_WORLD_UNITS,
-      );
     root.visible = inView;
     if (!inView) continue;
 
