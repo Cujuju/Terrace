@@ -5,6 +5,7 @@ import { profileFromPoints, sweptHull, type BodyProfile } from '../whaleHull.ts'
 import { flatFin, smoothEllipsoid, taperedTube } from './bodyKit.ts';
 import {
   poseAttention,
+  poseStep,
   poseBound,
   poseFall,
   poseSit,
@@ -170,6 +171,7 @@ export const buildIbex: SpeciesModelBuilder = (pool) => {
     staticGaits: ['walk'],
     animate(joints, seconds, phase, gait) {
       poseAttention(joints, seconds, phase, gait);
+      if (poseStep(joints, phase, gait, WALK_BOB_WORLD_UNITS)) return;
       if (gait === 'climb' || gait === 'descend') {
         const cycles = seconds / IBEX_CLIMB_SECONDS_PER_BAND + phase / TWO_PI;
         poseBound(joints, cycles - Math.floor(cycles), WALK_BOB_WORLD_UNITS);

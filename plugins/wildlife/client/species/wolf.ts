@@ -1,4 +1,4 @@
-import { QUADRUPED_RIG, poseAttention, poseSit, poseStand, poseWalk } from './quadruped.ts';
+import { QUADRUPED_RIG, poseAttention, poseStep, poseSit, poseStand, poseWalk } from './quadruped.ts';
 import {
   assetSpeciesBuilder,
   type SpeciesAssetSpec,
@@ -45,6 +45,7 @@ export const buildWolf = assetSpeciesBuilder(
   WOLF_ASSET,
   (joints, seconds, phase, gait) => {
     poseAttention(joints, seconds, phase, gait);
+    if (poseStep(joints, phase, gait, WALK_BOB_WORLD_UNITS)) return;
     if (gait === 'stand' || gait === 'sit') {
       if (gait === 'stand') poseStand(joints, seconds, phase, WALK_BOB_WORLD_UNITS);
       else poseSit(joints, seconds, phase, WALK_BOB_WORLD_UNITS);

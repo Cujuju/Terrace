@@ -1,5 +1,4 @@
-import type { MoverGait } from '../../../../client/src/plugins/kit/moverGait.ts';
-import { TWO_PI, type SpeciesJoints } from './speciesModel.ts';
+import { TWO_PI, type SpeciesJoints, type WildlifeGait } from './speciesModel.ts';
 
 export const QUADRUPED_RIG = {
   rigidified: true,
@@ -27,7 +26,7 @@ const SCAN_RADIANS = 0.28;
 const TAIL_SWEEP = 0.25;
 const TAIL_FLICK_HZ = 0.7;
 
-export function poseAttention(joints: SpeciesJoints, seconds: number, phase: number, gait: MoverGait): void {
+export function poseAttention(joints: SpeciesJoints, seconds: number, phase: number, gait: WildlifeGait): void {
   const resting = gait === 'stand' || gait === 'sit';
   const glance = seconds * SCAN_HZ * TWO_PI + phase;
   joints.head!.rotation.y = resting ? SCAN_RADIANS * Math.sin(glance) : 0;
@@ -135,12 +134,23 @@ const BOUND_KEYS: readonly LeapKey[] = [
   { at: 1, ...GATHER },
 ];
 
-/** A deer follows its flight progress. An ibex repeats the leg cycle while scaling the face. */
+/** Walked steps use travel progress. A server climb keeps its own timing. */
+export function poseStep(
+  joints: SpeciesJoints, phase: number, gait: WildlifeGait, bob: number, headPitch = 0, flexScale = 1,
+): boolean {
+  joints.rig!.rotation.z = 0;
+  if (gait !== 'stepUp' && gait !== 'stepDown') return false;
+  joints.head!.rotation.z = headPitch;
+  poseBound(joints, phase / TWO_PI, bob, gait === 'stepUp' ? 'climb' : 'descend', flexScale);
+  return true;
+}
+
 export function poseBound(
   joints: SpeciesJoints,
   progress: number,
   bobAmplitude: number,
   pitchGait?: 'climb' | 'descend',
+  flexScale = 1,
 ): void {
   const u = Math.min(1, Math.max(0, progress));
   let index = 1;
@@ -156,12 +166,12 @@ export function poseBound(
   const hind = mix(previous.hind, next.hind);
   const hock = mix(previous.hock, next.hock);
   for (const leg of LEGS) {
-    joints[leg.hip]!.rotation.z = leg.fore ? fore : hind;
-    joints[leg.knee]!.rotation.z = leg.fore ? knee : hock;
+    joints[leg.hip]!.rotation.z = (leg.fore ? fore : hind) * flexScale;
+    joints[leg.knee]!.rotation.z = (leg.fore ? knee : hock) * flexScale;
   }
   joints.rig!.position.y = mix(previous.lift, next.lift) * bobAmplitude;
   const pitch = pitchGait === 'descend' ? 'dropPitch' : 'risePitch';
-  joints.rig!.rotation.z = pitchGait === undefined ? 0 : mix(previous[pitch], next[pitch]);
+  joints.rig!.rotation.z = pitchGait === undefined ? 0 : mix(previous[pitch], next[pitch]) * flexScale;
 }
 
 const FALL_FLAIL_HZ = 4;
