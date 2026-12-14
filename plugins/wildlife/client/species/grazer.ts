@@ -46,7 +46,7 @@ export const buildGrazer = assetSpeciesBuilder(
     poseAttention(joints, seconds, phase, gait);
     joints.head!.rotation.z = 0;
     if (gait === 'climb' || gait === 'descend') {
-      poseBound(joints, phase / TWO_PI, gait === 'descend', WALK_BOB_WORLD_UNITS);
+      poseBound(joints, phase / TWO_PI, WALK_BOB_WORLD_UNITS, gait);
       return;
     }
     joints.rig!.rotation.z = 0;

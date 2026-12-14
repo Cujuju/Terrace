@@ -115,109 +115,58 @@ export function poseSit(
 interface LeapKey {
   readonly at: number;
   readonly fore: number;
+  readonly knee: number;
   readonly hind: number;
+  readonly hock: number;
   readonly lift: number;
-}
-
-const LEAP_CYCLE: readonly LeapKey[] = [
-  { at: 0, fore: 0.35, hind: -0.25, lift: 0 },
-  { at: 0.2, fore: 0.15, hind: -0.1, lift: -1 },
-  { at: 0.42, fore: 1.5, hind: -0.95, lift: 2.4 },
-  { at: 0.7, fore: 1, hind: -0.35, lift: 3 },
-  { at: 1, fore: 0.35, hind: -0.25, lift: 0 },
-];
-
-function smoothstep(t: number): number {
-  return t * t * (3 - 2 * t);
-}
-
-interface BoundKey {
-  readonly at: number;
-  readonly fore: number;
-  readonly hind: number;
-  readonly lift: number;
-  /** Body pitch, nose up positive: rising bound, then falling bound. */
   readonly risePitch: number;
   readonly dropPitch: number;
 }
 
-// Gather, drive off the hind legs, tuck, reach, absorb. Pitch follows the arc, capped.
-// Matching start and end keys make progress 1 wrapping to 0 seamless.
-const BOUND_KEYS: readonly BoundKey[] = [
-  { at: 0, fore: 0.25, hind: 0.3, lift: -2, risePitch: 0, dropPitch: 0 },
-  { at: 0.14, fore: 1.3, hind: -1.0, lift: 0.5, risePitch: 0.6, dropPitch: 0.15 },
-  { at: 0.5, fore: 1.45, hind: 0.55, lift: 1, risePitch: 0.2, dropPitch: -0.2 },
-  { at: 0.84, fore: 0.35, hind: -0.35, lift: 0.5, risePitch: -0.15, dropPitch: -0.55 },
-  { at: 1, fore: 0.25, hind: 0.3, lift: -2, risePitch: 0, dropPitch: 0 },
+// +X is forward. Knees fold the forefeet back, hocks draw the hind feet forward.
+// The flight path supplies all lift. Only compress on contact, including when the pose slots wrap.
+const GATHER = { fore: 0.22, knee: -0.45, hind: 0.3, hock: 0.06, lift: -0.7, risePitch: 0, dropPitch: 0 };
+const BOUND_KEYS: readonly LeapKey[] = [
+  { at: 0, ...GATHER },
+  { at: 0.18, fore: 0.87, knee: -1.88, hind: -0.36, hock: 0.1, lift: 0, risePitch: 0.4, dropPitch: 0.06 },
+  { at: 0.5, fore: 0.85, knee: -1.51, hind: 0.43, hock: 0.55, lift: 0, risePitch: 0.21, dropPitch: -0.14 },
+  { at: 0.68, fore: 0.69, knee: -0.65, hind: 0.92, hock: 0.26, lift: 0, risePitch: 0.08, dropPitch: -0.25 },
+  { at: 0.86, fore: 0.46, knee: -0.18, hind: 0.84, hock: 0.16, lift: 0, risePitch: -0.06, dropPitch: -0.3 },
+  { at: 1, ...GATHER },
 ];
 
-/** Pose one leap at `progress` (0 take-off, 1 landing). The rig joint carries the arc's pitch. */
+/** A deer follows its flight progress. An ibex repeats the leg cycle while scaling the face. */
 export function poseBound(
   joints: SpeciesJoints,
   progress: number,
-  descending: boolean,
   bobAmplitude: number,
+  pitchGait?: 'climb' | 'descend',
 ): void {
   const u = Math.min(1, Math.max(0, progress));
-  let previous = BOUND_KEYS[0]!;
-  let next = BOUND_KEYS[BOUND_KEYS.length - 1]!;
-  for (let i = 1; i < BOUND_KEYS.length; i++) {
-    if (u <= BOUND_KEYS[i]!.at) {
-      previous = BOUND_KEYS[i - 1]!;
-      next = BOUND_KEYS[i]!;
-      break;
-    }
-  }
-  const span = next.at - previous.at;
-  const t = span <= 0 ? 0 : smoothstep((u - previous.at) / span);
-  const mix = (from: number, to: number): number => from + (to - from) * t;
+  let index = 1;
+  while (u > BOUND_KEYS[index]!.at) index++;
+  const previous = BOUND_KEYS[index - 1]!;
+  const next = BOUND_KEYS[index]!;
+  const t = (u - previous.at) / (next.at - previous.at);
+  const eased = t * t * (3 - 2 * t);
+  const mix = (from: number, to: number): number => from + (to - from) * eased;
+
   const fore = mix(previous.fore, next.fore);
+  const knee = mix(previous.knee, next.knee);
   const hind = mix(previous.hind, next.hind);
-  joints.foreLeft!.rotation.z = fore;
-  joints.foreRight!.rotation.z = fore;
-  joints.hindLeft!.rotation.z = hind;
-  joints.hindRight!.rotation.z = hind;
+  const hock = mix(previous.hock, next.hock);
+  for (const leg of LEGS) {
+    joints[leg.hip]!.rotation.z = leg.fore ? fore : hind;
+    joints[leg.knee]!.rotation.z = leg.fore ? knee : hock;
+  }
   joints.rig!.position.y = mix(previous.lift, next.lift) * bobAmplitude;
-  joints.rig!.rotation.z = descending
-    ? mix(previous.dropPitch, next.dropPitch)
-    : mix(previous.risePitch, next.risePitch);
+  const pitch = pitchGait === 'descend' ? 'dropPitch' : 'risePitch';
+  joints.rig!.rotation.z = pitchGait === undefined ? 0 : mix(previous[pitch], next[pitch]);
 }
 
 const FALL_FLAIL_HZ = 4;
 const FALL_LEG_SPLAY_RADIANS = 0.7;
 const FALL_FLAIL_RADIANS = 0.35;
-
-export function poseLeap(
-  joints: SpeciesJoints,
-  seconds: number,
-  phase: number,
-  bobAmplitude: number,
-  secondsPerLeap: number,
-): void {
-  const cycles = seconds / secondsPerLeap + phase / TWO_PI;
-  const u = cycles - Math.floor(cycles);
-
-  let previous = LEAP_CYCLE[0]!;
-  let next = LEAP_CYCLE[LEAP_CYCLE.length - 1]!;
-  for (let i = 1; i < LEAP_CYCLE.length; i++) {
-    if (u <= LEAP_CYCLE[i]!.at) {
-      previous = LEAP_CYCLE[i - 1]!;
-      next = LEAP_CYCLE[i]!;
-      break;
-    }
-  }
-  const span = next.at - previous.at;
-  const t = span <= 0 ? 0 : smoothstep((u - previous.at) / span);
-  const fore = previous.fore + (next.fore - previous.fore) * t;
-  const hind = previous.hind + (next.hind - previous.hind) * t;
-  const lift = previous.lift + (next.lift - previous.lift) * t;
-
-  joints.foreLeft!.rotation.z = fore;
-  joints.foreRight!.rotation.z = fore;
-  joints.hindLeft!.rotation.z = hind;
-  joints.hindRight!.rotation.z = hind;
-  joints.rig!.position.y = lift * bobAmplitude;
-}
 
 export function poseFall(joints: SpeciesJoints, seconds: number, phase: number): void {
   const flail = Math.sin(seconds * FALL_FLAIL_HZ * TWO_PI + phase) * FALL_FLAIL_RADIANS;

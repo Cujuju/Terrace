@@ -1,4 +1,5 @@
 import { BAND_HEIGHT, MAX_HEIGHT, MAX_RELIEF_WORLD_UNITS, cellsAcross } from './constants.ts';
+import { drawnBandOfSample } from './bands.ts';
 import { hashToIndex } from './rng.ts';
 import { isFiniteNumber } from './parse.ts';
 import { METRES_PER_WORLD_UNIT } from './scale.ts';
@@ -82,8 +83,14 @@ const HEIGHT_UNITS_PER_METRE = MAX_HEIGHT / (MAX_RELIEF_WORLD_UNITS * METRES_PER
 export const LEAP_GRAVITY_HEIGHT_UNITS_PER_SECOND_SQUARED =
   STANDARD_GRAVITY_METRES_PER_SECOND_SQUARED * HEIGHT_UNITS_PER_METRE;
 
-// Tucked hooves clear the higher lip by half a band at the apex.
-export const LEAP_APEX_CLEARANCE_HEIGHT_UNITS = BAND_HEIGHT / 2;
+// The lowest parabola reaching the high tread halfway across peaks 1/8 of the rise above it.
+const LEAP_CLEARANCE_PER_RISE = 1 / 8;
+
+// In-band offsets encode the contour. Use the same tread heights for flight and path cost.
+function climbGroundHeight(rule: ClimbRule, sample: number): number {
+  if (rule.motion === 'leap' && rule.trigger === 'band-edge') return drawnBandOfSample(sample) * BAND_HEIGHT;
+  return sample;
+}
 
 // A leap runs centre to centre, so the face lies halfway along it.
 const LEAP_FACE_PROGRESS = 1 / 2;
@@ -98,7 +105,8 @@ export interface LeapArc {
 }
 
 function leapTiming(fromHeight: number, toHeight: number): { seconds: number; riseSeconds: number; apexHeight: number } {
-  const apexHeight = Math.max(fromHeight, toHeight) + LEAP_APEX_CLEARANCE_HEIGHT_UNITS;
+  const clearance = Math.abs(toHeight - fromHeight) * LEAP_CLEARANCE_PER_RISE;
+  const apexHeight = Math.max(fromHeight, toHeight) + clearance;
   const g = LEAP_GRAVITY_HEIGHT_UNITS_PER_SECOND_SQUARED;
   const riseSeconds = Math.sqrt((2 * (apexHeight - fromHeight)) / g);
   const fallSeconds = Math.sqrt((2 * (apexHeight - toHeight)) / g);
@@ -231,15 +239,17 @@ function climbGeometryOf(
     return null;
   }
 
-  const toHeight = world.heightAt(toCellX, toCellY);
+  const toSample = world.heightAt(toCellX, toCellY);
   if (!isWalkableCell(world, profile, toCellX, toCellY)) return null;
 
   const fromCellX = Math.floor(fromX);
   const fromCellY = Math.floor(fromY);
-  const fromHeight = world.heightAt(fromCellX, fromCellY);
-  const kind = stepKindAt(world, profile, fromCellX, fromCellY, toCellX, toCellY, fromHeight, toHeight);
+  const fromSample = world.heightAt(fromCellX, fromCellY);
+  const kind = stepKindAt(world, profile, fromCellX, fromCellY, toCellX, toCellY, fromSample, toSample);
   if (kind !== 'climb') return null;
 
+  const fromHeight = climbGroundHeight(rule, fromSample);
+  const toHeight = climbGroundHeight(rule, toSample);
   const descending = toHeight < fromHeight;
   const lowCellX = descending ? toCellX : fromCellX;
   const lowCellY = descending ? toCellY : fromCellY;
@@ -254,7 +264,7 @@ function climbGeometryOf(
   const from = cellCentre({ x: fromCellX, y: fromCellY });
   const to = cellCentre({ x: toCellX, y: toCellY });
   const low = cellCentre({ x: lowCellX, y: lowCellY });
-  if ((rule.motion ?? 'climb') === 'leap') {
+  if (rule.motion === 'leap') {
     return {
       descending, fromHeight, toHeight,
       lowHeight: descending ? toHeight : fromHeight,
@@ -583,7 +593,9 @@ export function climbSeed(
 const SEED_MIX_RANGE = 0x7fffffff;
 
 export function climbSeconds(rule: ClimbRule, fromHeight: number, toHeight: number): number {
-  if ((rule.motion ?? 'climb') === 'leap') return leapTiming(fromHeight, toHeight).seconds;
+  if (rule.motion === 'leap') {
+    return leapTiming(climbGroundHeight(rule, fromHeight), climbGroundHeight(rule, toHeight)).seconds;
+  }
   const rise = Math.abs(toHeight - fromHeight);
   const secondsPerBand = climbSecondsPerBand(rule);
   const halfWidth = climbBodyHalfWidthCells(rule);
