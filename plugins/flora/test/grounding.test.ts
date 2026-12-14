@@ -1,11 +1,11 @@
 import { CHUNK_SIZE, CELL_WORLD_SIZE, DRAWN_GROUND_CELL_CENTRE, isFarmlandPlot } from '@terrace/shared';
 import { describe, expect, it } from 'vitest';
-import { CROP_PLOT_TREAD_RING_CELLS, treeKey, type TreeCell } from '../protocol.ts';
+import { CROP_PLOT_TREAD_RING_CELLS, FLORA_CROP_CAP, FLORA_TREE_CAP, treeKey, type TreeCell } from '../protocol.ts';
 import { CropField } from '../server/crops.ts';
 import { cropPlacementsFor } from '../client/cropPlacement.ts';
 import type { CropPlacement } from '../client/cropModels.ts';
 import { FloraGroundChanges, type GroundContext } from '../client/groundChanges.ts';
-import { GroundedPlants } from '../client/groundedPlants.ts';
+import { GroundedPlants, positionOnly } from '../client/groundedPlants.ts';
 import { TRUNK_BOTTOM_RADIUS, type TreePlacement } from '../client/models.ts';
 import { placementsFor, supportedTreeGroundAt } from '../client/placement.ts';
 import { treeVariation } from '../protocol.ts';
@@ -26,7 +26,7 @@ function recordingModels<Placement>() {
 describe('flora grounding dependencies', () => {
   it('retries only affected support once, then forgets removed and reset plants', () => {
     const models = recordingModels<CropPlacement>();
-    const plants = new GroundedPlants(models, cropPlacementsFor);
+    const plants = new GroundedPlants(models, cropPlacementsFor, { capacity: FLORA_CROP_CAP, sameData: positionOnly });
     const edgeCell = { x: CHUNK_SIZE - 1, y: CHUNK_SIZE - 1 };
     const farCell = { x: CHUNK_SIZE * 2 + 4, y: CHUNK_SIZE * 2 + 4 };
     let height: number | null = null;
@@ -71,7 +71,7 @@ describe('flora grounding dependencies', () => {
     const ground = new FloraGroundChanges((ctx, x, y) =>
       supportedTreeGroundAt(ctx.drawnGroundYAt, x, y, ctx.worldSize()),
     );
-    const plants = new GroundedPlants(models, placementsFor, ground);
+    const plants = new GroundedPlants(models, placementsFor, { capacity: FLORA_TREE_CAP, sameData: positionOnly, ground });
     let height = 2;
     let reads = 0;
     const ctx: GroundContext = {
@@ -109,6 +109,115 @@ describe('flora grounding dependencies', () => {
     reads = 0;
     ground.invalidate(ctx, new Set([1]));
     expect(reads).toBe(2);
+  });
+});
+
+interface SpeciesCell extends TreeCell {
+  readonly species: string;
+}
+
+function placeSpecies(cells: Iterable<SpeciesCell>, groundAt: (x: number, y: number) => number | null) {
+  const placements: Array<SpeciesCell & { groundY: number }> = [];
+  const pendingCells: number[] = [];
+  for (const cell of cells) {
+    const groundY = groundAt(cell.x, cell.y);
+    if (groundY === null) pendingCells.push(treeKey(cell.x, cell.y));
+    else placements.push({ ...cell, groundY });
+  }
+  return { placements, pendingCells };
+}
+
+describe('full replace equivalence', () => {
+  const reed = (x: number, y: number): SpeciesCell => ({ x, y, species: 'reed' });
+  const heather = (x: number, y: number): SpeciesCell => ({ x, y, species: 'heather' });
+
+  function setup(capacity = 8) {
+    const models = recordingModels<SpeciesCell & { groundY: number }>();
+    const plants = new GroundedPlants(models, placeSpecies, {
+      capacity,
+      sameData: (a, b) => a.species === b.species,
+    });
+    const known = new Set<number>();
+    for (let i = 0; i < 16; i++) known.add(treeKey(i, i));
+    let reads = 0;
+    const ctx: GroundContext = {
+      worldSize: () => CHUNK_SIZE * 4,
+      drawnGroundYAt: (x, y) => {
+        reads++;
+        return known.has(treeKey(Math.round(x), Math.round(y))) ? 2 : null;
+      },
+    };
+    const rebuilds = () => models.replacements.length;
+    return { models, plants, ctx, known, rebuilds, reads: () => reads };
+  }
+
+  it('skips contents equal to standing including deltas, in any order', () => {
+    const { models, plants, ctx, reads, rebuilds } = setup();
+    plants.replace(ctx, [reed(1, 1), heather(2, 2)]);
+    plants.change(ctx, [reed(3, 3)], [heather(2, 2)]);
+    const before = reads();
+    plants.replace(ctx, [reed(3, 3), reed(1, 1)]);
+    expect(reads()).toBe(before);
+    expect(rebuilds()).toBe(1);
+    expect(models.changes).toHaveLength(1);
+  });
+
+  it('keeps the last duplicate and rebuilds when data or position differs', () => {
+    const { models, plants, ctx, rebuilds } = setup();
+    plants.replace(ctx, [reed(1, 1), heather(1, 1), reed(2, 2)]);
+    expect(plants.cells.get(treeKey(1, 1))).toEqual(heather(1, 1));
+    plants.replace(ctx, [reed(1, 1), reed(2, 2), heather(1, 1)]);
+    expect(rebuilds()).toBe(1);
+    plants.replace(ctx, [reed(1, 1), reed(2, 2)]);
+    plants.replace(ctx, [reed(1, 1), reed(3, 3)]);
+    expect(rebuilds()).toBe(3);
+    expect(models.replacements[2]?.map((p) => p.x)).toEqual([1, 3]);
+  });
+
+  it('rebuilds after a reset', () => {
+    const { plants, ctx, rebuilds } = setup();
+    plants.replace(ctx, [reed(1, 1)]);
+    plants.clear();
+    plants.replace(ctx, [reed(1, 1)]);
+    expect(rebuilds()).toBe(3);
+  });
+
+  it('stays unsynced after a failed replace despite later successful deltas', () => {
+    const { models, plants, ctx, rebuilds } = setup();
+    plants.replace(ctx, [reed(1, 1)]);
+    const apply = models.apply;
+    models.apply = () => { throw new Error('upload failed'); };
+    expect(() => plants.replace(ctx, [reed(2, 2)])).toThrow();
+    models.apply = apply;
+    plants.change(ctx, [reed(3, 3)], []);
+    plants.terrainChanged(ctx, new Set([0]));
+    plants.replace(ctx, [reed(2, 2), reed(3, 3)]);
+    expect(rebuilds()).toBe(2);
+    plants.replace(ctx, [reed(3, 3), reed(2, 2)]);
+    expect(rebuilds()).toBe(2);
+  });
+
+  it('stays unsynced after overflow even once deltas shrink back to capacity', () => {
+    const { plants, ctx, rebuilds } = setup(1);
+    plants.replace(ctx, [reed(1, 1), reed(2, 2)]);
+    plants.replace(ctx, [reed(2, 2), reed(1, 1)]);
+    expect(rebuilds()).toBe(2);
+    plants.change(ctx, [], [reed(2, 2)]);
+    plants.replace(ctx, [reed(1, 1)]);
+    plants.replace(ctx, [reed(1, 1)]);
+    expect(rebuilds()).toBe(3);
+  });
+
+  it('leaves a skipped pending plant to its terrain invalidation', () => {
+    const { models, plants, ctx, known, rebuilds } = setup();
+    const pending = reed(CHUNK_SIZE + 1, CHUNK_SIZE + 1);
+    plants.replace(ctx, [reed(1, 1), pending]);
+    expect(models.replacements[0]).toHaveLength(1);
+    plants.replace(ctx, [pending, reed(1, 1)]);
+    expect(rebuilds()).toBe(1);
+    known.add(treeKey(pending.x, pending.y));
+    plants.terrainChanged(ctx, new Set([5]));
+    expect(models.changes.at(-1)?.placed).toEqual([{ ...pending, groundY: 2 }]);
   });
 });
 
