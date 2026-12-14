@@ -536,3 +536,68 @@ describe('pose palette upload', () => {
     herd.dispose();
   });
 });
+
+describe('lazy poseSlot', () => {
+  it('defers poseSlot until draw and skips posing frames that never draw', () => {
+    const posed: number[] = [];
+    const herd = createRigHerd(bakeTestRig(), {
+      capacity: 2,
+      poseSlots: 8,
+      poseSlot: (slot) => {
+        posed.push(slot);
+      },
+    });
+    const palette = paletteOf(herd);
+    const { renderer, writes } = webGpuRenderer(palette, { initialized: true });
+
+    // Undrawn frame: neither poseSlot nor GPU upload runs.
+    herd.beginFrame();
+    herd.requestPose(2);
+    herd.place(2, 0, 0, 0, 0, 1);
+    herd.endFrame();
+    expect(posed).toEqual([]);
+    expect(writes).toEqual([]);
+
+    // Next frame draws slot 3 only; stale slot 2 request from the undrawn frame is cleared.
+    herd.beginFrame();
+    herd.requestPose(3);
+    herd.place(3, 0, 0, 0, 0, 1);
+    herd.endFrame();
+    expect(posed).toEqual([]);
+    drawHerd(herd, renderer);
+    expect(posed).toEqual([3]);
+    expect(writes.map(({ layer, layers }) => [layer, layers])).toEqual([[3, 1]]);
+
+    herd.dispose();
+  });
+
+  it('captures a never-captured slot once on draw when placed without requestPose (holdPose)', () => {
+    const posed: number[] = [];
+    const herd = createRigHerd(bakeTestRig(), {
+      capacity: 2,
+      poseSlots: 8,
+      poseSlot: (slot) => {
+        posed.push(slot);
+      },
+    });
+    const palette = paletteOf(herd);
+    const { renderer, writes } = webGpuRenderer(palette, { initialized: true });
+
+    herd.beginFrame();
+    herd.place(4, 1, 2, 3, 0, 1);
+    herd.endFrame();
+    drawHerd(herd, renderer);
+    expect(posed).toEqual([4]);
+    expect(writes).toHaveLength(1);
+
+    // Subsequent holdPose frame reuses the previously captured slot without re-posing.
+    herd.beginFrame();
+    herd.place(4, 1, 2, 3, 0, 1);
+    herd.endFrame();
+    drawHerd(herd, renderer);
+    expect(posed).toEqual([4]);
+    expect(writes).toHaveLength(1);
+
+    herd.dispose();
+  });
+});
