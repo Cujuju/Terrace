@@ -11,6 +11,8 @@ import type {
 } from 'three';
 import type { MoverGait } from '../../../../client/src/plugins/kit/moverGait.ts';
 
+export type WildlifeGait = MoverGait | 'stepUp' | 'stepDown';
+
 export interface SpeciesModelPool {
   keepGeometry<T extends BufferGeometry>(geometry: T): T;
   lambert(color: number, options?: { flatShading?: boolean }): MeshLambertMaterial;
@@ -24,7 +26,7 @@ export type SpeciesJoints = Readonly<Record<string, Bone>>;
 export interface AuthoredSpecies {
   readonly root: Object3D;
   readonly joints: Readonly<Record<string, Object3D>>;
-  animate(joints: SpeciesJoints, seconds: number, phase: number, gait: MoverGait): void;
+  animate(joints: SpeciesJoints, seconds: number, phase: number, gait: WildlifeGait): void;
   readonly finish?: (part: BufferGeometry) => VertexFinish;
   readonly posesByGait?: boolean;
   /**

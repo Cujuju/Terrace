@@ -35,6 +35,8 @@ import {
   type ClimbRiserShift,
 } from '../../../client/src/plugins/kit/climbRiser.ts';
 import { leapProgressOf, moverGaitOf, type MoverGait } from '../../../client/src/plugins/kit/moverGait.ts';
+import { walkedStep, type WalkedStep } from './walkedStep.ts';
+import type { WildlifeGait } from './species/speciesModel.ts';
 import {
   BIRD_FLIGHT_WORLD_Y,
   BODY_COLUMNS,
@@ -106,7 +108,8 @@ interface CreatureView {
   readonly riserShift: ClimbRiserShift;
   readonly climbGround: ClimbGroundState;
   lodReady: boolean;
-  lodGait: MoverGait | null;
+  lodGait: WildlifeGait | null;
+  bound: WalkedStep | null;
   /** Wall time and X/Z since the last full update; the full path integrates against
    *  them, so a hold costs no travel and no elapsed time. */
   sinceFullSeconds: number;
@@ -151,6 +154,7 @@ function reconcileViews(sampled: ReadonlyMap<number, InterpolatedEntity>): void 
       climbGround: newClimbGroundState(),
       lodReady: false,
       lodGait: null,
+      bound: null,
       sinceFullSeconds: 0,
       lastFullX: 0,
       lastFullZ: 0,
@@ -184,6 +188,7 @@ function updateCreaturePose(
   const sizeClass = sizeClassAt(entity.size);
   const kind = placementKindOf(entity.species);
   const swimProfile = swimProfileOf(entity.species, id);
+  if (gait !== 'walk') view.bound = null;
   let terrainY: number | null = null;
   if (kind !== 'flyer') {
     if (kind === 'walker' || swimProfile === null) {
@@ -197,6 +202,9 @@ function updateCreaturePose(
         terrainY = view.terrainGroundY;
       } else {
         terrainY = walkerGroundY(sample, entity.x, entity.y, entity.species);
+        view.bound = gait === 'walk' && terrainY !== null && view.terrainGroundY !== null
+          ? walkedStep(ctx, sample, entity, terrainY, entity.x - view.terrainX, entity.y - view.terrainYPos)
+          : null;
         view.terrainX = entity.x;
         view.terrainYPos = entity.y;
         view.terrainHeading = entity.heading;
@@ -249,7 +257,7 @@ function updateCreaturePose(
   const drawnY =
     kind === 'walker' || entity.climbHeight !== null
       // Continuous climb progress joins drawn support at both ends.
-      ? followClimbGroundY(view.climbGround, ctx, entity, previousDrawnY, terrainY!, sinceFull)
+      ? view.bound?.y ?? followClimbGroundY(view.climbGround, ctx, entity, previousDrawnY, terrainY!, sinceFull)
       : creatureWorldY(entity.species, terrainY, sizeClass, id, previousDrawnY, sinceFull);
   if (drawnY === null) return false;
   view.sinceFullSeconds = 0;
@@ -259,7 +267,9 @@ function updateCreaturePose(
     climbReach === null ? undefined : cellsAcross(climbReach * modelScale));
   const drawnX = serverWorldPosition(entity.x + view.riserShift.x);
   const drawnZ = serverWorldPosition(entity.y + view.riserShift.y);
-  if (kind === 'walker' && previousDrawnY !== null) {
+  if (view.bound?.stridePhase !== undefined) {
+    view.phase = view.bound.stridePhase;
+  } else if (kind === 'walker' && previousDrawnY !== null) {
     view.phase += walkerStrideRadians(
       entity.species,
       Math.hypot(drawnX - view.lastFullX, drawnY - previousDrawnY, drawnZ - view.lastFullZ),
@@ -272,7 +282,7 @@ function updateCreaturePose(
     );
   }
   // A leap poses by its progress; every other gait by its stride phase.
-  const leap = gait === 'fall' ? null : leapProgressOf(entity);
+  const leap = gait === 'fall' ? null : view.bound?.progress ?? leapProgressOf(entity);
   view.posePhase = leap === null ? view.phase : leap * TWO_PI;
   view.drawnY = drawnY;
   view.drawnX = drawnX;
@@ -364,13 +374,13 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     view.poseAvailable = true;
     // Progress is recorded only past the last bail, so a frame that draws nothing
     // neither consumes the hold interval nor claims a gait it never captured.
-    view.lodGait = gait;
+    view.lodGait = view.bound?.gait ?? gait;
     models.draw(
       entity.species,
       sizeClassAt(entity.size),
       id,
       view.posePhase,
-      gait,
+      view.lodGait,
       view.drawnX,
       view.drawnY!,
       view.drawnZ,

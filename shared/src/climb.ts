@@ -113,9 +113,17 @@ function leapTiming(fromHeight: number, toHeight: number): { seconds: number; ri
   return { seconds: riseSeconds + fallSeconds, riseSeconds, apexHeight };
 }
 
-function leapHeightAt(arc: LeapArc, elapsed: number): number {
+function leapHeightAt(arc: Pick<LeapArc, 'riseSeconds' | 'apexHeight'>, elapsed: number): number {
   const fromApex = elapsed - arc.riseSeconds;
   return arc.apexHeight - (LEAP_GRAVITY_HEIGHT_UNITS_PER_SECOND_SQUARED * fromApex * fromApex) / 2;
+}
+
+const BAND_LEAP = leapTiming(0, BAND_HEIGHT);
+
+/** Fraction of a single step above its lower tread, using the same arc in either direction. */
+export function stepLeapRise(progress: number, descending: boolean): number {
+  const along = descending ? 1 - progress : progress;
+  return leapHeightAt(BAND_LEAP, along * BAND_LEAP.seconds) / BAND_HEIGHT;
 }
 
 export interface ClimbState {

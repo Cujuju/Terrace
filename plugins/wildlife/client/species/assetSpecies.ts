@@ -1,7 +1,6 @@
 import { Box3, Group, Matrix4, type Object3D } from 'three';
-import type { MoverGait } from '../../../../client/src/plugins/kit/moverGait.ts';
 import type { RigAsset } from '../../../../client/src/render/rigAsset.ts';
-import type { AuthoredSpecies, SpeciesJoints, SpeciesModelBuilder } from './speciesModel.ts';
+import type { AuthoredSpecies, SpeciesModelBuilder } from './speciesModel.ts';
 import type { AuthoredSwimmerBounds } from '../../swimmerBounds.ts';
 
 export interface SpeciesEnvelope {
@@ -155,7 +154,7 @@ export function disposeSpeciesAssets(): void {
 
 export function assetSpeciesBuilder(
   spec: SpeciesAssetSpec,
-  animate: (joints: SpeciesJoints, seconds: number, phase: number, gait: MoverGait) => void,
+  animate: AuthoredSpecies['animate'],
   { posesByGait = false, ownsClimbPitch = false }: { posesByGait?: boolean; ownsClimbPitch?: boolean } = {},
 ): SpeciesModelBuilder {
   return (): AuthoredSpecies => {

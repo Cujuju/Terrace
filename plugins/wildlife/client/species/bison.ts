@@ -4,7 +4,7 @@ import { addQuadrupedLegs } from './ungulateLegs.ts';
 import { Group, MathUtils, Vector3 } from 'three';
 import { profileFromPoints, sweptHull, type BodyProfile } from '../whaleHull.ts';
 import { deform, smoothEllipsoid, taperedTube } from './bodyKit.ts';
-import { poseAttention, poseSit, poseStand, poseWalk } from './quadruped.ts';
+import { poseAttention, poseStep, poseSit, poseStand, poseWalk } from './quadruped.ts';
 import type { SpeciesModelBuilder } from './speciesModel.ts';
 
 export const BISON_SCALE = 0.4;
@@ -55,6 +55,8 @@ export const BISON_STRIDE_WORLD_UNITS = 0.46;
 const LEG_SWING_RADIANS = 0.26;
 const WALK_BOB_WORLD_UNITS = 0.008;
 const HEAD_SWAY_RADIANS = 0.07;
+// A full tuck buries the hooves in the deep belly and cape.
+const STEP_FLEX_SCALE = 0.72;
 
 function hullX(t: number): number {
   return BODY_LENGTH / 2 - t * BODY_LENGTH;
@@ -208,6 +210,7 @@ export const buildBison: SpeciesModelBuilder = (pool) => {
     posesByGait: true,
     animate(joints, seconds, phase, gait) {
       poseAttention(joints, seconds, phase, gait);
+      if (poseStep(joints, phase, gait, WALK_BOB_WORLD_UNITS, -HEAD_DROOP_RADIANS, STEP_FLEX_SCALE)) return;
       if (gait === 'stand' || gait === 'sit') {
         if (gait === 'stand') poseStand(joints, seconds, phase, WALK_BOB_WORLD_UNITS);
         else poseSit(joints, seconds, phase, WALK_BOB_WORLD_UNITS);

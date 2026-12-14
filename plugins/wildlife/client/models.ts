@@ -39,7 +39,7 @@ import {
   BIRD_TAIL_RADIUS,
   BIRD_TAIL_X,
 } from './species/bird.ts';
-import type { AuthoredSpecies, SpeciesModelBuilder, SpeciesModelPool } from './species/speciesModel.ts';
+import type { WildlifeGait, AuthoredSpecies, SpeciesModelBuilder, SpeciesModelPool } from './species/speciesModel.ts';
 import { bindSwimmer } from './species/swimming.ts';
 import { buildFish } from './species/fish.ts';
 import { buildGrazer } from './species/grazer.ts';
@@ -69,6 +69,8 @@ const TWO_PI = Math.PI * 2;
 
 const POSE_SLOTS_PER_HERD = 32;
 
+const WILDLIFE_GAITS: readonly WildlifeGait[] = [...MOVER_GAITS, 'stepUp', 'stepDown'];
+
 interface SpeciesDrawable {
   readonly herd: RigHerd;
   readonly slotGait: Uint8Array;
@@ -82,7 +84,7 @@ export interface WildlifeModels {
     sizeClass: WildlifeSizeClass,
     variantSeed: number,
     phase: number,
-    gait: MoverGait,
+    gait: WildlifeGait,
     x: number,
     y: number,
     z: number,
@@ -168,13 +170,13 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     rig: SpeciesRig,
     posesByGait: boolean = false,
     staticGaits: readonly MoverGait[] = [],
-    onPose?: (slot: number, gait: MoverGait, joints: Readonly<Record<string, Bone>>, rigRoot: Bone) => void,
+    onPose?: (slot: number, gait: WildlifeGait, joints: Readonly<Record<string, Bone>>, rigRoot: Bone) => void,
   ): { herd: RigHerd; joints: Readonly<Record<string, Bone>>; rigRoot: Bone; slotGait: Uint8Array } {
     // Without per-gait variants every gait shares one band, so a static gait would freeze the rest.
     if (staticGaits.length > 0 && !posesByGait) {
       throw new Error('createWildlifeModels: staticGaits needs posesByGait');
     }
-    const poseVariants = posesByGait ? MOVER_GAITS.length : 1;
+    const poseVariants = posesByGait ? WILDLIFE_GAITS.length : 1;
     const slotGait = new Uint8Array(POSE_SLOTS_PER_HERD * poseVariants);
     let joints!: Readonly<Record<string, Bone>>;
     let rigRoot!: Bone;
@@ -185,7 +187,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
       staticPoseVariants: staticGaits.map(moverGaitIndex),
       // animate reaches only the named joints; body tilt only the root.
       drivenJoints: [rig.rootJoint, ...Object.values(rig.jointIndices)],
-      poseSlot: onPose === undefined ? undefined : (slot) => onPose(slot, MOVER_GAITS[slotGait[slot]!]!, joints, rigRoot),
+      poseSlot: onPose === undefined ? undefined : (slot) => onPose(slot, WILDLIFE_GAITS[slotGait[slot]!]!, joints, rigRoot),
     });
     speciesRigs.push(rig);
     herds.push(herd);
@@ -201,7 +203,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
   function drawInto(
     drawable: SpeciesDrawable,
     phase: number,
-    gait: MoverGait,
+    gait: WildlifeGait,
     x: number,
     y: number,
     z: number,
@@ -210,7 +212,7 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     holdPose: boolean,
   ): void {
     const herd = drawable.herd;
-    const gaitIndex = moverGaitIndex(gait);
+    const gaitIndex = WILDLIFE_GAITS.indexOf(gait);
     const slot = herd.poseSlotOf(phase, gaitIndex);
     drawable.slotGait[slot] = gaitIndex;
     // Hold: placement refreshes while the pose stays on the last captured slot.
@@ -228,7 +230,8 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     const { herd, slotGait } = herdFor(rig, posesByGait, authored.staticGaits, (slot, gait, joints, rigRoot) => {
       const slotPhase = herd.poseSlotPhase(slot);
       authored.animate(joints, animationSeconds, slotPhase, gait);
-      applyMoverBodyTilt(rigRoot, gait, animationSeconds, slotPhase, authored.ownsClimbPitch === true);
+      const tiltGait = gait === 'stepUp' || gait === 'stepDown' ? 'walk' : gait;
+      applyMoverBodyTilt(rigRoot, tiltGait, animationSeconds, slotPhase, authored.ownsClimbPitch === true);
     });
     return { herd, slotGait };
   }
