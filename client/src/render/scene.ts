@@ -37,6 +37,7 @@ import {
   type GroundHeightSampler,
 } from './cameraClearance.ts';
 import { createSkyEnvironment, type SkyEnvironment } from './skyEnvironment.ts';
+import { createFramePacer } from './frameRate.ts';
 import { recordFrame, setFrameCounterSource, setGpuSampleSource } from './frameStats.ts';
 import { createGpuTimer } from './gpuTimer.ts';
 import { routeInstancesThroughAttributes } from './instanceUpload.ts';
@@ -237,21 +238,11 @@ export async function createViewport(
 
   let frameHandle = 0;
   let lastFrameMs = 0;
-  let frameIntervalMs: number | null = null;
-  let nextDueMs = 0;
-  let lastTickMs = 0;
-  const shouldRenderTick = (nowMs: number): boolean => {
-    const tickGapMs = lastTickMs === 0 ? 0 : nowMs - lastTickMs;
-    lastTickMs = nowMs;
-    if (frameIntervalMs === null) return true;
-    if (nowMs + tickGapMs / 2 < nextDueMs) return false;
-    nextDueMs = Math.max(nextDueMs + frameIntervalMs, nowMs);
-    return true;
-  };
+  const framePacer = createFramePacer();
   const renderFrame = (): void => {
     frameHandle = requestAnimationFrame(renderFrame);
     const nowMs = performance.now();
-    if (!shouldRenderTick(nowMs)) return;
+    if (!framePacer.shouldRender(nowMs)) return;
     gpuTimer.mark();
     const firstFrame = lastFrameMs === 0;
     const dt = options.replay?.beginFrame() ??
@@ -358,8 +349,7 @@ export async function createViewport(
       groundHeightSampler = sampler;
     },
     setFrameRateTarget(fps: number | null): void {
-      frameIntervalMs = fps === null || !(fps > 0) ? null : MS_PER_S / fps;
-      nextDueMs = 0;
+      framePacer.setTarget(fps);
     },
     setMultisampling(on: boolean): void {
       const samples = on && antialiasRequested() ? MSAA_SAMPLES : NO_MSAA_SAMPLES;

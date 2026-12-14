@@ -9,6 +9,7 @@ import {
   setGpuSampleSource,
   type FrameStatsSample,
 } from '../src/render/frameStats.ts';
+import { createFramePacer } from '../src/render/frameRate.ts';
 import { createGpuTimer, RESOLVE_EVERY_FRAMES, type GpuTimer } from '../src/render/gpuTimer.ts';
 
 /** More resolves than the old eight-sample cap. */
@@ -185,5 +186,49 @@ describe('frame stats windows', () => {
     expect(sample.plugins.find((p) => p.name === 'alpha')?.runs).toBe(2);
     recordFrame(24, 24, 25);
     expect(closed().gpuMsP50).toBeNull();
+  });
+});
+
+describe('frame pacer', () => {
+  it('waits a full interval after target enable and after a late wakeup instead of bursting two frames', () => {
+    const pacer = createFramePacer();
+    const tickMs = 1000 / 120;
+    pacer.setTarget(60);
+
+    expect(pacer.shouldRender(10_000)).toBe(true);
+    expect(pacer.shouldRender(10_000 + tickMs)).toBe(false);
+    expect(pacer.shouldRender(10_000 + tickMs * 2)).toBe(true);
+
+    // Late wakeup (50 ms hitch): render immediately, then wait one full 60 Hz interval.
+    const afterHitch = 10_000 + tickMs * 2 + 50;
+    expect(pacer.shouldRender(afterHitch)).toBe(true);
+    expect(pacer.shouldRender(afterHitch + tickMs)).toBe(false);
+    expect(pacer.shouldRender(afterHitch + tickMs * 2)).toBe(true);
+  });
+
+  it('preserves phase-locked fractional cadence (144 fps on a 240 Hz display)', () => {
+    const pacer = createFramePacer();
+    pacer.setTarget(144);
+    const tickMs = 1000 / 240;
+    let rendered = 0;
+    for (let i = 0; i < 240; i++) {
+      if (pacer.shouldRender(10_000 + i * tickMs)) rendered++;
+    }
+    expect(rendered).toBe(144);
+  });
+
+  it('renders every tick when target meets or exceeds display refresh, or is uncapped', () => {
+    const pacer = createFramePacer();
+    const tickMs = 1000 / 120;
+    pacer.setTarget(144);
+    let rendered = 0;
+    for (let i = 0; i < 120; i++) {
+      if (pacer.shouldRender(10_000 + i * tickMs)) rendered++;
+    }
+    expect(rendered).toBe(120);
+
+    pacer.setTarget(null);
+    expect(pacer.shouldRender(12_000)).toBe(true);
+    expect(pacer.shouldRender(12_001)).toBe(true);
   });
 });

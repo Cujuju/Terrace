@@ -123,3 +123,50 @@ export function refreshesGroundAcrossChunkSeams(): void {
     assert.equal(mesh.geometry.drawRange.count, 0);
   } finally { flow.dispose(); }
 }
+
+export function skipsUnchangedKeepaliveAndRecoversChanges(): void {
+  const flow = createLavaFlow();
+  const mesh = flow.root.children[0] as Mesh;
+  const positions = mesh.geometry.getAttribute('position') as BufferAttribute;
+  const births = mesh.geometry.getAttribute('aBirth') as BufferAttribute;
+  const groundAt = (): number => 2;
+  try {
+    flow.replaceAll([
+      { x: 32, y: 32, ageSeconds: 10 },
+      { x: 48, y: 48, ageSeconds: 120 },
+    ], 200, groundAt);
+    const v1 = positions.version;
+    const b1 = births.version;
+
+    // Matching keepalive (reordered, sub-second clock skew, cooled cell aging): zero uploads.
+    flow.replaceAll([
+      { x: 48, y: 48, ageSeconds: 180 },
+      { x: 32, y: 32, ageSeconds: 70.2 },
+    ], 260, groundAt);
+    assert.equal(positions.version, v1);
+    assert.equal(births.version, b1);
+
+    // Reheated cell (age reset): updates and uploads.
+    flow.replaceAll([
+      { x: 48, y: 48, ageSeconds: 185 },
+      { x: 32, y: 32, ageSeconds: 0.1 },
+    ], 265, groundAt);
+    assert(births.version > b1, 'reheated cell must re-upload');
+    const v2 = positions.version;
+
+    // Removal: drops the absent cell and uploads.
+    flow.replaceAll([{ x: 32, y: 32, ageSeconds: 5.1 }], 270, groundAt);
+    assert(positions.version > v2, 'removed cell must re-upload');
+
+    // Failed write leaves sync cleared so the next matching replaceAll forces a full recovery.
+    let fail = true;
+    assert.throws(() => flow.replaceAll([{ x: 60, y: 60, ageSeconds: 0 }], 275, () => {
+      if (fail) throw new Error('ground read failed');
+      return 2;
+    }));
+    fail = false;
+    const vBeforeRecovery = positions.version;
+    flow.replaceAll([{ x: 60, y: 60, ageSeconds: 0 }], 275, groundAt);
+    assert(positions.version > vBeforeRecovery, 'must recover with full upload after a throw');
+  } finally { flow.dispose(); }
+}
