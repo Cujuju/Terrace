@@ -82,6 +82,9 @@ const LAVA_CORE_RGB: readonly [number, number, number] = [1.0, 0.8, 0.33];
 const LAVA_PULSE_RATE = 0.9;
 const LAVA_PULSE_DEPTH = 0.1;
 
+// Keepalive resyncs ignore sub-second client/server clock skew (<1% of the cooling curve).
+const LAVA_RESYNC_AGE_TOLERANCE_SECONDS = 0.5;
+
 const hash21 = Fn(([q]: [Node<'vec2'>]) => {
   const p = fract(q.mul(vec2(123.34, 456.21))).toVar();
   p.addAssign(dot(p, p.add(45.32)));
@@ -222,6 +225,9 @@ export function createLavaFlow(): LavaFlowRenderer {
   root.add(mesh);
 
   const cells = new Map<number, FlowCell>();
+  // Reused per replaceAll so keepalive comparisons allocate no map.
+  const incomingCells = new Map<number, LavaCellState & { readonly birth: number }>();
+  let synced = true;
 
   const covered = new Map<number, number>();
   const slotCell: CoveredCell[] = [];
@@ -437,44 +443,48 @@ export function createLavaFlow(): LavaFlowRenderer {
   }
 
   function restamp(groundAt: DrawnGroundAtCell): void {
-    for (let i = 0; i < dirtyX.length; i++) {
-      const x = dirtyX[i]!;
-      const y = dirtyY[i]!;
-      const key = lavaKey(x, y);
-      findNearestFlow(x, y);
+    try {
+      for (let i = 0; i < dirtyX.length; i++) {
+        const x = dirtyX[i]!;
+        const y = dirtyY[i]!;
+        const key = lavaKey(x, y);
+        findNearestFlow(x, y);
 
-      let slot = covered.get(key);
+        let slot = covered.get(key);
 
-      if (!nearestFound) {
-        if (slot === undefined) continue;
-        const leaving = slotCell[slot]!;
-        leaving.hasCap = false;
-        leaving.strength = 0;
-        covered.delete(key);
-        pendingCells.delete(key);
-        freeSlots.push(slot);
+        if (!nearestFound) {
+          if (slot === undefined) continue;
+          const leaving = slotCell[slot]!;
+          leaving.hasCap = false;
+          leaving.strength = 0;
+          covered.delete(key);
+          pendingCells.delete(key);
+          freeSlots.push(slot);
+          dirtySlots.add(slot);
+          continue;
+        }
+
+        if (slot === undefined) {
+          slot = takeSlot();
+          if (slot < 0) continue;
+          covered.set(key, slot);
+        }
+
+        const entry = slotCell[slot]!;
+        entry.x = x;
+        entry.y = y;
+        entry.distance = nearestDistance;
+        entry.strength = nearestStrength;
+        entry.birth = nearestBirth;
+
+        adoptGround(entry, key, groundAt(x, y));
         dirtySlots.add(slot);
-        continue;
       }
 
-      if (slot === undefined) {
-        slot = takeSlot();
-        if (slot < 0) continue;
-        covered.set(key, slot);
-      }
-
-      const entry = slotCell[slot]!;
-      entry.x = x;
-      entry.y = y;
-      entry.distance = nearestDistance;
-      entry.strength = nearestStrength;
-      entry.birth = nearestBirth;
-
-      adoptGround(entry, key, groundAt(x, y));
-      dirtySlots.add(slot);
+      flushPlanChanges();
+    } finally {
+      clearScratch();
     }
-
-    flushPlanChanges();
   }
 
   function flushPlanChanges(): void {
@@ -544,20 +554,92 @@ export function createLavaFlow(): LavaFlowRenderer {
     for (let i = 0; i < changedFlowX.length; i++) markFlowDisc(changedFlowX[i]!, changedFlowY[i]!);
   }
 
+  function retryPendingGround(groundAt: DrawnGroundAtCell): void {
+    if (pendingCells.size === 0) return;
+    const wasSynced = synced;
+    synced = false;
+    try {
+      for (const key of pendingCells) {
+        const slot = covered.get(key);
+        if (slot === undefined) continue;
+        refreshSlotGround(slot, groundAt);
+      }
+      if (dirtySlots.size > 0) flushPlanChanges();
+      synced = wasSynced;
+    } finally {
+      clearScratch();
+    }
+  }
+
   return {
     root,
 
     replaceAll(list, elapsed, groundAt): void {
-      for (const slot of covered.values()) {
-        const entry = slotCell[slot]!;
-        markPlanCell(entry.x, entry.y);
+      if (!synced) {
+        for (const slot of covered.values()) {
+          const entry = slotCell[slot]!;
+          markPlanCell(entry.x, entry.y);
+        }
+        cells.clear();
+        changedFlowX.length = 0;
+        changedFlowY.length = 0;
+        remember(list, elapsed);
+        markChangedFlow();
+        restamp(groundAt);
+        synced = true;
+        return;
       }
-      cells.clear();
+
+      synced = false;
       changedFlowX.length = 0;
       changedFlowY.length = 0;
-      remember(list, elapsed);
-      markChangedFlow();
-      restamp(groundAt);
+      try {
+        for (const cell of list) {
+          const key = lavaKey(cell.x, cell.y);
+          const birth = elapsed - cell.ageSeconds;
+          const prev = incomingCells.get(key);
+          if (prev !== undefined) {
+            if (prev.birth >= birth) continue;
+          } else if (incomingCells.size >= LAVA_CELL_CAP) {
+            continue;
+          }
+          incomingCells.set(key, { x: cell.x, y: cell.y, ageSeconds: cell.ageSeconds, birth });
+        }
+
+        for (const [key, existing] of cells) {
+          if (incomingCells.has(key)) continue;
+          cells.delete(key);
+          changedFlowX.push(existing.x);
+          changedFlowY.push(existing.y);
+        }
+
+        for (const [key, next] of incomingCells) {
+          const existing = cells.get(key);
+          if (existing === undefined) {
+            cells.set(key, { x: next.x, y: next.y, birth: next.birth });
+            changedFlowX.push(next.x);
+            changedFlowY.push(next.y);
+            continue;
+          }
+          const bothCooled =
+            elapsed - existing.birth >= LAVA_COOL_SECONDS && next.ageSeconds >= LAVA_COOL_SECONDS;
+          if (!bothCooled && Math.abs(next.birth - existing.birth) > LAVA_RESYNC_AGE_TOLERANCE_SECONDS) {
+            cells.set(key, { x: next.x, y: next.y, birth: next.birth });
+            changedFlowX.push(next.x);
+            changedFlowY.push(next.y);
+          }
+        }
+      } finally {
+        incomingCells.clear();
+      }
+
+      if (changedFlowX.length > 0) {
+        markChangedFlow();
+        restamp(groundAt);
+      } else if (pendingCells.size > 0) {
+        retryPendingGround(groundAt);
+      }
+      synced = true;
     },
 
     apply(forgotten, molten, elapsed, groundAt): void {
@@ -566,8 +648,11 @@ export function createLavaFlow(): LavaFlowRenderer {
       const dropped = drop(forgotten);
       const taken = remember(molten, elapsed);
       if (!dropped && !taken) return;
+      const wasSynced = synced;
+      synced = false;
       markChangedFlow();
       restamp(groundAt);
+      synced = wasSynced;
     },
 
     get pendingGround(): boolean {
@@ -576,31 +661,32 @@ export function createLavaFlow(): LavaFlowRenderer {
 
     refreshGround(dirtyChunks, worldSize, groundAt): void {
       if (dirtyChunks.size === 0 || covered.size === 0) return;
-      const edge = worldSize / CHUNK_SIZE;
-      const last = worldSize - 1;
-      for (const slot of covered.values()) {
-        const cell = slotCell[slot]!;
-        const cx = Math.floor(Math.min(last, cell.x) / CHUNK_SIZE);
-        const cy = Math.floor(Math.min(last, cell.y) / CHUNK_SIZE);
-        // Drawn-ground arrival also depends on the east/south sample at a chunk seam.
-        const east = Math.floor(Math.min(last, cell.x + 1) / CHUNK_SIZE);
-        const south = Math.floor(Math.min(last, cell.y + 1) / CHUNK_SIZE);
-        if (
-          dirtyChunks.has(cy * edge + cx) || dirtyChunks.has(cy * edge + east) ||
-          dirtyChunks.has(south * edge + cx) || dirtyChunks.has(south * edge + east)
-        ) refreshSlotGround(slot, groundAt);
+      const wasSynced = synced;
+      synced = false;
+      try {
+        const edge = worldSize / CHUNK_SIZE;
+        const last = worldSize - 1;
+        for (const slot of covered.values()) {
+          const cell = slotCell[slot]!;
+          const cx = Math.floor(Math.min(last, cell.x) / CHUNK_SIZE);
+          const cy = Math.floor(Math.min(last, cell.y) / CHUNK_SIZE);
+          // Drawn-ground arrival also depends on the east/south sample at a chunk seam.
+          const east = Math.floor(Math.min(last, cell.x + 1) / CHUNK_SIZE);
+          const south = Math.floor(Math.min(last, cell.y + 1) / CHUNK_SIZE);
+          if (
+            dirtyChunks.has(cy * edge + cx) || dirtyChunks.has(cy * edge + east) ||
+            dirtyChunks.has(south * edge + cx) || dirtyChunks.has(south * edge + east)
+          ) refreshSlotGround(slot, groundAt);
+        }
+        if (dirtySlots.size > 0) flushPlanChanges();
+        synced = wasSynced;
+      } finally {
+        clearScratch();
       }
-      if (dirtySlots.size > 0) flushPlanChanges();
     },
 
     retryPending(groundAt): void {
-      if (pendingCells.size === 0) return;
-      for (const key of pendingCells) {
-        const slot = covered.get(key);
-        if (slot === undefined) continue;
-        refreshSlotGround(slot, groundAt);
-      }
-      if (dirtySlots.size > 0) flushPlanChanges();
+      retryPendingGround(groundAt);
     },
 
     update(elapsed): void {
@@ -619,6 +705,7 @@ export function createLavaFlow(): LavaFlowRenderer {
       clearScratch();
       geometry.setDrawRange(0, 0);
       elapsedUniform.value = 0;
+      synced = true;
     },
 
     dispose(): void {
