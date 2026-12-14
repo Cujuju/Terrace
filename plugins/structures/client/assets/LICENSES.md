@@ -22,8 +22,7 @@ the cottage); without the kit it falls back to the procedural timber house.
 Covered here:
 
 - `skiff.glb` — built by `tools/blender/build_skiff.py`.
-- `authored/original/*.glb` and `authored/low/*.glb` (22 building types, two
-  variants each) — new geometry, or first-party procedural models rebuilt in
-  Blender, with procedural paint. No third-party mesh or texture is reused;
-  generated concept images were references only. Build record:
-  `.census/building-kit/README.md`.
+- `authored/original/*.glb` and `authored/low/*.glb` — first-party procedural
+  architecture and paint from `client/scripts/architecture/`. Durand’s and
+  Flipper & Shrimp use the census exports finished by `client/scripts/finishModels.mjs`.
+  Concept images were references only. See [rebuild instructions](authored/README.md).
