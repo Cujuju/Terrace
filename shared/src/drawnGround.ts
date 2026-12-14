@@ -1,10 +1,10 @@
 import { BAND_HEIGHT, DRAWN_SHORE_HEIGHT } from './constants.ts';
 import {
+  BEDROCK_BAND,
   BEDROCK_FLOOR,
   columnSampleAtBand,
-  isSpanDrawn,
-  spanAt,
-  spanCount,
+  packedColumnSampleAtBand,
+  SPAN_STRIDE,
   spanIndexCoveringBand,
   type Span,
 } from './columns.ts';
@@ -190,27 +190,19 @@ function bandOfNumerator(numerator: number): number {
   return Math.floor((numerator - SHORE_NUMERATOR) / BAND_NUMERATOR);
 }
 
-function lowestDrawnBandNear(map: Heightmap, qx: number, qz: number): number {
-  const i0 = drawnCornerIndex(qx);
-  const j0 = drawnCornerIndex(qz);
-  let lowest = drawnBandOfSample(BEDROCK_FLOOR);
-  let found = false;
-  for (let dz = 0; dz <= 1; dz++) {
-    for (let dx = 0; dx <= 1; dx++) {
-      const x = clampCell(i0 + dx, map.size);
-      const y = clampCell(j0 + dz, map.size);
-      const count = spanCount(map, x, y);
-      for (let k = 0; k < count; k++) {
-        const span = spanAt(map, x, y, k);
-        if (!isSpanDrawn(span)) continue;
-        const band = drawnBandOfSample(span.ceiling);
-        if (!found || band < lowest) lowest = band;
-        found = true;
-        break;
-      }
-    }
+function lowestDrawnBandOfCorner(
+  packed: Int16Array | undefined,
+  topCeiling: number,
+): number | null {
+  if (packed === undefined) {
+    const band = drawnBandOfSample(topCeiling);
+    return BEDROCK_BAND <= band ? band : null;
   }
-  return lowest;
+  for (let i = 0; i < packed.length; i += SPAN_STRIDE) {
+    const band = drawnBandOfSample(packed[i + 1]!);
+    if (packed[i]! <= band) return band;
+  }
+  return null;
 }
 
 function anyCellLayered(map: Heightmap, qx: number, qz: number): boolean {
@@ -242,48 +234,25 @@ function highestCornerBand(map: Heightmap, qx: number, qz: number): number {
   return highest;
 }
 
-function lowestCornerBand(map: Heightmap, qx: number, qz: number): number {
-  const i0 = drawnCornerIndex(qx);
-  const j0 = drawnCornerIndex(qz);
-  let lowest = Infinity;
-  for (let dz = 0; dz <= 1; dz++) {
-    for (let dx = 0; dx <= 1; dx++) {
-      const x = clampCell(i0 + dx, map.size);
-      const y = clampCell(j0 + dz, map.size);
-      const band = drawnBandOfSample(sampleOf(map, x, y, TOP_CEILING_FIELD));
-      if (band < lowest) lowest = band;
-    }
-  }
-  return lowest;
-}
-
 function rawSampleOf(map: Heightmap, x: number, y: number, band: number): number {
   return columnSampleAtBand(map, x, y, band);
 }
 
-/**
- * Band `band` is solid at the point. Its field's bilinear blend decides it,
- * except where a tall step fans its bands: there, the fanned outline itself.
- */
-function bandSolidAt(map: Heightmap, qx: number, qz: number, band: number): boolean {
-  const i0 = drawnCornerIndex(qx);
-  const j0 = drawnCornerIndex(qz);
-  const x0 = clampCell(i0, map.size);
-  const x1 = clampCell(i0 + 1, map.size);
-  const z0 = clampCell(j0, map.size);
-  const z1 = clampCell(j0 + 1, map.size);
-  const northWest = rawSampleOf(map, x0, z0, band);
-  const northEast = rawSampleOf(map, x1, z0, band);
-  const southEast = rawSampleOf(map, x1, z1, band);
-  const southWest = rawSampleOf(map, x0, z1, band);
+function bandSolidFromSamples(
+  northWest: number,
+  northEast: number,
+  southEast: number,
+  southWest: number,
+  tx: number,
+  tz: number,
+  band: number,
+): boolean {
   const bandNW = drawnBandOfSample(northWest);
   const bandNE = drawnBandOfSample(northEast);
   const bandSE = drawnBandOfSample(southEast);
   const bandSW = drawnBandOfSample(southWest);
   const lowest = Math.min(bandNW, bandNE, bandSE, bandSW);
   const highest = Math.max(bandNW, bandNE, bandSE, bandSW);
-  const tx = qx - i0 * DRAWN_GROUND_COORD_DENOM;
-  const tz = qz - j0 * DRAWN_GROUND_COORD_DENOM;
   if (highest - lowest <= 1) {
     // drawnFieldNumerator's blend, from the samples already read.
     const numerator = drawnCornerNumerator(
@@ -305,23 +274,145 @@ function bandSolidAt(map: Heightmap, qx: number, qz: number, band: number): bool
   );
 }
 
+/**
+ * Band `band` is solid at the point. Its field's bilinear blend decides it,
+ * except where a tall step fans its bands: there, the fanned outline itself.
+ */
+function bandSolidAt(map: Heightmap, qx: number, qz: number, band: number): boolean {
+  const i0 = drawnCornerIndex(qx);
+  const j0 = drawnCornerIndex(qz);
+  const x0 = clampCell(i0, map.size);
+  const x1 = clampCell(i0 + 1, map.size);
+  const z0 = clampCell(j0, map.size);
+  const z1 = clampCell(j0 + 1, map.size);
+  return bandSolidFromSamples(
+    rawSampleOf(map, x0, z0, band),
+    rawSampleOf(map, x1, z0, band),
+    rawSampleOf(map, x1, z1, band),
+    rawSampleOf(map, x0, z1, band),
+    qx - i0 * DRAWN_GROUND_COORD_DENOM,
+    qz - j0 * DRAWN_GROUND_COORD_DENOM,
+    band,
+  );
+}
+
 export function drawnBandAt(map: Heightmap, x: number, z: number): number {
   const qx = quantizeDrawnCoord(x);
   const qz = quantizeDrawnCoord(z);
-  const layered = map.columnSpans.size !== 0 && anyCellLayered(map, qx, qz);
-  // At a sample centre the other three weights vanish, and even fanned contours stay clear of the corner.
-  if (!layered && qx % DRAWN_GROUND_COORD_DENOM === 0 && qz % DRAWN_GROUND_COORD_DENOM === 0) {
-    const cx = clampCell(drawnCornerIndex(qx), map.size);
-    const cz = clampCell(drawnCornerIndex(qz), map.size);
-    return drawnBandOfSample(sampleOf(map, cx, cz, TOP_CEILING_FIELD));
+  const i0 = drawnCornerIndex(qx);
+  const j0 = drawnCornerIndex(qz);
+  const size = map.size;
+  const x0 = clampCell(i0, size);
+  const x1 = clampCell(i0 + 1, size);
+  const z0 = clampCell(j0, size);
+  const z1 = clampCell(j0 + 1, size);
+  const row0 = z0 * size;
+  const row1 = z1 * size;
+  const iNW = row0 + x0;
+  const iNE = row0 + x1;
+  const iSE = row1 + x1;
+  const iSW = row1 + x0;
+  const tx = qx - i0 * DRAWN_GROUND_COORD_DENOM;
+  const tz = qz - j0 * DRAWN_GROUND_COORD_DENOM;
+  const cells = map.cells;
+  const hasSpans = map.columnSpans.size !== 0;
+  const packedNW = hasSpans ? map.columnSpans.get(iNW) : undefined;
+  const packedNE = hasSpans ? map.columnSpans.get(iNE) : undefined;
+  const packedSE = hasSpans ? map.columnSpans.get(iSE) : undefined;
+  const packedSW = hasSpans ? map.columnSpans.get(iSW) : undefined;
+  const layered =
+    packedNW !== undefined ||
+    packedNE !== undefined ||
+    packedSE !== undefined ||
+    packedSW !== undefined;
+
+  const northWest = cells[iNW]!;
+  if (!layered) {
+    // At a sample centre the other three weights vanish, and even fanned contours stay clear of the corner.
+    if (tx === 0 && tz === 0) return drawnBandOfSample(northWest);
+    const northEast = cells[iNE]!;
+    const southEast = cells[iSE]!;
+    const southWest = cells[iSW]!;
+    const bandNW = drawnBandOfSample(northWest);
+    const bandNE = drawnBandOfSample(northEast);
+    const bandSE = drawnBandOfSample(southEast);
+    const bandSW = drawnBandOfSample(southWest);
+    const top = Math.max(bandNW, bandNE, bandSE, bandSW);
+    const lowest = Math.min(bandNW, bandNE, bandSE, bandSW);
+    if (top === lowest) return lowest;
+    if (top - lowest === 1) {
+      const numerator = drawnCornerNumerator(
+        drawnBandField(northWest, top),
+        drawnBandField(northEast, top),
+        drawnBandField(southWest, top),
+        drawnBandField(southEast, top),
+        tx,
+        tz,
+      );
+      return bandOfNumerator(numerator) >= top ? top : lowest;
+    }
+    const corners: readonly [number, number, number, number] = [
+      northWest,
+      northEast,
+      southEast,
+      southWest,
+    ];
+    const u = tx / DRAWN_GROUND_COORD_DENOM;
+    const v = tz / DRAWN_GROUND_COORD_DENOM;
+    for (let band = top; band > lowest; band--) {
+      if (drawnSquareHoldsBand(corners, band, u, v)) return band;
+    }
+    return lowest;
   }
-  const top = highestCornerBand(map, qx, qz);
-  // setColumn keeps drawn spans ascending under each top, so lowestDrawnBandNear <= top: a solid top skips its span scan.
-  if (layered && bandSolidAt(map, qx, qz, top)) return top;
-  // Every corner covers the lowest corner band, so nothing below it needs a test.
-  const lowest = layered ? lowestDrawnBandNear(map, qx, qz) : lowestCornerBand(map, qx, qz);
-  for (let band = layered ? top - 1 : top; band > lowest; band--) {
-    if (bandSolidAt(map, qx, qz, band)) return band;
+
+  const northEast = cells[iNE]!;
+  const southEast = cells[iSE]!;
+  const southWest = cells[iSW]!;
+  const top = Math.max(
+    drawnBandOfSample(northWest),
+    drawnBandOfSample(northEast),
+    drawnBandOfSample(southEast),
+    drawnBandOfSample(southWest),
+  );
+  // setColumn keeps drawn spans ascending under each top, so lowest <= top: a solid top skips its span scan.
+  if (
+    bandSolidFromSamples(
+      packedColumnSampleAtBand(packedNW, northWest, top),
+      packedColumnSampleAtBand(packedNE, northEast, top),
+      packedColumnSampleAtBand(packedSE, southEast, top),
+      packedColumnSampleAtBand(packedSW, southWest, top),
+      tx,
+      tz,
+      top,
+    )
+  ) {
+    return top;
+  }
+  const lowNW = lowestDrawnBandOfCorner(packedNW, northWest);
+  const lowNE = lowestDrawnBandOfCorner(packedNE, northEast);
+  const lowSE = lowestDrawnBandOfCorner(packedSE, southEast);
+  const lowSW = lowestDrawnBandOfCorner(packedSW, southWest);
+  let lowest = drawnBandOfSample(BEDROCK_FLOOR);
+  let found = false;
+  if (lowNW !== null) { lowest = lowNW; found = true; }
+  if (lowNE !== null && (!found || lowNE < lowest)) { lowest = lowNE; found = true; }
+  if (lowSE !== null && (!found || lowSE < lowest)) { lowest = lowSE; found = true; }
+  if (lowSW !== null && (!found || lowSW < lowest)) { lowest = lowSW; }
+
+  for (let band = top - 1; band > lowest; band--) {
+    if (
+      bandSolidFromSamples(
+        packedColumnSampleAtBand(packedNW, northWest, band),
+        packedColumnSampleAtBand(packedNE, northEast, band),
+        packedColumnSampleAtBand(packedSE, southEast, band),
+        packedColumnSampleAtBand(packedSW, southWest, band),
+        tx,
+        tz,
+        band,
+      )
+    ) {
+      return band;
+    }
   }
   return lowest;
 }

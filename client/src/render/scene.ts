@@ -150,6 +150,8 @@ export async function createViewport(
   renderer.toneMappingExposure = TONE_MAPPING_EXPOSURE;
 
   const scene = new Scene();
+  // Scene stays at world origin; disabling auto-update prevents force-updating every descendant each frame.
+  scene.matrixAutoUpdate = false;
   scene0Holder.scene = scene;
 
   const camera = new PerspectiveCamera(
@@ -191,6 +193,7 @@ export async function createViewport(
   const skyEnvironment = createSkyEnvironment(renderer, noonSky, visualReplay?.milliseconds ?? performance.now());
 
   const terrainGroup = new Group();
+  terrainGroup.matrixAutoUpdate = false;
   scene.add(terrainGroup);
 
   const controls = new OrbitControls(camera, canvas);

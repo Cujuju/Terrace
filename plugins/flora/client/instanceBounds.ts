@@ -50,20 +50,39 @@ export function scaledReach(reach: InstanceReach, scale: number): InstanceReach 
 
 export interface PlacementExtent {
   empty: boolean;
+  dirty: boolean;
+  count: number;
   minX: number;
   maxX: number;
   minY: number;
   maxY: number;
   minZ: number;
   maxZ: number;
+  readonly coords: number[];
 }
 
+const COORDS_PER_PLACEMENT = 3;
+
 export function createPlacementExtent(): PlacementExtent {
-  return { empty: true, minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0 };
+  return {
+    empty: true,
+    dirty: false,
+    count: 0,
+    minX: 0,
+    maxX: 0,
+    minY: 0,
+    maxY: 0,
+    minZ: 0,
+    maxZ: 0,
+    coords: [],
+  };
 }
 
 export function clearPlacementExtent(extent: PlacementExtent): void {
   extent.empty = true;
+  extent.dirty = false;
+  extent.count = 0;
+  extent.coords.length = 0;
 }
 
 export function includePlacement(
@@ -72,13 +91,21 @@ export function includePlacement(
   y: number,
   z: number,
 ): void {
+  const base = extent.count * COORDS_PER_PLACEMENT;
+  extent.coords[base] = x;
+  extent.coords[base + 1] = y;
+  extent.coords[base + 2] = z;
+  extent.count++;
+
   if (extent.empty) {
     extent.empty = false;
+    extent.dirty = false;
     extent.minX = extent.maxX = x;
     extent.minY = extent.maxY = y;
     extent.minZ = extent.maxZ = z;
     return;
   }
+  if (extent.dirty) return;
   if (x < extent.minX) extent.minX = x;
   else if (x > extent.maxX) extent.maxX = x;
   if (y < extent.minY) extent.minY = y;
@@ -87,11 +114,81 @@ export function includePlacement(
   else if (z > extent.maxZ) extent.maxZ = z;
 }
 
+/** Swap-removes `slot` in O(1); marks dirty only when an extremum leaves. */
+export function removePlacementAt(extent: PlacementExtent, slot: number): void {
+  const last = extent.count - 1;
+  if (slot < 0 || slot > last) return;
+  const base = slot * COORDS_PER_PLACEMENT;
+  const rx = extent.coords[base]!;
+  const ry = extent.coords[base + 1]!;
+  const rz = extent.coords[base + 2]!;
+  if (slot !== last) {
+    const lastBase = last * COORDS_PER_PLACEMENT;
+    extent.coords[base] = extent.coords[lastBase]!;
+    extent.coords[base + 1] = extent.coords[lastBase + 1]!;
+    extent.coords[base + 2] = extent.coords[lastBase + 2]!;
+  }
+  extent.count = last;
+  extent.coords.length = last * COORDS_PER_PLACEMENT;
+  if (last === 0) {
+    extent.empty = true;
+    extent.dirty = false;
+    return;
+  }
+  if (
+    !extent.dirty &&
+    (rx === extent.minX ||
+      rx === extent.maxX ||
+      ry === extent.minY ||
+      ry === extent.maxY ||
+      rz === extent.minZ ||
+      rz === extent.maxZ)
+  ) {
+    extent.dirty = true;
+  }
+}
+
+function tightenExtent(extent: PlacementExtent): void {
+  if (!extent.dirty) return;
+  extent.dirty = false;
+  const coords = extent.coords;
+  const total = extent.count * COORDS_PER_PLACEMENT;
+  if (total === 0) {
+    extent.empty = true;
+    return;
+  }
+  let minX = coords[0]!;
+  let maxX = minX;
+  let minY = coords[1]!;
+  let maxY = minY;
+  let minZ = coords[2]!;
+  let maxZ = minZ;
+  for (let i = COORDS_PER_PLACEMENT; i < total; i += COORDS_PER_PLACEMENT) {
+    const x = coords[i]!;
+    const y = coords[i + 1]!;
+    const z = coords[i + 2]!;
+    if (x < minX) minX = x;
+    else if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    else if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    else if (z > maxZ) maxZ = z;
+  }
+  extent.empty = false;
+  extent.minX = minX;
+  extent.maxX = maxX;
+  extent.minY = minY;
+  extent.maxY = maxY;
+  extent.minZ = minZ;
+  extent.maxZ = maxZ;
+}
+
 export function writeInstanceSphere(
   mesh: InstancedMesh,
   extent: PlacementExtent,
   reach: InstanceReach,
 ): void {
+  tightenExtent(extent);
   if (mesh.boundingSphere === null) mesh.boundingSphere = new Sphere();
   const sphere = mesh.boundingSphere;
   if (extent.empty) {

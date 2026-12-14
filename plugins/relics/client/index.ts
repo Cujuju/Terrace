@@ -16,6 +16,7 @@ import {
 } from '../protocol.ts';
 import {
   CELL_WORLD_SIZE,
+  GEM_FOOTPRINT_HALF_EXTENT_CELLS,
   GEM_HITBOX_SCALE,
   GEM_HOVER_CELLS,
   gemBobOffset,
@@ -56,6 +57,25 @@ interface GemMeshes {
 interface GemEntry extends GemMeshes {
   readonly phaseS: number;
   readonly relic: RelicView;
+  groundRevision: number;
+  groundY: number | null;
+}
+
+const GEM_UNSET_REVISION = -1;
+const GEM_SUPPORT_MARGIN_CELLS = GEM_FOOTPRINT_HALF_EXTENT_CELLS + 1;
+
+function gemSupportRevision(ctx: ClientPluginCtx, x: number, y: number): number {
+  const m = GEM_SUPPORT_MARGIN_CELLS;
+  const west = Math.floor(x) - m;
+  const north = Math.floor(y) - m;
+  const east = Math.floor(x) + 1 + m;
+  const south = Math.floor(y) + 1 + m;
+  return (
+    ctx.terrainRevisionAt(west, north) +
+    ctx.terrainRevisionAt(east, north) +
+    ctx.terrainRevisionAt(west, south) +
+    ctx.terrainRevisionAt(east, south)
+  );
 }
 
 let spireShape: BufferGeometry | null = null;
@@ -104,7 +124,13 @@ function syncGems(next: readonly RelicView[]): void {
     if (meshes === undefined) continue;
     meshes.mesh.name = `relic:${relic.id}`;
     meshes.spire.name = `relic-spire:${relic.id}`;
-    gems.set(relic.id, { ...meshes, phaseS: gemPhaseFor(relic.id), relic });
+    gems.set(relic.id, {
+      ...meshes,
+      phaseS: gemPhaseFor(relic.id),
+      relic,
+      groundRevision: GEM_UNSET_REVISION,
+      groundY: null,
+    });
     occupiedSkills.add(relic.skill);
   }
 }
@@ -121,7 +147,12 @@ function animateGems(ctx: ClientPluginCtx, dt: number): void {
   const sample = (cellX: number, cellY: number): number | null =>
     ctx.drawnGroundYAt(cellX, cellY);
   for (const entry of gems.values()) {
-    const ground = gemGroundY(sample, entry.relic.x, entry.relic.y);
+    const rev = gemSupportRevision(ctx, entry.relic.x, entry.relic.y);
+    if (entry.groundY === null || entry.groundRevision !== rev) {
+      entry.groundY = gemGroundY(sample, entry.relic.x, entry.relic.y);
+      entry.groundRevision = rev;
+    }
+    const ground = entry.groundY;
     if (ground === null) {
       entry.mesh.visible = false;
       entry.spire.visible = false;

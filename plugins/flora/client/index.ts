@@ -18,18 +18,19 @@ import {
   FLORA_TREE_CAP,
   fringeKey,
   parseChangesPayload,
+  parseCropCells,
   parseCropChangesPayload,
-  parseCropsPayload,
-  parseForestPayload,
   parseFringeChangesPayload,
   parseFringePayload,
+  parseGrassCells,
   parseGrassChangesPayload,
-  parseGrassPayload,
+  parseStumpCells,
   parseStumpChangesPayload,
-  parseStumpsPayload,
+  parseTreeCells,
   type FringeBySpecies,
   type FringeCell,
   type FringeSpecies,
+  type TreeCell,
 } from '../protocol.ts';
 import { createCropModels } from './cropModels.ts';
 import { cropPlacementsFor } from './cropPlacement.ts';
@@ -42,11 +43,30 @@ import { cropOccupancy, treeOccupancy } from './occupancy.ts';
 import { placementsFor, supportedTreeGroundAt } from './placement.ts';
 import { createStumpModels } from './stumpModels.ts';
 import { stumpPlacementsFor } from './stumpPlacement.ts';
-import { FloraGroundChanges } from './groundChanges.ts';
+import { FloraGroundChanges, type GroundContext } from './groundChanges.ts';
 import { GroundedPlants, positionOnly } from './groundedPlants.ts';
 
 interface FringePlant extends FringeCell {
   readonly species: FringeSpecies;
+}
+
+const isReed = (plant: FringePlant): boolean => plant.species === 'reed';
+const isHeather = (plant: FringePlant): boolean => plant.species === 'heather';
+
+function replacePackedPopulation<Cell extends TreeCell, Placement>(
+  view: GroundedPlants<Cell, Placement>,
+  ctx: GroundContext,
+  payload: unknown,
+  field: string,
+  limit: number,
+  parse: (value: unknown) => Cell[] | null,
+): void {
+  if (typeof payload !== 'object' || payload === null) return;
+  const raw = (payload as Record<string, unknown>)[field];
+  if (!Array.isArray(raw)) return;
+  if (view.matchesPacked(ctx, [{ raw, limit, match: positionOnly }])) return;
+  const cells = parse(raw);
+  if (cells !== null) view.replace(ctx, cells);
 }
 
 function fringePlants(bySpecies: FringeBySpecies): FringePlant[] {
@@ -106,30 +126,38 @@ export const clientPlugin: TerraceClientPlugin = {
 
     const unsubscribeMessages = [
       ctx.onMessage(FLORA_FOREST_MESSAGE, (payload) => {
-        const cells = parseForestPayload(payload);
-        if (cells !== null) trees.replace(ctx, cells);
+        replacePackedPopulation(trees, ctx, payload, 'trees', FLORA_TREE_CAP, parseTreeCells);
       }),
       ctx.onMessage(FLORA_CHANGES_MESSAGE, (payload) => {
         const change = parseChangesPayload(payload);
         if (change !== null) trees.change(ctx, change.grown, change.felled);
       }),
       ctx.onMessage(FLORA_CROPS_MESSAGE, (payload) => {
-        const cells = parseCropsPayload(payload);
-        if (cells !== null) crops.replace(ctx, cells);
+        replacePackedPopulation(crops, ctx, payload, 'crops', FLORA_CROP_CAP, parseCropCells);
       }),
       ctx.onMessage(FLORA_CROP_CHANGES_MESSAGE, (payload) => {
         const change = parseCropChangesPayload(payload);
         if (change !== null) crops.change(ctx, change.sprouted, change.withered);
       }),
       ctx.onMessage(FLORA_GRASS_MESSAGE, (payload) => {
-        const cells = parseGrassPayload(payload);
-        if (cells !== null) grass.replace(ctx, cells);
+        replacePackedPopulation(grass, ctx, payload, 'grass', FLORA_GRASS_CAP, parseGrassCells);
       }),
       ctx.onMessage(FLORA_GRASS_CHANGES_MESSAGE, (payload) => {
         const change = parseGrassChangesPayload(payload);
         if (change !== null) grass.change(ctx, change.sprouted, change.withered);
       }),
       ctx.onMessage(FLORA_FRINGE_MESSAGE, (payload) => {
+        if (typeof payload !== 'object' || payload === null) return;
+        const msg = payload as { reeds?: unknown; heather?: unknown };
+        const reeds = msg.reeds ?? [];
+        const heather = msg.heather ?? [];
+        if (!Array.isArray(reeds) || !Array.isArray(heather)) return;
+        if (
+          fringe.matchesPacked(ctx, [
+            { raw: reeds, limit: FLORA_FRINGE_CAP, match: isReed },
+            { raw: heather, limit: FLORA_FRINGE_CAP, match: isHeather },
+          ])
+        ) return;
         const cells = parseFringePayload(payload);
         if (cells !== null) fringe.replace(ctx, fringePlants(cells));
       }),
@@ -138,8 +166,7 @@ export const clientPlugin: TerraceClientPlugin = {
         if (change !== null) fringe.change(ctx, fringePlants(change.sprouted), change.withered);
       }),
       ctx.onMessage(FLORA_STUMP_MESSAGE, (payload) => {
-        const cells = parseStumpsPayload(payload);
-        if (cells !== null) stumps.replace(ctx, cells);
+        replacePackedPopulation(stumps, ctx, payload, 'stumps', FLORA_STUMP_CAP, parseStumpCells);
       }),
       ctx.onMessage(FLORA_STUMP_CHANGES_MESSAGE, (payload) => {
         const change = parseStumpChangesPayload(payload);

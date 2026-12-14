@@ -28,6 +28,7 @@ function attach() {
   const ctx: Partial<ClientPluginCtx> = {
     signal: new AbortController().signal,
     layer,
+    worldSize: () => 256,
     terrainRevisionAt: () => revision,
     drawnGroundYAt: (x) => { reads++; return dry || x < 103 ? 4 : -1; },
     onMessage: (type, handler) => { messages.set(type, handler); return () => { messages.delete(type); }; },
@@ -44,6 +45,8 @@ function attach() {
       const kind = buildingKindOf(id)!;
       messages.get('all')!({ structures: [x, y, tierOfKind(kind), kind] });
     },
+    reads: () => reads,
+    resetReads: () => { reads = 0; },
     dryCoast() { reads = 0; dry = true; revision++; hooks.terrain(new Set()); return reads; },
   };
 }
@@ -72,5 +75,15 @@ describe('structure client lifecycle', () => {
     expect(resolve(hit)).toEqual({ x: 10, y: 10 });
     clientPlugin.dispose!();
     expect(client.picks.size).toBe(0);
+  });
+
+  it('skips redundant re-survey when an identical full snapshot arrives', () => {
+    const client = attach();
+    client.receive('upturned-hull', 100, 100);
+    expect(client.reads()).toBeGreaterThan(0);
+
+    client.resetReads();
+    client.receive('upturned-hull', 100, 100);
+    expect(client.reads()).toBe(0);
   });
 });

@@ -29,6 +29,7 @@ import {
   createPlacementExtent,
   geometryReach,
   includePlacement,
+  removePlacementAt,
   scaledReach,
   uploadAllInstances,
   uploadInstanceRun,
@@ -37,6 +38,7 @@ import {
 } from './instanceBounds.ts';
 import { SHIPPED_WHEAT_VARIANT, WHEAT_VARIANT_BUILDERS } from './wheatVariants.ts';
 import { bakeSolidColor } from '../../../client/src/render/bakeSolidColor.ts';
+import { setInstanceCount } from '../../../client/src/render/instanceBatch.ts';
 
 const cells = (n: number): number => n * CELL_WORLD_SIZE;
 
@@ -101,7 +103,7 @@ export function createCropModels(): CropModels {
   const root = new Group();
   root.name = 'flora:crops';
   for (const mesh of meshes) {
-    mesh.count = 0;
+    setInstanceCount(mesh, 0);
     root.add(mesh);
   }
 
@@ -213,12 +215,13 @@ export function createCropModels(): CropModels {
     }
     plotCount = last;
     cellOfSlot.length = last;
+    removePlacementAt(extent, slot);
   };
 
   const publish = (): void => {
     const stalkCount = plotCount * CROP_STALKS_PER_PLOT;
-    stalks.count = stalkCount;
-    ears.count = stalkCount;
+    setInstanceCount(stalks, stalkCount);
+    setInstanceCount(ears, stalkCount);
   };
 
   return {

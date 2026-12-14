@@ -202,6 +202,7 @@ export function createTerrainMeshes(
     sm.mesh.geometry = geometry;
     if (previous !== geometry) previous.dispose();
     sm.mesh.position.copy(buffers.localOrigin);
+    sm.mesh.updateMatrix();
 
     updateBounds(sm);
   };
@@ -402,6 +403,7 @@ export function createTerrainMeshes(
       growths: 0,
       strokeGrowths: 0,
     };
+    sm.mesh.matrixAutoUpdate = false;
     bindGeometry(sm, sm.buffers);
     group.add(sm.mesh);
     superMeshes.set(superIdx, sm);

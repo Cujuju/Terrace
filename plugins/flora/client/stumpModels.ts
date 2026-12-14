@@ -19,6 +19,7 @@ import {
   createPlacementExtent,
   geometryReach,
   includePlacement,
+  removePlacementAt,
   scaledReach,
   uploadAllInstances,
   uploadInstanceRun,
@@ -230,6 +231,7 @@ export function createStumpModels(): StumpModels {
     }
     written = last;
     cellOfSlot.length = last;
+    removePlacementAt(extent, slot);
   };
 
   const publish = (): void => {

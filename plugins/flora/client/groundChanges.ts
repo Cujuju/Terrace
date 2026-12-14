@@ -40,6 +40,10 @@ export class FloraGroundChanges {
   sample(ctx: GroundContext, x: number, y: number): number | null {
     const key = treeKey(x, y);
     const size = ctx.worldSize();
+    if (size <= 0) {
+      this.delete(key);
+      return null;
+    }
     const clamp = (cell: number): number => Math.max(0, Math.min(size - 1, cell));
     const chunks = new Set<number>();
     const height = this.resolveGround({

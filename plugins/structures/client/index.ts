@@ -63,8 +63,10 @@ export const clientPlugin: TerraceClientPlugin = {
     let current: PlacementResult | null = null;
     function publish(result: PlacementResult): void {
       current = result;
+      sites.invalidate();
       models?.apply(result.placements);
       skiffModels?.apply(result.skiffs);
+      sites.confirmPublished();
     }
 
     models = createStructureModels(assetKit ?? undefined);
@@ -104,7 +106,8 @@ export const clientPlugin: TerraceClientPlugin = {
       ctx.onMessage(STRUCTURES_ALL_MESSAGE, (payload) => {
         const cells = parseAllPayload(payload);
         if (cells === null) return;
-        publish(sites.replace(cells));
+        const result = sites.replace(cells);
+        if (result !== null) publish(result);
       }),
 
       ctx.onMessage(STRUCTURES_CHANGES_MESSAGE, (payload) => {
@@ -116,7 +119,7 @@ export const clientPlugin: TerraceClientPlugin = {
 
     // The server skips an empty full-state message, so a new world must clear the old one.
     unsubscribeReset = ctx.onWorldReset(() => {
-      publish(sites.replace([]));
+      publish(sites.reset());
     });
 
     unsubscribeTerrain = ctx.onTerrainChanged((dirty) => {

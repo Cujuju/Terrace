@@ -1,11 +1,12 @@
-import { bandFloorHeight } from '../bands.ts';
-import { type Heightmap } from '../grid.ts';
+import { bandFloorHeight, drawnBandOfSample } from '../bands.ts';
+import { cellIndex, type Heightmap } from '../grid.ts';
 import {
   BEDROCK_BAND,
   canonicaliseColumn,
   isGapDrawn,
   isSpanDrawn,
   OPEN_COLUMN_SAMPLE,
+  SPAN_STRIDE,
   spanCapBand,
   spanCoversBand,
   type Span,
@@ -134,15 +135,31 @@ export function highestCeilingBelow(
   return best;
 }
 
-export function columnSampleAtBand(map: Heightmap, x: number, y: number, band: number): number {
-  const count = spanCount(map, x, y);
+/** Zero-allocation band sample from pre-fetched packed spans (or top ceiling when single-span). */
+export function packedColumnSampleAtBand(
+  packed: Int16Array | undefined,
+  topCeiling: number,
+  band: number,
+): number {
+  if (packed === undefined) {
+    const capBand = drawnBandOfSample(topCeiling);
+    if (BEDROCK_BAND <= band && band <= capBand) return topCeiling;
+    return capBand < band ? topCeiling : OPEN_COLUMN_SAMPLE;
+  }
   let below = OPEN_COLUMN_SAMPLE;
-  for (let k = 0; k < count; k++) {
-    const span = spanAt(map, x, y, k);
-    if (spanCoversBand(span, band)) return span.ceiling;
-    if (spanCapBand(span) < band) below = span.ceiling;
+  for (let i = 0; i < packed.length; i += SPAN_STRIDE) {
+    const floorBand = packed[i]!;
+    const ceiling = packed[i + 1]!;
+    const capBand = drawnBandOfSample(ceiling);
+    if (floorBand <= band && band <= capBand) return ceiling;
+    if (capBand < band) below = ceiling;
   }
   return below;
+}
+
+export function columnSampleAtBand(map: Heightmap, x: number, y: number, band: number): number {
+  const i = cellIndex(map, x, y);
+  return packedColumnSampleAtBand(map.columnSpans.get(i), map.cells[i]!, band);
 }
 
 export function canSpreadBandToSpan(

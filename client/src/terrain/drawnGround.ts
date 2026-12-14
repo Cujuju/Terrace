@@ -40,6 +40,14 @@ export interface DrawnGround {
   isDrawnAt(cellX: number, cellZ: number): boolean;
 }
 
+function clampCell(cell: number, max: number): number {
+  return cell < 0 ? 0 : cell > max ? max : cell;
+}
+
+function isDrawnCell(mirror: TerrainMirror, ground: DrawnGround, x: number, z: number): boolean {
+  return isCellReceived(mirror, x, z) && ground.isDrawnAt(x, z);
+}
+
 export function drawnGroundYAt(
   mirror: TerrainMirror,
   ground: DrawnGround,
@@ -48,19 +56,18 @@ export function drawnGroundYAt(
 ): number | null {
   if (!Number.isFinite(cellX) || !Number.isFinite(cellZ)) return null;
   const max = mirror.map.size - 1;
-  const clamp = (cell: number): number => Math.max(0, Math.min(max, cell));
   const sampleX = drawnSampleCellIndex(drawnFieldCoordinate(cellX));
   const sampleZ = drawnSampleCellIndex(drawnFieldCoordinate(cellZ));
-  const x0 = clamp(sampleX), z0 = clamp(sampleZ);
-  const x1 = clamp(sampleX + 1), z1 = clamp(sampleZ + 1);
+  const x0 = clampCell(sampleX, max);
+  const z0 = clampCell(sampleZ, max);
+  const x1 = clampCell(sampleX + 1, max);
+  const z1 = clampCell(sampleZ + 1, max);
   const eastChunk = chunkOf(x1) !== chunkOf(x0);
   const southChunk = chunkOf(z1) !== chunkOf(z0);
-  const drawn = (x: number, z: number): boolean =>
-    isCellReceived(mirror, x, z) && ground.isDrawnAt(x, z);
-  if (!drawn(x0, z0)) return null;
-  if (eastChunk && !drawn(x1, z0)) return null;
-  if (southChunk && !drawn(x0, z1)) return null;
-  if (eastChunk && southChunk && !drawn(x1, z1)) return null;
+  if (!isDrawnCell(mirror, ground, x0, z0)) return null;
+  if (eastChunk && !isDrawnCell(mirror, ground, x1, z0)) return null;
+  if (southChunk && !isDrawnCell(mirror, ground, x0, z1)) return null;
+  if (eastChunk && southChunk && !isDrawnCell(mirror, ground, x1, z1)) return null;
   return ground.capYAtFractional(cellX, cellZ);
 }
 
