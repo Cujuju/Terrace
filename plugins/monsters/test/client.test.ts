@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { CatmullRomCurve3, Group, Vector3 } from 'three';
 import { BAND_HEIGHT, MIN_HEIGHT, SEA_LEVEL, cellsAcross } from '@terrace/shared';
-import { parseMonstersPayload, type MonsterState } from '../protocol.ts';
+import type { ClientPluginCtx } from '../../../client/src/plugins/types.ts';
+import { clientPlugin as monstersClientPlugin } from '../client/index.ts';
+import { MONSTERS_STATE_MESSAGE, parseMonstersPayload, type MonsterState } from '../protocol.ts';
 import {
   CTHULHU_BODY_WRINKLE_DEPTH,
   CTHULHU_HEAD_WRINKLE_DEPTH,
@@ -339,5 +341,55 @@ describe('dread: lightning', () => {
     }
     expect(sawBrightness).toBe(true);
     expect(schedule.brightness()).toBe(0);
+  });
+});
+
+describe('frustum culling independence', () => {
+  it('hides an off-screen swimmer model while keeping dread and flash active', () => {
+    const layer = new Group();
+    let onMonsters: ((payload: unknown) => void) | null = null;
+    let onFrame: ((dt: number) => void) | null = null;
+    const ctx = {
+      layer,
+      requestShaderWarmup: () => {},
+      drawnGroundYAt: () => -4,
+      isSphereInView: () => false,
+      onMessage: (type: string, handler: (payload: unknown) => void) => {
+        if (type === MONSTERS_STATE_MESSAGE) onMonsters = handler;
+        return () => {};
+      },
+      onFrame: (handler: (dt: number) => void) => {
+        onFrame = handler;
+        return () => {};
+      },
+      onWorldReset: () => () => {},
+    } as unknown as ClientPluginCtx;
+
+    monstersClientPlugin.attach(ctx);
+    try {
+      onMonsters!({ monsters: [{ id: 1, kind: 'cthulhu', x: 10, y: 10, heading: 0 }] });
+      const lights: Array<{ type: string; intensity: number }> = [];
+      layer.traverse((node) => {
+        if (node.type === 'PointLight') lights.push(node as unknown as { type: string; intensity: number });
+      });
+      let sawFlash = false;
+      for (let i = 0; i < 1200; i++) {
+        onFrame!(0.05);
+        if (lights.some((light) => light.intensity > 0)) sawFlash = true;
+      }
+
+      const living = layer.getObjectByName('monsters:living')!;
+      const modelRoot = living.children.find(
+        (child) => child.name !== 'monsters:dread' && child.type !== 'PointLight',
+      );
+      const activeDread = living.children.find(
+        (child) => child.name === 'monsters:dread' && child.visible && child.position.x !== 0,
+      );
+      expect(modelRoot?.visible).toBe(false);
+      expect(activeDread).toBeDefined();
+      expect(sawFlash).toBe(true);
+    } finally {
+      monstersClientPlugin.dispose?.();
+    }
   });
 });

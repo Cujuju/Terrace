@@ -213,12 +213,6 @@ function poseFall(joints: WalkerJoints, seconds: number, phase: number): void {
   joints.body.position.y = 0;
 }
 
-interface WalkerHerd {
-  readonly herd: RigHerd;
-  readonly joints: WalkerJoints;
-  readonly rudy: boolean;
-}
-
 function poseJoints(
   joints: WalkerJoints,
   rudy: boolean,
@@ -460,7 +454,7 @@ export function createPilgrimModels(): PilgrimModels {
 
   let animationSeconds = 0;
 
-  const walkerHerds = new Map<string, WalkerHerd>();
+  const walkerHerds = new Map<string, RigHerd>();
   const herdList: RigHerd[] = [];
   for (const herdRace of BLUEPRINT_RACES) {
     for (const herdKind of BLUEPRINT_KINDS) {
@@ -494,7 +488,7 @@ export function createPilgrimModels(): PilgrimModels {
             : herd.joints[herdRig.jointIndices.staff]!,
       };
       herdList.push(herd);
-      walkerHerds.set(herdKey, { herd, joints, rudy });
+      walkerHerds.set(herdKey, herd);
     }
   }
 
@@ -511,11 +505,11 @@ export function createPilgrimModels(): PilgrimModels {
     z: number,
     yaw: number,
   ): void {
-    const record = walkerHerds.get(`${race}:${kind}`);
-    if (record === undefined) throw new Error(`pilgrims: no herd for ${race}:${kind}`);
-    const slot = record.herd.poseSlotOf(phase, moverGaitIndex(gait));
-    record.herd.requestPose(slot);
-    record.herd.place(slot, x, y, z, yaw, PILGRIM_MODEL_SCALE);
+    const herd = walkerHerds.get(`${race}:${kind}`);
+    if (herd === undefined) throw new Error(`pilgrims: no herd for ${race}:${kind}`);
+    const slot = herd.poseSlotOf(phase, moverGaitIndex(gait));
+    herd.requestPose(slot);
+    herd.place(slot, x, y, z, yaw, PILGRIM_MODEL_SCALE);
   }
 
   return {

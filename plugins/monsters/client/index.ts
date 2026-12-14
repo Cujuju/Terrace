@@ -44,7 +44,7 @@ const PHASE_RADIANS_PER_ID = Math.PI * (3 - Math.sqrt(5));
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
 
-// Covers full terrain relief, monster reach, dread mist radius, and fast camera pan.
+// Covers full terrain relief and monster body reach; dread/flash update independently.
 const MONSTER_FRUSTUM_CENTER_Y = MAX_RELIEF_WORLD_UNITS / 2;
 const MONSTER_FRUSTUM_RADIUS_WORLD_UNITS = 48;
 
@@ -225,35 +225,38 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     if (view === undefined) continue;
 
     const root = view.model.root;
-    const monsterWorldX = serverWorldPosition(monster.x);
-    const monsterWorldZ = serverWorldPosition(monster.y);
-    if (
-      ctx.isSphereInView !== undefined &&
-      !ctx.isSphereInView(
-        monsterWorldX,
-        MONSTER_FRUSTUM_CENTER_Y,
-        monsterWorldZ,
-        MONSTER_FRUSTUM_RADIUS_WORLD_UNITS,
-      )
-    ) {
-      root.visible = false;
-      if (view.dread !== null) view.dread.root.visible = false;
-      if (view.flash !== null) view.flash.intensity = PARKED_LIGHT_INTENSITY;
-      continue;
-    }
-
     const placedY = monsterOriginY(monster.kind, groundAt, monster.x, monster.y);
     // Continuous climb progress joins drawn support at both ends.
     const drawnY = placedY === null ? null
       : followClimbGroundY(view.climbGround, ctx, monster, view.drawnY, placedY, dt);
-    root.visible = drawnY !== null;
-    if (view.dread !== null) view.dread.root.visible = drawnY !== null;
     if (drawnY === null) {
+      root.visible = false;
       view.drawnY = null;
+      if (view.dread !== null) view.dread.root.visible = false;
       if (view.flash !== null) view.flash.intensity = PARKED_LIGHT_INTENSITY;
       continue;
     }
     view.drawnY = drawnY;
+
+    const monsterWorldX = serverWorldPosition(monster.x);
+    const monsterWorldZ = serverWorldPosition(monster.y);
+    if (view.dread !== null) {
+      view.dread.root.visible = true;
+      view.dread.root.position.set(monsterWorldX, SEA_SURFACE_WORLD_Y, monsterWorldZ);
+      view.dread.update(animationSeconds, step, true);
+    }
+
+    const inView =
+      ctx.isSphereInView === undefined ||
+      ctx.isSphereInView(
+        monsterWorldX,
+        MONSTER_FRUSTUM_CENTER_Y,
+        monsterWorldZ,
+        MONSTER_FRUSTUM_RADIUS_WORLD_UNITS,
+      );
+    root.visible = inView;
+    if (!inView) continue;
+
     advanceClimbRiserShift(view.riserShift, ctx, monster, drawnY, dt);
     root.position.set(
       serverWorldPosition(monster.x + view.riserShift.x),
@@ -267,15 +270,6 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       view.phase,
       moverGaitOf(monster.climbHeight, monster.falling, moverStanceFromWire(monster.stance)),
     );
-
-    if (view.dread !== null) {
-      view.dread.root.position.set(
-        serverWorldPosition(monster.x),
-        SEA_SURFACE_WORLD_Y,
-        serverWorldPosition(monster.y),
-      );
-      view.dread.update(animationSeconds, step, true);
-    }
   }
 
   for (let index = retiringDread.length - 1; index >= 0; index--) {

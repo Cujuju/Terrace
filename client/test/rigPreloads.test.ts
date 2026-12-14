@@ -1,11 +1,16 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RigAsset } from '../src/render/rigAsset.ts';
-import type { ClientPluginCtx } from '../src/plugins/types.ts';
+import type { ClientPluginCtx, MoverPose } from '../src/plugins/types.ts';
+import { serverWorldPosition } from '../src/plugins/kit/groundFollow.ts';
 import { clearSaucerAssets, createSaucerModels, disposeSaucerAssets, installSaucerForMount, preloadSaucerModels } from '../../plugins/saucers/client/models.ts';
 import { preloadBoatModels } from '../../plugins/boats/client/models.ts';
+import { DEFAULT_SIZE_CLASS_INDEX, WILDLIFE_ENTITIES_MESSAGE } from '../../plugins/wildlife/protocol.ts';
 
-const wildlife = vi.hoisted(() => ({ installed: new Map<string, RigAsset>() }));
+const wildlife = vi.hoisted(() => ({
+  installed: new Map<string, RigAsset>(),
+  draw: vi.fn(),
+}));
 vi.mock('../../plugins/wildlife/client/species/assetSpecies.ts', async (original) => ({
   ...await original<typeof import('../../plugins/wildlife/client/species/assetSpecies.ts')>(),
   prepareSpeciesAsset(_spec: unknown, asset: RigAsset) {
@@ -15,7 +20,11 @@ vi.mock('../../plugins/wildlife/client/species/assetSpecies.ts', async (original
   disposeSpeciesAssets() { for (const asset of wildlife.installed.values()) asset.dispose(); wildlife.installed.clear(); },
 }));
 vi.mock('../../plugins/wildlife/client/models.ts', () => ({ createWildlifeModels: () => ({
-  objects: Array.from({ length: 15 }, () => new Group()), dispose() {},
+  objects: Array.from({ length: 15 }, () => new Group()),
+  beginFrame() {},
+  draw: (...args: unknown[]) => wildlife.draw(...args),
+  endFrame() {},
+  dispose() {},
 }) }));
 const { clientPlugin: wildlifePlugin } = await import('../../plugins/wildlife/client/index.ts');
 
@@ -92,4 +101,54 @@ it('a completed boat preload is released when its mount is canceled before attac
   expect(boat.dispose).not.toHaveBeenCalled();
   mount.abort();
   expect(boat.dispose).toHaveBeenCalledTimes(1);
+});
+
+it('updates wildlife moverPose on demand while culled without submitting culled draws', () => {
+  wildlife.draw.mockClear();
+  let inView = true;
+  let onEntities: ((payload: unknown) => void) | null = null;
+  let onFrame: ((dt: number) => void) | null = null;
+  let lookupMover: ((id: number) => MoverPose | null) | null = null;
+  const ctx = {
+    signal: new AbortController().signal,
+    layer: new Group(),
+    drawnGroundYAt: () => 2,
+    terrainRevisionAt: () => 1,
+    cameraPosition: () => new Vector3(0, 20, 0),
+    isSphereInView: () => inView,
+    markPickable: () => () => {},
+    publishMovers: (lookup: (id: number) => MoverPose | null) => {
+      lookupMover = lookup;
+      return () => {};
+    },
+    onMessage: (type: string, handler: (payload: unknown) => void) => {
+      if (type === WILDLIFE_ENTITIES_MESSAGE) onEntities = handler;
+      return () => {};
+    },
+    onFrame: (handler: (dt: number) => void) => {
+      onFrame = handler;
+      return () => {};
+    },
+    onWorldReset: () => () => {},
+  } as unknown as ClientPluginCtx;
+
+  wildlifePlugin.attach(ctx);
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 10, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+  expect(lookupMover!(11)?.x).toBeCloseTo(serverWorldPosition(10), 5);
+  expect(wildlife.draw).toHaveBeenCalledTimes(1);
+
+  inView = false;
+  wildlife.draw.mockClear();
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 22, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+
+  const pose = lookupMover!(11);
+  expect(pose).not.toBeNull();
+  expect(pose!.x).toBeCloseTo(serverWorldPosition(22), 5);
+  expect(wildlife.draw).not.toHaveBeenCalled();
 });

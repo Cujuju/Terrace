@@ -37,7 +37,7 @@ const PHASE_RADIANS_PER_ID = Math.PI * (3 - Math.sqrt(5));
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
 
-// Covers full terrain relief plus one fast camera pan frame so climbing pilgrims never pop at edges.
+// Covers full terrain relief plus body/riser margin so climbing pilgrims never clip at frustum edges.
 const PILGRIM_FRUSTUM_MARGIN_WORLD_UNITS = 8;
 const PILGRIM_FRUSTUM_CENTER_Y = MAX_RELIEF_WORLD_UNITS / 2;
 const PILGRIM_FRUSTUM_RADIUS = PILGRIM_FRUSTUM_CENTER_Y + PILGRIM_FRUSTUM_MARGIN_WORLD_UNITS;
@@ -47,6 +47,7 @@ interface PilgrimView {
   kind: WalkerKind;
   readonly phase: number;
   drawn: boolean;
+  culled: boolean;
   drawnX: number;
   drawnY: number | null;
   drawnZ: number;
@@ -56,6 +57,9 @@ interface PilgrimView {
 
 let models: PilgrimModels | null = null;
 let container: Group | null = null;
+let activeCtx: ClientPluginCtx | null = null;
+let lastFrameDt = 0;
+let lastSampled: ReadonlyMap<number, InterpolatedPilgrim> = NO_SAMPLE;
 const views = new Map<number, PilgrimView>();
 const interpolator = new PilgrimInterpolator();
 
@@ -74,6 +78,7 @@ function reconcileViews(sampled: ReadonlyMap<number, InterpolatedPilgrim>): void
       kind: pilgrim.kind,
       phase: id * PHASE_RADIANS_PER_ID,
       drawn: false,
+      culled: false,
       drawnX: 0,
       drawnY: null,
       drawnZ: 0,
@@ -91,15 +96,47 @@ function reconcileViews(sampled: ReadonlyMap<number, InterpolatedPilgrim>): void
 function forgetViews(): void {
   reconcileViews(NO_SAMPLE);
   interpolator.clear();
+  lastSampled = NO_SAMPLE;
+}
+
+function updatePilgrimPose(
+  ctx: ClientPluginCtx,
+  pilgrim: InterpolatedPilgrim,
+  view: PilgrimView,
+  groundAt: (cellX: number, cellY: number) => number | null,
+  dt: number,
+): boolean {
+  const terrainY = groundAt(pilgrim.x, pilgrim.y);
+  if (terrainY === null) {
+    view.drawn = false;
+    view.drawnY = null;
+    view.riserShift.x = 0;
+    view.riserShift.y = 0;
+    return false;
+  }
+  // Continuous climb progress joins drawn support at both ends.
+  const drawnY = followClimbGroundY(view.climbGround, ctx, pilgrim, view.drawnY, terrainY, dt);
+  if (drawnY === null) {
+    view.drawn = false;
+    return false;
+  }
+  view.drawnY = drawnY;
+  advanceClimbRiserShift(view.riserShift, ctx, pilgrim, drawnY, dt);
+  view.drawnX = serverWorldPosition(pilgrim.x + view.riserShift.x);
+  view.drawnZ = serverWorldPosition(pilgrim.y + view.riserShift.y);
+  view.drawn = true;
+  return true;
 }
 
 function renderFrame(ctx: ClientPluginCtx, dt: number): void {
   if (models === null) return;
   const step = Math.min(dt, MAX_ANIMATION_STEP_SECONDS);
   animationSeconds += step;
+  lastFrameDt = dt;
   interpolator.advance(dt);
 
   const sampled = interpolator.sample();
+  lastSampled = sampled;
   reconcileViews(sampled);
   models.beginFrame(animationSeconds);
 
@@ -120,39 +157,20 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
         PILGRIM_FRUSTUM_RADIUS,
       )
     ) {
-      view.drawn = false;
+      view.culled = true;
       continue;
     }
 
-    const terrainY = groundAt(pilgrim.x, pilgrim.y);
-    if (terrainY === null) {
-      view.drawn = false;
-      view.drawnY = null;
-      view.riserShift.x = 0;
-      view.riserShift.y = 0;
-      continue;
-    }
-    // Continuous climb progress joins drawn support at both ends.
-    const drawnY = followClimbGroundY(view.climbGround, ctx, pilgrim, view.drawnY, terrainY, dt);
-    if (drawnY === null) {
-      view.drawn = false;
-      continue;
-    }
-    view.drawnY = drawnY;
-    advanceClimbRiserShift(view.riserShift, ctx, pilgrim, drawnY, dt);
-    const drawnX = serverWorldPosition(pilgrim.x + view.riserShift.x);
-    const drawnZ = serverWorldPosition(pilgrim.y + view.riserShift.y);
-    view.drawnX = drawnX;
-    view.drawnZ = drawnZ;
-    view.drawn = true;
+    view.culled = false;
+    if (!updatePilgrimPose(ctx, pilgrim, view, groundAt, dt)) continue;
     models.draw(
       view.race,
       view.kind,
       view.phase,
       moverGaitOf(pilgrim.climbHeight, pilgrim.falling, moverStanceFromWire(pilgrim.stance)),
-      drawnX,
-      drawnY,
-      drawnZ,
+      view.drawnX,
+      view.drawnY!,
+      view.drawnZ,
       -pilgrim.heading,
     );
   }
@@ -162,7 +180,16 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
 
 function drawnPoseOf(id: number): MoverPose | null {
   const view = views.get(id);
-  if (view === undefined || !view.drawn || view.drawnY === null) return null;
+  if (view === undefined) return null;
+  if (view.culled) {
+    view.culled = false;
+    const pilgrim = lastSampled.get(id);
+    if (pilgrim === undefined || activeCtx === null) return null;
+    if (!updatePilgrimPose(activeCtx, pilgrim, view, serverGroundSampler(activeCtx), lastFrameDt)) {
+      return null;
+    }
+  }
+  if (!view.drawn || view.drawnY === null) return null;
   return {
     x: view.drawnX,
     y: view.drawnY,
@@ -180,6 +207,7 @@ export const clientPlugin: TerraceClientPlugin = {
   drawBudget: PILGRIM_HERD_DRAW_OBJECTS,
 
   attach(ctx: ClientPluginCtx): void {
+    activeCtx = ctx;
     models = createPilgrimModels();
     if (models.objects.length !== PILGRIM_HERD_DRAW_OBJECTS) {
       throw new Error(
@@ -226,6 +254,8 @@ export const clientPlugin: TerraceClientPlugin = {
 
     models?.dispose();
     models = null;
+    activeCtx = null;
+    lastFrameDt = 0;
     animationSeconds = 0;
   },
 };
