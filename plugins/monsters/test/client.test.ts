@@ -426,4 +426,52 @@ describe('frustum culling independence', () => {
       monstersClientPlugin.dispose?.();
     }
   });
+
+  it('reinitializes yeti ground-follow on reentry after climbing off-screen', () => {
+    const layer = new Group();
+    let inView = true;
+    let onMonsters: ((payload: unknown) => void) | null = null;
+    let onFrame: ((dt: number) => void) | null = null;
+    const ctx = {
+      layer,
+      requestShaderWarmup: () => {},
+      drawnGroundYAt: () => 2,
+      terrainRevisionAt: () => 1,
+      isSphereInView: () => inView,
+      onMessage: (type: string, handler: (payload: unknown) => void) => {
+        if (type === MONSTERS_STATE_MESSAGE) onMonsters = handler;
+        return () => {};
+      },
+      onFrame: (handler: (dt: number) => void) => {
+        onFrame = handler;
+        return () => {};
+      },
+      onWorldReset: () => () => {},
+    } as unknown as ClientPluginCtx;
+
+    monstersClientPlugin.attach(ctx);
+    try {
+      onMonsters!({ monsters: [{ id: 3, kind: 'yeti', x: 10, y: 10, heading: 0 }] });
+      onFrame!(0.05);
+      const living = layer.getObjectByName('monsters:living')!;
+      const modelRoot = living.children.find(
+        (child) => child.name !== 'monsters:dread' && child.type !== 'PointLight',
+      )!;
+      expect(modelRoot.position.y).toBeCloseTo(2, 5);
+
+      inView = false;
+      onFrame!(0.05);
+      expect(modelRoot.visible).toBe(false);
+
+      // Yeti climbs off-screen to height 224 (224 * 1/64 = 3.5 world units) before reentering view.
+      onMonsters!({ monsters: [{ id: 3, kind: 'yeti', x: 10, y: 10, heading: 0, climbHeight: 224 }] });
+      onFrame!(1);
+      inView = true;
+      onFrame!(0.016);
+      expect(modelRoot.visible).toBe(true);
+      expect(modelRoot.position.y).toBeCloseTo(3.5, 5);
+    } finally {
+      monstersClientPlugin.dispose?.();
+    }
+  });
 });

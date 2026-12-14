@@ -169,4 +169,11 @@ it('updates wildlife moverPose on demand while culled without submitting culled 
   onFrame!(1);
   expect(lookupMover!(11)).toBeNull();
   expect(lookupMover!(11)).toBeNull();
+
+  // Reentering view at LOD distance while ground is still missing must not take the hold path.
+  inView = true;
+  wildlife.draw.mockClear();
+  onFrame!(0.016);
+  expect(wildlife.draw).not.toHaveBeenCalled();
+  expect(lookupMover!(11)).toBeNull();
 });

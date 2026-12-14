@@ -237,6 +237,11 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       );
     if (!inView && view.dread === null) {
       root.visible = false;
+      view.drawnY = null;
+      view.climbGround.pathId = null;
+      view.climbGround.falling = false;
+      view.climbGround.settling = false;
+      view.climbGround.correction = 0;
       continue;
     }
 

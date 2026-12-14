@@ -337,12 +337,11 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       dx * dx + dy * dy + dz * dz <
         LOD_DISTANCE_WORLD_UNITS * LOD_DISTANCE_WORLD_UNITS ||
       (frameIndex + id) % LOD_FULL_EVERY === 0;
-    if (!full && heldY !== null) {
+    if (!full && heldY !== null && view.poseAvailable) {
       // Body column fields follow the frozen drawnY, so they match the held draw; a
       // size-class change lands on the next full frame.
       view.drawnX = serverWorldPosition(entity.x + view.riserShift.x);
       view.drawnZ = serverWorldPosition(entity.y + view.riserShift.y);
-      view.poseAvailable = true;
       models.draw(
         entity.species,
         sizeClassAt(entity.size),
