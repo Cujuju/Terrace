@@ -4,7 +4,7 @@ import {
   prepareSnapshotWriteStatements,
   writeSnapshot,
   type SnapshotWriteStatements,
-} from './snapshot-store.ts';
+} from './snapshot-write.ts';
 import { buildThumbnail } from './thumbnail.ts';
 import {
   PENDING_JOBS_INDEX,
@@ -46,9 +46,9 @@ function handle(request: SnapshotWriterRequest): ArrayBuffer | undefined {
     name: job.name,
     cells: job.cells,
     mask: job.mask,
-    columnSpans: job.columnSpans,
+    packedColumnSpans: job.columnSpans,
     slicesJson: job.slicesJson,
-    tokenMasks: job.tokenMasks,
+    packedTokenMasks: job.tokenMasks,
     simMillis: job.simMillis,
     genesisMillis: job.genesisMillis,
     thumbnail: buildThumbnail(job.cells, job.worldSize),

@@ -55,7 +55,11 @@ export function decodeHeights(
 
 const VALUES_PER_SPAN = SPAN_STRIDE;
 
-const BYTES_PER_SPAN_RECORD_HEADER = 4 + 2;
+const BYTES_PER_CELL_INDEX = 4;
+
+const BYTES_PER_SPAN_COUNT = 2;
+
+const BYTES_PER_SPAN_RECORD_HEADER = BYTES_PER_CELL_INDEX + BYTES_PER_SPAN_COUNT;
 
 const BYTES_PER_PACKED_SPAN = VALUES_PER_SPAN * BYTES_PER_HEIGHT;
 
@@ -88,31 +92,81 @@ function repairRawFloorColumn(
   }
 }
 
-export function encodeColumnSpans(
-  columnSpans: ReadonlyMap<number, Int16Array>,
-): Buffer {
-  if (columnSpans.size === 0) return Buffer.alloc(0);
+/** Flat, transferable form of a column-span map, in the map's own iteration order. */
+export interface PackedColumnSpans {
+  readonly cellIndices: Int32Array;
+  readonly spanCounts: Uint16Array;
+  readonly values: Int16Array;
+}
 
-  const indices = Array.from(columnSpans.keys()).sort((a, b) => a - b);
-  let totalBytes = 0;
-  for (const i of indices) {
-    totalBytes += BYTES_PER_SPAN_RECORD_HEADER + columnSpans.get(i)!.byteLength;
+/** A record header stores its span count as a uint16. */
+const MAX_SPANS_PER_RECORD = 0xffff;
+
+/** One linear pass; sorting is left to `encodePackedColumnSpans`, which runs off the main thread. */
+export function packColumnSpans(
+  spans: ReadonlyMap<number, Int16Array> | undefined,
+): PackedColumnSpans | undefined {
+  if (spans === undefined) return undefined;
+  let totalValues = 0;
+  for (const packed of spans.values()) totalValues += packed.length;
+
+  const cellIndices = new Int32Array(spans.size);
+  const spanCounts = new Uint16Array(spans.size);
+  const values = new Int16Array(totalValues);
+  let entry = 0;
+  let offset = 0;
+  for (const [cellIndex, packed] of spans) {
+    const spanCount = packed.length / VALUES_PER_SPAN;
+    if (spanCount > MAX_SPANS_PER_RECORD) {
+      throw new RangeError(`cell ${cellIndex} has ${spanCount} spans; a record holds at most ${MAX_SPANS_PER_RECORD}`);
+    }
+    cellIndices[entry] = cellIndex;
+    spanCounts[entry] = spanCount;
+    values.set(packed, offset);
+    offset += packed.length;
+    entry++;
   }
+  return { cellIndices, spanCounts, values };
+}
 
+/** The span table blob: records in ascending cell order, each `int32 cell, uint16 count, int16 values`. */
+export function encodePackedColumnSpans(packed: PackedColumnSpans): Buffer {
+  const { cellIndices, spanCounts, values } = packed;
+  const entries = cellIndices.length;
+  if (entries === 0) return Buffer.alloc(0);
+
+  const valueOffsets = new Uint32Array(entries);
+  for (let entry = 0, offset = 0; entry < entries; entry++) {
+    valueOffsets[entry] = offset;
+    offset += spanCounts[entry]! * VALUES_PER_SPAN;
+  }
+  const order = new Uint32Array(entries);
+  for (let entry = 0; entry < entries; entry++) order[entry] = entry;
+  order.sort((a, b) => cellIndices[a]! - cellIndices[b]!);
+
+  const totalBytes = entries * BYTES_PER_SPAN_RECORD_HEADER + values.length * BYTES_PER_HEIGHT;
   const buffer = Buffer.allocUnsafe(totalBytes);
   let offset = 0;
-  for (const i of indices) {
-    const packed = columnSpans.get(i)!;
-    buffer.writeInt32LE(i, offset);
-    offset += 4;
-    buffer.writeUInt16LE(packed.length / VALUES_PER_SPAN, offset);
-    offset += 2;
-    for (let k = 0; k < packed.length; k++) {
-      buffer.writeInt16LE(packed[k]!, offset);
+  for (const entry of order) {
+    const spanCount = spanCounts[entry]!;
+    buffer.writeInt32LE(cellIndices[entry]!, offset);
+    offset += BYTES_PER_CELL_INDEX;
+    buffer.writeUInt16LE(spanCount, offset);
+    offset += BYTES_PER_SPAN_COUNT;
+    const first = valueOffsets[entry]!;
+    const end = first + spanCount * VALUES_PER_SPAN;
+    for (let k = first; k < end; k++) {
+      buffer.writeInt16LE(values[k]!, offset);
       offset += BYTES_PER_HEIGHT;
     }
   }
   return buffer;
+}
+
+export function encodeColumnSpans(
+  columnSpans: ReadonlyMap<number, Int16Array>,
+): Buffer {
+  return encodePackedColumnSpans(packColumnSpans(columnSpans)!);
 }
 
 export function decodeColumnSpans(

@@ -28,6 +28,10 @@ import { WorldAdminService } from './world/world-admin.ts';
 import { WorldManager } from './world/world-manager.ts';
 
 const MILLISECONDS_PER_SECOND = 1000;
+// A due snapshot waits for a tick that leaves at least this fraction of a period before the next deadline.
+const SNAPSHOT_MIN_HEADROOM_PERIOD_FRACTION = 0.25;
+// Bounded deferral: sustained heavy ticks never starve periodic snapshots past this.
+const SNAPSHOT_MAX_DEFER_MS = 5_000;
 
 /** Whether a built client exists to serve; Vite serves it otherwise. */
 async function clientBuilt(config: ServerConfig): Promise<boolean> {
@@ -143,9 +147,37 @@ async function main(): Promise<void> {
   } catch (error) {
     logError('boot snapshot failed', error);
   }
+  // Spawn the writer and touch its first height buffer now, not inside the first periodic save.
+  const booted = manager.current;
+  booted?.store.warmDeferredWriter(booted.world.size * booted.world.size);
+
+  const snapshotMinHeadroomMs = (MILLISECONDS_PER_SECOND / config.tickHz) * SNAPSHOT_MIN_HEADROOM_PERIOD_FRACTION;
+  let snapshotDueAtMs: number | null = null;
+  let snapshotImmediate: NodeJS.Immediate | null = null;
+  const runPeriodicSnapshot = (): void => {
+    snapshotImmediate = null;
+    try {
+      const written = timePhase('snapshot', () => manager.snapshotIfDirty({ defer: true }));
+      if (written) logInfo('world snapshot handed to writer');
+    } catch (error) {
+      logError('periodic snapshot failed', error);
+    }
+  };
+  // Runs a due snapshot right after a tick, outside its timing, once the period has headroom.
+  const schedulePeriodicSnapshot = (): void => {
+    if (snapshotDueAtMs === null || snapshotImmediate !== null) return;
+    const overdue = performance.now() - snapshotDueAtMs >= SNAPSHOT_MAX_DEFER_MS;
+    if (!overdue && tickLoop.msUntilNextTick() < snapshotMinHeadroomMs) return;
+    snapshotDueAtMs = null;
+    snapshotImmediate = setImmediate(runPeriodicSnapshot);
+  };
 
   const tickLoop = startTickLoop(config.tickHz, (dt) => {
-    timePhase(TICK_TOTAL_PHASE, () => manager.tick(dt));
+    try {
+      timePhase(TICK_TOTAL_PHASE, () => manager.tick(dt));
+    } finally {
+      schedulePeriodicSnapshot();
+    }
   });
   const tickTiming = startTickTimingReport({
     tickHz: config.tickHz,
@@ -153,12 +185,7 @@ async function main(): Promise<void> {
   });
 
   const snapshotTimer = setInterval(() => {
-    try {
-      const written = timePhase('snapshot', () => manager.snapshotIfDirty({ defer: true }));
-      if (written) logInfo('world snapshot handed to writer');
-    } catch (error) {
-      logError('periodic snapshot failed', error);
-    }
+    snapshotDueAtMs ??= performance.now();
   }, config.snapshotIntervalS * MILLISECONDS_PER_SECOND);
 
   bindRoomContext({ manager, admin, restart, perfLogging });
@@ -190,6 +217,9 @@ async function main(): Promise<void> {
     tickLoop.stop();
     tickTiming.stop();
     clearInterval(snapshotTimer);
+    if (snapshotImmediate !== null) clearImmediate(snapshotImmediate);
+    snapshotImmediate = null;
+    snapshotDueAtMs = null;
     try {
       logInfo(manager.shutdown() ? 'shutdown snapshot written' : 'nothing to snapshot');
       worldClosed = true;
