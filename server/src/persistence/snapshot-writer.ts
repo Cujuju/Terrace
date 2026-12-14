@@ -1,6 +1,7 @@
 
 import { Worker } from 'node:worker_threads';
 import { logError, logWarn } from '../log.ts';
+import type { PackedColumnSpans } from './codec.ts';
 
 export const PENDING_JOBS_INDEX = 0;
 const PENDING_JOBS_SLOTS = 1;
@@ -11,14 +12,41 @@ const SETTLE_POLL_MS = 250;
 const SETTLE_STALL_LIMIT_MS = 60_000;
 
 const RECYCLED_HEIGHT_BUFFERS = 2;
+
+/** Every token's mask concatenated into one transferable buffer, in the map's order. */
+export interface PackedTokenMasks {
+  readonly tokens: readonly string[];
+  readonly lengths: Uint32Array;
+  readonly bytes: Uint8Array;
+}
+
+export function packTokenMasks(
+  masks: ReadonlyMap<string, Uint8Array> | undefined,
+): PackedTokenMasks | undefined {
+  if (masks === undefined) return undefined;
+  const tokens: string[] = [];
+  const lengths = new Uint32Array(masks.size);
+  let totalBytes = 0;
+  for (const mask of masks.values()) totalBytes += mask.byteLength;
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const [token, mask] of masks) {
+    lengths[tokens.length] = mask.byteLength;
+    tokens.push(token);
+    bytes.set(mask, offset);
+    offset += mask.byteLength;
+  }
+  return { tokens, lengths, bytes };
+}
+
 export interface SnapshotWriteJob {
   readonly worldSize: number;
   readonly name: string;
   readonly cells: Int16Array;
   readonly mask: Uint8Array;
-  readonly columnSpans: Map<number, Int16Array> | undefined;
+  readonly columnSpans: PackedColumnSpans | undefined;
   readonly slicesJson: readonly (readonly [string, string])[];
-  readonly tokenMasks: Map<string, Uint8Array> | undefined;
+  readonly tokenMasks: PackedTokenMasks | undefined;
   readonly simMillis: number | undefined;
   readonly genesisMillis: number | undefined;
 }
@@ -36,30 +64,19 @@ export interface SnapshotWriterReply {
   readonly cells?: ArrayBuffer;
 }
 export type SnapshotSettledCallback = (error: string | null) => void;
-export function copyColumnSpans(
-  spans: ReadonlyMap<number, Int16Array> | undefined,
-): Map<number, Int16Array> | undefined {
-  if (spans === undefined) return undefined;
-  const copy = new Map<number, Int16Array>();
-  for (const [cell, packed] of spans) copy.set(cell, packed.slice());
-  return copy;
-}
-export function copyTokenMasks(
-  masks: ReadonlyMap<string, Uint8Array> | undefined,
-): Map<string, Uint8Array> | undefined {
-  if (masks === undefined) return undefined;
-  const copy = new Map<string, Uint8Array>();
-  for (const [token, mask] of masks) copy.set(token, mask.slice());
-  return copy;
-}
+// Each typed array owns its whole buffer, so the job is at most seven transfers.
 function transferListOf(job: SnapshotWriteJob): ArrayBuffer[] {
   const buffers: ArrayBuffer[] = [job.cells.buffer as ArrayBuffer, job.mask.buffer as ArrayBuffer];
-  if (job.columnSpans !== undefined) {
-    for (const packed of job.columnSpans.values()) buffers.push(packed.buffer as ArrayBuffer);
+  const spans = job.columnSpans;
+  if (spans !== undefined) {
+    buffers.push(
+      spans.cellIndices.buffer as ArrayBuffer,
+      spans.spanCounts.buffer as ArrayBuffer,
+      spans.values.buffer as ArrayBuffer,
+    );
   }
-  if (job.tokenMasks !== undefined) {
-    for (const mask of job.tokenMasks.values()) buffers.push(mask.buffer as ArrayBuffer);
-  }
+  const masks = job.tokenMasks;
+  if (masks !== undefined) buffers.push(masks.lengths.buffer as ArrayBuffer, masks.bytes.buffer as ArrayBuffer);
   return buffers;
 }
 export class SnapshotWriterThread {
@@ -106,6 +123,16 @@ export class SnapshotWriterThread {
     this.recycled.length = 0;
     return new Int16Array(cells);
   }
+
+  /** Allocates and page-touches one recycled height buffer unless one of this size is cached. */
+  warmScratchHeights(cells: number): void {
+    const wanted = cells * Int16Array.BYTES_PER_ELEMENT;
+    if (this.recycled.some((buffer) => buffer.byteLength === wanted)) return;
+    const heights = new Int16Array(cells);
+    heights.fill(0);
+    if (this.recycled.length >= RECYCLED_HEIGHT_BUFFERS) this.recycled.shift();
+    this.recycled.push(heights.buffer);
+  }
   get alive(): boolean {
     return !this.dead;
   }
@@ -150,7 +177,16 @@ export class SnapshotWriterThread {
     Atomics.add(this.pending, PENDING_JOBS_INDEX, 1);
     this.callbacks.push(onSettled);
     this.worker.ref();
-    this.worker.postMessage(request, transfer);
+    try {
+      this.worker.postMessage(request, transfer);
+    } catch (error) {
+      // Nothing was queued: unwind so settle() and reply matching stay exact.
+      this.callbacks.pop();
+      Atomics.sub(this.pending, PENDING_JOBS_INDEX, 1);
+      Atomics.notify(this.pending, PENDING_JOBS_INDEX);
+      if (Atomics.load(this.pending, PENDING_JOBS_INDEX) <= 0) this.worker.unref();
+      throw error;
+    }
   }
 }
 

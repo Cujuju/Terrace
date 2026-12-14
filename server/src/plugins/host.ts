@@ -5,7 +5,7 @@ import type { Player } from '../player.ts';
 import type { TerrainChangeListener } from '../world/sculpt-service.ts';
 import type { World } from '../world/world.ts';
 import { timePhase, timePluginPhase } from '../tick-timing.ts';
-import { LEGACY_SLICE_VERSION, readSlice, wrapSlice } from './slice-envelope.ts';
+import { readSlice, serializeSliceEnvelope } from './slice-envelope.ts';
 import {
   ALLOW,
   type IntentVerdict,
@@ -37,6 +37,28 @@ export const SECOND_LOOK_MODIFY_REASON = 'plugin-modified-on-second-look';
 // reopen, restart) ever publish the same generation to a connected client.
 let lastWorldGeneration = Date.now();
 
+/** Plugin name → stored slice as immutable JSON text, in write order. */
+export type SerializedPersistenceSlices = ReadonlyMap<string, string>;
+
+function serializedSlicesOf(slices: SerializedPersistenceSlices | Record<string, unknown>): Map<string, string> {
+  if (slices instanceof Map) return new Map(slices);
+  const serialized = new Map<string, string>();
+  for (const [name, value] of Object.entries(slices)) {
+    const json = JSON.stringify(value);
+    if (json === undefined) {
+      logWarn(`stored data for plugin "${name}" is not JSON serializable — ignored`);
+      continue;
+    }
+    serialized.set(name, json);
+  }
+  return serialized;
+}
+
+function sameSliceJson(a: string, b: string): boolean {
+  // Equal text is the common case; reordered keys still compare equal structurally.
+  return a === b || isDeepStrictEqual(JSON.parse(a), JSON.parse(b));
+}
+
 interface PluginEntry {
   readonly loaded: LoadedPlugin;
   readonly api: WorldApi;
@@ -48,13 +70,13 @@ export class PluginHost implements TerrainChangeListener, ChunkUnlockListener, W
   private readonly entries: readonly PluginEntry[];
   private readonly world: World;
   private handlersByType: Map<string, (player: Player, payload: unknown) => void> | null = null;
-  private dormantSlices: Record<string, unknown> = {};
-  private persistedSlices: Record<string, unknown> = {};
+  private dormantSlices = new Map<string, string>();
+  private persistedSlices: SerializedPersistenceSlices = new Map();
   private persistenceSaveGeneration = 0;
   private confirmedPersistenceGeneration = 0;
   private writeSuppressed: Set<string> = new Set();
   // Each plugin's last good stored slice: a save() that throws re-emits it instead of dropping the slice.
-  private lastGoodSlices = new Map<string, unknown>();
+  private lastGoodSlices = new Map<string, string>();
   private readonly faults = new Map<string, number>();
   private terrainChangeDepth = 0;
   private worldEventDepth = 0;
@@ -355,65 +377,78 @@ export class PluginHost implements TerrainChangeListener, ChunkUnlockListener, W
     return handlers;
   }
 
-  collectPersistence(): Record<string, unknown> {
-    const slices: Record<string, unknown> = { ...this.dormantSlices };
+  /** Runs each eligible `save()` once and returns its validated JSON text; the map is detached from host state. */
+  collectSerializedPersistence(): SerializedPersistenceSlices {
+    const slices = new Map(this.dormantSlices);
     for (const { loaded } of this.entries) {
       const { plugin } = loaded;
       if (!plugin.persistence) continue;
       if (this.writeSuppressed.has(plugin.name)) continue;
-      let stored: unknown;
+      let stored: string;
       try {
         const data = plugin.persistence.save();
         if (data === undefined) continue;
-        const version = plugin.persistence.version;
-        if (!Number.isSafeInteger(version) || version < LEGACY_SLICE_VERSION) {
-          throw new Error('persistence.version must be a positive safe integer');
-        }
-        // Validate and detach the complete bytes before promoting the fallback.
-        stored = JSON.parse(JSON.stringify(wrapSlice(version, data))) as unknown;
-        if (!Object.hasOwn(stored as object, 'data')) throw new Error('persistence data is not JSON serializable');
+        stored = serializeSliceEnvelope(plugin.persistence.version, data);
       } catch (error) {
         this.recordFault(plugin, 'persistence.save', error);
-        if (this.lastGoodSlices.has(plugin.name)) {
-          slices[plugin.name] = this.lastGoodSlices.get(plugin.name);
+        const lastGood = this.lastGoodSlices.get(plugin.name);
+        if (lastGood !== undefined) {
+          slices.set(plugin.name, lastGood);
           logWarn(`plugin "${plugin.name}" could not save; its previous saved state is kept`);
         }
         continue;
       }
-      slices[plugin.name] = stored;
+      slices.set(plugin.name, stored);
       this.lastGoodSlices.set(plugin.name, stored);
     }
     return slices;
   }
 
-  persistenceChanged(slices: Record<string, unknown>): boolean {
-    return !isDeepStrictEqual(slices, this.persistedSlices);
+  collectPersistence(): Record<string, unknown> {
+    const slices: Record<string, unknown> = {};
+    for (const [name, json] of this.collectSerializedPersistence()) slices[name] = JSON.parse(json);
+    return slices;
+  }
+
+  persistenceChanged(slices: SerializedPersistenceSlices | Record<string, unknown>): boolean {
+    const current = slices instanceof Map ? slices : serializedSlicesOf(slices);
+    if (current.size !== this.persistedSlices.size) return true;
+    for (const [name, json] of current) {
+      const persisted = this.persistedSlices.get(name);
+      if (persisted === undefined || !sameSliceJson(json, persisted)) return true;
+    }
+    return false;
   }
 
   beginPersistenceSave(): number {
     return ++this.persistenceSaveGeneration;
   }
 
-  notePersistenceSaved(slices: Record<string, unknown>, generation = this.beginPersistenceSave()): void {
+  notePersistenceSaved(
+    slices: SerializedPersistenceSlices | Record<string, unknown>,
+    generation = this.beginPersistenceSave(),
+  ): void {
     if (generation < this.confirmedPersistenceGeneration) return;
     this.confirmedPersistenceGeneration = generation;
-    this.persistedSlices = structuredClone(slices);
+    this.persistedSlices = serializedSlicesOf(slices);
   }
 
   restorePersistence(slices: Record<string, unknown>): void {
-    this.notePersistenceSaved(slices);
+    // Text first: a load() that mutates its argument cannot reach parked or last-good bytes.
+    const serialized = serializedSlicesOf(slices);
+    this.notePersistenceSaved(serialized);
     const installed = new Set(this.installedPluginNames);
     const enabled = new Set(this.pluginNames);
-    this.dormantSlices = {};
+    this.dormantSlices = new Map();
     this.writeSuppressed = new Set();
-    this.lastGoodSlices = new Map(Object.entries(structuredClone(slices)));
-    for (const name of Object.keys(slices)) {
+    this.lastGoodSlices = new Map(serialized);
+    for (const [name, json] of serialized) {
       if (!installed.has(name)) {
         logInfo(`snapshot contains data for plugin "${name}", which is not installed — ignored`);
         continue;
       }
       if (enabled.has(name)) continue;
-      this.dormantSlices[name] = slices[name];
+      this.dormantSlices.set(name, json);
       logInfo(`plugin "${name}" is disabled here; its saved data is being kept as-is`);
     }
 
@@ -421,11 +456,12 @@ export class PluginHost implements TerrainChangeListener, ChunkUnlockListener, W
       const { plugin } = loaded;
       const slice = plugin.persistence;
       if (!slice) continue;
-      if (!Object.hasOwn(slices, plugin.name)) continue;
+      const json = serialized.get(plugin.name);
+      if (json === undefined) continue;
 
-      const stored = readSlice(slices[plugin.name]);
+      const stored = readSlice(JSON.parse(json));
       if (stored.version > slice.version) {
-        this.park(plugin.name, slices[plugin.name]);
+        this.park(plugin.name, json);
         logWarn(
           `plugin "${plugin.name}" has saved data from a newer build ` +
             `(version ${stored.version}; this build writes ${slice.version}). ` +
@@ -443,7 +479,7 @@ export class PluginHost implements TerrainChangeListener, ChunkUnlockListener, W
         this.recordFault(plugin, 'persistence.load', error);
       }
       if (parkReason !== null) {
-        this.park(plugin.name, slices[plugin.name]);
+        this.park(plugin.name, json);
         logWarn(
           `plugin "${plugin.name}" ${parkReason} its saved data (written under version ` +
             `${stored.version}). It is being kept exactly as it is and this plugin ` +
@@ -453,8 +489,8 @@ export class PluginHost implements TerrainChangeListener, ChunkUnlockListener, W
     }
   }
 
-  private park(name: string, stored: unknown): void {
-    this.dormantSlices[name] = stored;
+  private park(name: string, stored: string): void {
+    this.dormantSlices.set(name, stored);
     this.writeSuppressed.add(name);
   }
 }

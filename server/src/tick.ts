@@ -6,6 +6,8 @@ const MIN_WAKE_GAP_PERIODS = 0.5;
 
 export interface TickLoop {
   readonly dt: number;
+  /** Time left before the next scheduled tick; inside a tick, the current period's headroom. */
+  msUntilNextTick(): number;
   stop(): void;
 }
 
@@ -36,6 +38,9 @@ export function startTickLoop(hz: number, onTick: (dt: number) => void): TickLoo
 
   return {
     dt,
+    msUntilNextTick(): number {
+      return Math.max(0, deadline - performance.now());
+    },
     stop(): void {
       clearTimeout(timer);
     },

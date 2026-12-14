@@ -11,23 +11,44 @@ import { dirname } from 'node:path';
 import { logWarn } from '../log.ts';
 import { buildThumbnail } from './thumbnail.ts';
 import type { Span } from '@terrace/shared';
+import { decodeColumnSpans, decodeHeights, packColumnSpans } from './codec.ts';
 import {
-  decodeColumnSpans,
-  decodeHeights,
-  encodeColumnSpans,
-  encodeHeights,
-} from './codec.ts';
-import {
-  copyColumnSpans,
-  copyTokenMasks,
+  packTokenMasks,
   snapshotWriterThread,
   type SnapshotSettledCallback,
   type SnapshotWriterThread,
 } from './snapshot-writer.ts';
+import {
+  COLUMN_SPANS_COLUMN,
+  GENESIS_MILLIS_COLUMN,
+  PINNED_COLUMN,
+  prepareSnapshotWriteStatements,
+  SIM_MILLIS_COLUMN,
+  SNAPSHOT_SCHEMA_VERSION,
+  slicesJsonOf,
+  snapshotWritePayloadOf,
+  THUMBNAIL_COLUMN,
+  WORLD_NAME_COLUMN,
+  writeSnapshot,
+  type DeferredSnapshotInput,
+  type SnapshotInput,
+  type SnapshotTerrainInput,
+  type SnapshotWriteStatements,
+} from './snapshot-write.ts';
 import { timePhase } from '../tick-timing.ts';
 
-/** Version 2 packs a span as [floorBand, ceiling]; version 1 packed a raw floor. */
-export const SNAPSHOT_SCHEMA_VERSION = 3;
+export {
+  prepareSnapshotWriteStatements,
+  SNAPSHOT_SCHEMA_VERSION,
+  SNAPSHOT_WRITTEN_COLUMNS,
+  snapshotWritePayloadOf,
+  writeSnapshot,
+  type DeferredSnapshotInput,
+  type SerializedSliceEntries,
+  type SnapshotInput,
+  type SnapshotWritePayload,
+  type SnapshotWriteStatements,
+} from './snapshot-write.ts';
 
 /** Schemas 2 and below predate the regular band scheme; decode migrates their heights. */
 export const LEGACY_BAND_SCHEME_VERSION = 2;
@@ -49,21 +70,8 @@ const MIN_RETENTION_WITH_PREVIOUS = 2;
 
 export const IN_MEMORY_DB_PATH = ':memory:';
 
-export interface SnapshotInput {
-  readonly worldSize: number;
-  readonly name: string;
-  readonly cells: Int16Array;
-  readonly mask: Uint8Array;
-  readonly pluginSlices: Record<string, unknown>;
-  readonly tokenMasks?: ReadonlyMap<string, Uint8Array>;
-  readonly simMillis?: number;
-  readonly genesisMillis?: number;
-  readonly thumbnail?: Uint8Array;
-  readonly columnSpans?: ReadonlyMap<number, Int16Array>;
-}
-
 export interface WorldSnapshot
-  extends Omit<SnapshotInput, 'name' | 'tokenMasks' | 'genesisMillis' | 'columnSpans'> {
+  extends Omit<SnapshotTerrainInput, 'name' | 'tokenMasks' | 'genesisMillis' | 'columnSpans'> {
   readonly id: number;
   readonly createdAt: number;
   readonly name: string | null;
@@ -71,6 +79,7 @@ export interface WorldSnapshot
   readonly simMillis: number;
   readonly genesisMillis: number | null;
   readonly columnSpans: ReadonlyMap<number, Span[]>;
+  readonly pluginSlices: Record<string, unknown>;
 }
 
 interface SnapshotRow {
@@ -105,35 +114,6 @@ interface TokenMaskRow {
   token: string;
   mask: Uint8Array;
 }
-
-const WORLD_NAME_COLUMN = 'world_name';
-
-const PINNED_COLUMN = 'pinned';
-
-const THUMBNAIL_COLUMN = 'thumbnail';
-
-const SIM_MILLIS_COLUMN = 'sim_millis';
-
-const GENESIS_MILLIS_COLUMN = 'genesis_millis';
-
-const COLUMN_SPANS_COLUMN = 'column_spans';
-
-/**
- * Every column `writeSnapshot` fills, in bind order. Anything that copies snapshot rows
- * must carry all of them, so this list is the contract, not the INSERT text.
- */
-export const SNAPSHOT_WRITTEN_COLUMNS: readonly string[] = [
-  'schema_version',
-  'created_at',
-  'world_size',
-  WORLD_NAME_COLUMN,
-  'heightmap',
-  'mask',
-  THUMBNAIL_COLUMN,
-  SIM_MILLIS_COLUMN,
-  GENESIS_MILLIS_COLUMN,
-  COLUMN_SPANS_COLUMN,
-];
 
 const TOKEN_MASKS_DDL = `
   CREATE TABLE IF NOT EXISTS token_masks (
@@ -204,104 +184,6 @@ function addColumnIfMissing(
   const columns = db.pragma(`table_info(${table})`) as { name: string }[];
   if (columns.some((existing) => existing.name === column)) return;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-}
-
-export interface SnapshotWriteStatements {
-  readonly insertSnapshot: Statement;
-  readonly insertSlice: Statement;
-  readonly insertTokenMask: Statement;
-  readonly pruneOld: Statement;
-}
-
-export interface SnapshotWritePayload {
-  readonly worldSize: number;
-  readonly name: string;
-  readonly cells: Int16Array;
-  readonly mask: Uint8Array;
-  readonly columnSpans?: ReadonlyMap<number, Int16Array> | undefined;
-  readonly slicesJson: readonly (readonly [string, string])[];
-  readonly tokenMasks?: ReadonlyMap<string, Uint8Array> | undefined;
-  readonly simMillis?: number | undefined;
-  readonly genesisMillis?: number | undefined;
-  readonly thumbnail?: Uint8Array | undefined;
-}
-
-export function prepareSnapshotWriteStatements(db: Database): SnapshotWriteStatements {
-  return {
-    insertSnapshot: db.prepare(
-      `INSERT INTO snapshots (${SNAPSHOT_WRITTEN_COLUMNS.join(', ')})
-       VALUES (${SNAPSHOT_WRITTEN_COLUMNS.map(() => '?').join(', ')})`,
-    ),
-    insertSlice: db.prepare(
-      'INSERT INTO plugin_slices (snapshot_id, plugin, data) VALUES (?, ?, ?)',
-    ),
-    insertTokenMask: db.prepare(
-      'INSERT INTO token_masks (snapshot_id, token, mask) VALUES (?, ?, ?)',
-    ),
-    pruneOld: db.prepare(
-      `DELETE FROM snapshots
-         WHERE ${PINNED_COLUMN} = 0
-           AND id NOT IN (
-             SELECT id FROM snapshots WHERE ${PINNED_COLUMN} = 0 ORDER BY id DESC LIMIT ?
-           )`,
-    ),
-  };
-}
-
-export function writeSnapshot(
-  db: Database,
-  statements: SnapshotWriteStatements,
-  retention: number,
-  payload: SnapshotWritePayload,
-): number {
-  const heightmap = encodeHeights(payload.cells);
-  const mask = Buffer.copyBytesFrom(payload.mask);
-  const columnSpansBlob =
-    payload.columnSpans === undefined ? null : encodeColumnSpans(payload.columnSpans);
-  const tokenMaskEntries = payload.tokenMasks ?? [];
-
-  const write = db.transaction((): number => {
-    const result = statements.insertSnapshot.run(
-      SNAPSHOT_SCHEMA_VERSION,
-      Date.now(),
-      payload.worldSize,
-      payload.name,
-      heightmap,
-      mask,
-      payload.thumbnail === undefined ? null : Buffer.copyBytesFrom(payload.thumbnail),
-      payload.simMillis ?? 0,
-      payload.genesisMillis ?? null,
-      columnSpansBlob,
-    );
-    const snapshotId = Number(result.lastInsertRowid);
-    for (const [plugin, json] of payload.slicesJson) {
-      statements.insertSlice.run(snapshotId, plugin, json);
-    }
-    for (const [token, tokenMask] of tokenMaskEntries) {
-      statements.insertTokenMask.run(snapshotId, token, Buffer.copyBytesFrom(tokenMask));
-    }
-    statements.pruneOld.run(retention);
-    return snapshotId;
-  });
-
-  return write();
-}
-
-export function snapshotWritePayloadOf(input: SnapshotInput): SnapshotWritePayload {
-  return {
-    worldSize: input.worldSize,
-    name: input.name,
-    cells: input.cells,
-    mask: input.mask,
-    columnSpans: input.columnSpans,
-    slicesJson: Object.entries(input.pluginSlices).map(
-      ([plugin, data]) => [plugin, JSON.stringify(data)] as const,
-    ),
-    tokenMasks: input.tokenMasks,
-    simMillis: input.simMillis,
-    genesisMillis: input.genesisMillis,
-    thumbnail: input.thumbnail,
-  };
 }
 
 export class SnapshotStore {
@@ -414,10 +296,14 @@ export class SnapshotStore {
     );
   }
 
-  saveSnapshotDeferred(
-    input: Omit<SnapshotInput, 'thumbnail'>,
-    onSettled?: SnapshotSettledCallback,
-  ): void {
+  /** Boot-time warm-up: spawns the writer thread and pre-touches one height buffer of `cellsLength` cells. */
+  warmDeferredWriter(cellsLength?: number): void {
+    const writer = this.writer();
+    if (writer === null || cellsLength === undefined) return;
+    writer.warmScratchHeights(cellsLength);
+  }
+
+  saveSnapshotDeferred(input: DeferredSnapshotInput, onSettled?: SnapshotSettledCallback): void {
     const writer = this.writer();
     if (writer === null) {
       try {
@@ -442,9 +328,9 @@ export class SnapshotStore {
         name: input.name,
         cells,
         mask: input.mask.slice(),
-        columnSpans: copyColumnSpans(input.columnSpans),
-        slicesJson: snapshotWritePayloadOf(input).slicesJson,
-        tokenMasks: copyTokenMasks(input.tokenMasks),
+        columnSpans: packColumnSpans(input.columnSpans),
+        slicesJson: slicesJsonOf(input),
+        tokenMasks: packTokenMasks(input.tokenMasks),
         simMillis: input.simMillis,
         genesisMillis: input.genesisMillis,
       },
