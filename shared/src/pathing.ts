@@ -61,7 +61,7 @@ const NEIGHBOR_OFFSETS: ReadonlyArray<readonly [dx: number, dy: number, baseCost
   [-1, -1, DIAGONAL_STEP_COST],
 ];
 
-function octileHeuristic(dx: number, dy: number): number {
+export function octileHeuristic(dx: number, dy: number): number {
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
   const diagonalSteps = Math.min(ax, ay);
@@ -129,6 +129,28 @@ class RouteOpenSet {
   }
 }
 
+/** Single source of truth for directed step cost when both cells are known walkable. */
+export function stepEdgeCostAtHeights(
+  world: TerrainSampler,
+  profile: TraversalProfile,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  fromHeight: number,
+  toHeight: number,
+  baseCost: number,
+): number | null {
+  if (!Number.isFinite(profile.maxGradientPerCell)) return baseCost;
+  const kind = stepKindAt(world, profile, fromX, fromY, toX, toY, fromHeight, toHeight);
+  if (kind === 'blocked') return null;
+  const rule = profile.climb;
+  if (kind === 'climb' && rule !== undefined && rule !== null) {
+    return baseCost + climbEdgeCost(rule, fromHeight, toHeight);
+  }
+  return baseCost + Math.abs(toHeight - fromHeight) * SLOPE_COST_PER_HEIGHT_UNIT;
+}
+
 function edgeCost(
   world: TerrainSampler,
   profile: TraversalProfile,
@@ -143,13 +165,7 @@ function edgeCost(
 
   const fromHeight = world.heightAt(fromX, fromY);
   const toHeight = world.heightAt(toX, toY);
-  const kind = stepKindAt(world, profile, fromX, fromY, toX, toY, fromHeight, toHeight);
-  if (kind === 'blocked') return null;
-  const rule = profile.climb;
-  if (kind === 'climb' && rule !== undefined && rule !== null) {
-    return baseCost + climbEdgeCost(rule, fromHeight, toHeight);
-  }
-  return baseCost + Math.abs(toHeight - fromHeight) * SLOPE_COST_PER_HEIGHT_UNIT;
+  return stepEdgeCostAtHeights(world, profile, fromX, fromY, toX, toY, fromHeight, toHeight, baseCost);
 }
 
 function climbEdgeCost(rule: ClimbRule, fromHeight: number, toHeight: number): number {

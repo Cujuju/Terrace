@@ -133,4 +133,58 @@ describe('temple placement work admission', () => {
     expect(standingTemple()).toEqual(expected);
     expect(Number.isInteger(templeDoorCell(SITE).x)).toBe(true);
   });
+
+  it('carries a pending settler check across ticks, restores reservations, and revalidates edits', () => {
+    const players = [FIRST, SECOND];
+    let step = 0;
+    const checkTempleSettlerSite = vi.fn(() => (++step < 3 ? 'pending' : 'reachable'));
+    const cancelTempleSettlerCheck = vi.fn();
+    const invalidateTempleSettlerCheck = vi.fn();
+    const setReservedStructureCells = vi.fn();
+    const sendTo = vi.fn();
+    const heightAt = vi.fn(() => BAND_HEIGHT * 10);
+    const world = {
+      worldSize: 256,
+      heightAt,
+      isCellUnlocked: () => true,
+      players: () => players,
+      broadcastVisible: vi.fn(),
+      sendTo,
+      emitEvent: vi.fn(),
+      sibling: (name: string) => name === 'pilgrims'
+        ? {
+          canDispatchSettler: () => false,
+          checkTempleSettlerSite,
+          cancelTempleSettlerCheck,
+          invalidateTempleSettlerCheck,
+        }
+        : { setReservedStructureCells },
+    } as unknown as WorldApi;
+
+    plugin.onWorldCreate!(world);
+    replace(world, FIRST);
+    plugin.onTick!(world, 0.1);
+    expect(standingTemple()).toBeNull();
+    expect(sendTo).not.toHaveBeenCalled();
+    expect(setReservedStructureCells).toHaveBeenLastCalledWith([]);
+
+    plugin.onTerrainChanged!(world, [{ x: 100, y: 128, h: BAND_HEIGHT * 10 }]);
+    expect(invalidateTempleSettlerCheck).toHaveBeenCalledTimes(1);
+    plugin.onChunkUnlockedForToken!(world, FIRST.token, 0, 0);
+    expect(invalidateTempleSettlerCheck).toHaveBeenCalledTimes(2);
+
+    plugin.onTick!(world, 0.1);
+    expect(standingTemple()).toBeNull();
+    plugin.onTick!(world, 0.1);
+    expect(standingTemple()).toMatchObject(SITE);
+    expect(checkTempleSettlerSite).toHaveBeenCalledTimes(3);
+
+    step = 0;
+    checkTempleSettlerSite.mockImplementation(() => 'pending');
+    replace(world, FIRST, { ...SITE, x: 80 });
+    plugin.onTick!(world, 0.1);
+    plugin.onPlayerLeave!(world, FIRST);
+    expect(cancelTempleSettlerCheck).toHaveBeenCalled();
+    expect(standingTemple()).toMatchObject(SITE);
+  });
 });

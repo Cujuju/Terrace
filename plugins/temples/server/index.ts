@@ -24,7 +24,13 @@ import {
   type TempleCell,
 } from '../protocol.ts';
 import { isTempleSite } from './suitability.ts';
-import { loadPilgrimsBridge, templeCanSettle } from './pilgrims-bridge.ts';
+import {
+  cancelTempleSettlerCheck,
+  invalidateTempleSettlerCheck,
+  loadPilgrimsBridge,
+  templeCanSettle,
+  type SettlerSiteCheckStatus,
+} from './pilgrims-bridge.ts';
 import {
   loadStructuresBridge,
   reserveStructureGround,
@@ -51,9 +57,13 @@ function advancePlacement(world: WorldApi): void {
   const next = pendingPlacements.entries().next();
   if (next.done) return;
   const [playerId, intent] = next.value;
-  pendingPlacements.delete(playerId);
-  if (!world.players().some((player) => player.id === playerId)) return;
-  placeTemple(world, playerId, intent.cell, intent.replaceExisting);
+  if (!world.players().some((player) => player.id === playerId)) {
+    pendingPlacements.delete(playerId);
+    cancelTempleSettlerCheck();
+    return;
+  }
+  const settled = placeTemple(world, playerId, intent.cell, intent.replaceExisting);
+  if (settled) pendingPlacements.delete(playerId);
 }
 
 function broadcastState(world: WorldApi, onlyPlayerId?: string): void {
@@ -76,30 +86,32 @@ function publishClaim(): void {
   reserveStructureGround(temple === null ? [] : templeFootprintCells(temple));
 }
 
-function placeTemple(world: WorldApi, playerId: string, cell: TempleCell, replaceExisting: boolean): void {
+/** Returns true when placement resolved (accepted or refused); false while still pending across ticks. */
+function placeTemple(world: WorldApi, playerId: string, cell: TempleCell, replaceExisting: boolean): boolean {
   if (temple !== null && !replaceExisting) {
     refuse(world, playerId, cell, TEMPLE_REFUSED_STANDING);
-    return;
+    return true;
   }
   if (temple !== null && temple.x === cell.x && temple.y === cell.y) {
     broadcastState(world, playerId);
-    return;
+    return true;
   }
   if (!isTempleSite(world, cell.x, cell.y)) {
     refuse(world, playerId, cell, TEMPLE_REFUSED_GROUND);
-    return;
+    return true;
   }
 
-  let canSettle: boolean;
+  let canSettle: SettlerSiteCheckStatus;
   reserveStructureGround(templeFootprintCells(cell));
   try {
     canSettle = templeCanSettle(world, settlerSite(cell));
   } finally {
     publishClaim();
   }
-  if (!canSettle) {
+  if (canSettle === 'pending') return false;
+  if (canSettle === 'unreachable') {
     refuse(world, playerId, cell, TEMPLE_REFUSED_NO_SETTLERS);
-    return;
+    return true;
   }
 
   const previous = temple;
@@ -110,10 +122,12 @@ function placeTemple(world: WorldApi, playerId: string, cell: TempleCell, replac
     world.emitEvent('fallen', { x: previous.x, y: previous.y, cause: 'razed' });
   }
   world.emitEvent('raised', { x: cell.x, y: cell.y });
+  return true;
 }
 
 function removeTemple(world: WorldApi): void {
   pendingPlacements.clear();
+  cancelTempleSettlerCheck();
   if (temple === null) return;
   const fallen = temple;
   temple = null;
@@ -170,6 +184,7 @@ export const plugin: TerracePlugin = {
   onWorldCreate(world: WorldApi): void {
     pendingPlacements.clear();
     loadPilgrimsBridge(world);
+    cancelTempleSettlerCheck();
     loadStructuresBridge(world);
 
     temple =
@@ -190,6 +205,7 @@ export const plugin: TerracePlugin = {
   },
 
   onTerrainChanged(world: WorldApi, diff: readonly CellDiff[]): void {
+    if (pendingPlacements.size > 0 && diff.length > 0) invalidateTempleSettlerCheck(diff);
     reactToTerrain(world, diff);
   },
 
@@ -202,11 +218,14 @@ export const plugin: TerracePlugin = {
   },
 
   onPlayerLeave(_world: WorldApi, player: Player): void {
+    const head = pendingPlacements.keys().next();
+    if (!head.done && head.value === player.id) cancelTempleSettlerCheck();
     pendingPlacements.delete(player.id);
   },
 
   // State is sent per viewer, so a player who reveals the temple's chunk must be told.
   onChunkUnlockedForToken(world: WorldApi, token: string, cx: number, cy: number): void {
+    if (pendingPlacements.size > 0) invalidateTempleSettlerCheck();
     if (temple === null) return;
     const size = world.worldSize;
     if (chunkIndexOfCell(size, temple.x, temple.y) !== chunkIndex(size, cx, cy)) return;
@@ -241,6 +260,7 @@ export interface StandingTemple extends TempleCell {
 
 export function resetTemplesState(): void {
   pendingPlacements.clear();
+  cancelTempleSettlerCheck();
   temple = null;
   restoredTemple = null;
 }

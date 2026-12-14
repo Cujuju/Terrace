@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { BAND_HEIGHT, CHUNK_SIZE, canProceedAlong, DEFAULT_WORLD_SIZE, newStillness, roundBroadcastCell, roundBroadcastPosition } from '../shared/src/index.ts';
 import { Pilgrimage, PILGRIMAGE_ONSET_SECONDS, PILGRIM_WALKER_PROFILE, walkerHasArrived } from '../plugins/pilgrims/server/pilgrimage.ts';
+import { Settling, SETTLER_DISPATCH_SECONDS } from '../plugins/pilgrims/server/settling.ts';
 import { Wandering } from '../plugins/pilgrims/server/wandering.ts';
 import { PilgrimInterpolator } from '../plugins/pilgrims/client/interpolation.ts';
 import { advanceMovement, advanceEntity } from '../plugins/wildlife/server/movement.ts';
@@ -204,8 +205,72 @@ function hunt(pocket) {
   });
 }
 
+function competingCrossings() {
+  const sim = new Wandering(undefined, 1);
+  const visited = new Set(), returned = new Set();
+  const cliffHeight = BAND_HEIGHT * 40;
+  let walkers = [];
+  measure('competing', ticks(460), (world, tick, time, stats) => {
+    world.ground = (x, y) => {
+      if (x !== WALL) return LAND;
+      if (y >= CENTRE - 76 && y <= CENTRE + 103) return SEA;
+      return y < CENTRE - 76 ? cliffHeight : LAND;
+    };
+    time(() => sim.advance(world, tick < ticks(50) ? [...homes, goal] : [], DT));
+    const states = sim.states();
+    const active = sim.walkers();
+    for (const p of active) {
+      if (p.climb !== null) stats.climbs = (stats.climbs ?? 0) + 1;
+      if (p.leg === 'visiting') visited.add(p.id);
+    }
+    for (const p of walkers) {
+      if (visited.has(p.id) && p.leg === 'homebound' && !active.includes(p) &&
+          p.goalX === p.homeX + 0.5 && p.goalY === p.homeY + 0.5 && walkerHasArrived(world, p)) {
+        returned.add(p.id);
+      }
+    }
+    walkers = active;
+    stats.departed = Math.max(stats.departed ?? 0, states.length);
+    stats.visited = visited.size;
+    stats.returned = returned.size;
+    stats.climbs ??= 0;
+    return states;
+  });
+}
+
+function settlerDetour(blocked) {
+  const sim = new Settling();
+  const temple = { x: 250, y: 250, doorX: 250.5, doorY: 250.5 };
+  const wallEnd = blocked ? SIZE : 1200;
+  const wall = (x, y) => {
+    if (x === 256 && y < wallEnd) return SEA;
+    if (x < 256 && x >= 165 && y >= 165 && y <= 335) return x === 250 || y === 250 ? LAND : SEA;
+    return LAND;
+  };
+  if (blocked) {
+    measure('settler blocked', 100, (world, tick, time, stats) => {
+      world.ground = wall;
+      let status;
+      time(() => { status = sim.checkTempleSite(world, temple); });
+      if (status === 'unreachable') stats.unreachableTicks = (stats.unreachableTicks ?? 0) + 1;
+      if (tick === 99) stats.finalStatus = status;
+      return status;
+    });
+    return;
+  }
+  measure('settler detour', 240, (world, tick, time, stats) => {
+    world.ground = wall;
+    time(() => sim.advance(world, temple, tick === 0 ? SETTLER_DISPATCH_SECONDS : DT));
+    stats.spawned = Math.max(stats.spawned ?? 0, sim.populationCount());
+    return sim.states();
+  });
+}
+
 dispatch();
 for (const scenario of ['flat','detour','edit']) walk(scenario);
+competingCrossings();
+settlerDetour(false);
+settlerDetour(true);
 swim(false);
 swim(true);
 swim(true, 'whale');

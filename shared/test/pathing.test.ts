@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   BAND_HEIGHT,
   CHUNK_SIZE,
+  CorridorReachabilitySearch,
   CorridorSearch,
+  ResumableRouteSearch,
   RouteCorridors,
   ROUTE_SEARCH_MARGIN_CELLS,
   climbingWalkerProfile,
@@ -144,6 +146,176 @@ describe('connected detours', () => {
     expect(reads).toBe(atRest);
     const opened = new RouteCorridors({ ...terrain, freshwater: undefined }, walker);
     expect(new CorridorSearch(opened, from, to).advance(createRouteBudget()).status).toBe('found');
+  });
+
+  it('picks a cheaper lowland crossing over a closer cliff pass and matches unrestricted cost', () => {
+    const low = SEA_LEVEL + 2 * BAND_HEIGHT;
+    const high = SEA_LEVEL + 40 * BAND_HEIGHT;
+    const terrain = flatWorld(512, (x, y) => {
+      if (x !== 256) return low;
+      if (y >= 180 && y <= 359) return SEA_LEVEL - BAND_HEIGHT;
+      return y < 180 ? high : low;
+    });
+    const start = { x: 240, y: 256 };
+    const goal = { x: 272, y: 256 };
+    const unrestricted = new ResumableRouteSearch(terrain, walker, start, goal, Infinity, Infinity)
+      .advance(createRouteBudget(Infinity));
+    const whole = new CorridorSearch(new RouteCorridors(terrain, walker), start, goal)
+      .advance(createRouteBudget(Infinity));
+    expect(whole.status).toBe('found');
+    expect(whole.plan?.cost).toBe(unrestricted.plan?.cost);
+    expect(whole.plan?.cells.some((c) => c.x === 256 && c.y >= 360)).toBe(true);
+
+    const sliced = new CorridorSearch(new RouteCorridors(terrain, walker), start, goal);
+    let result = sliced.advance(createRouteBudget(CHUNK_SIZE));
+    for (let i = 0; i < 4000 && result.status === 'pending'; i++) {
+      const pool = createRouteBudget(CHUNK_SIZE);
+      result = sliced.advance(pool);
+      expect(pool.remaining).toBeGreaterThanOrEqual(0);
+    }
+    expect(result).toEqual(whole);
+  });
+
+  it('avoids an interior-chunk cliff ridge and a steep smooth hill when a flat flank is cheaper', () => {
+    const low = SEA_LEVEL + 2 * BAND_HEIGHT;
+    const high = SEA_LEVEL + 40 * BAND_HEIGHT;
+    const start = { x: 220, y: 256 };
+    const goal = { x: 292, y: 256 };
+
+    const interiorRidge = flatWorld(512, (x, y) => (x === 260 && y >= 180 && y <= 332 ? high : low));
+    const ridgeExact = new ResumableRouteSearch(interiorRidge, walker, start, goal, Infinity, Infinity)
+      .advance(createRouteBudget(Infinity));
+    const ridgeCorridor = new CorridorSearch(new RouteCorridors(interiorRidge, walker), start, goal)
+      .advance(createRouteBudget(Infinity));
+    expect(ridgeCorridor.status).toBe('found');
+    expect(ridgeCorridor.plan?.cost).toBe(ridgeExact.plan?.cost);
+    expect(ridgeCorridor.plan?.cells.some((c) => c.x === 260 && c.y >= 180 && c.y <= 332)).toBe(false);
+
+    const smoothHill = flatWorld(512, (x, y) => {
+      if (y >= 190 && y <= 322 && x >= 248 && x <= 264) {
+        return low + Math.max(0, 8 - Math.abs(x - 256)) * 2 * BAND_HEIGHT;
+      }
+      return low;
+    });
+    const hillExact = new ResumableRouteSearch(smoothHill, walker, start, goal, Infinity, Infinity)
+      .advance(createRouteBudget(Infinity));
+    const hillCorridor = new CorridorSearch(new RouteCorridors(smoothHill, walker), start, goal)
+      .advance(createRouteBudget(Infinity));
+    expect(hillCorridor.status).toBe('found');
+    expect(hillCorridor.plan?.cost).toBe(hillExact.plan?.cost);
+  });
+
+  it('finds a narrow lowland gap next to a cliff border and supports sliced multi-target reachability', () => {
+    const low = SEA_LEVEL + 2 * BAND_HEIGHT;
+    const high = SEA_LEVEL + 40 * BAND_HEIGHT;
+    const terrain = flatWorld(512, (x, y) => {
+      if (x !== 256) return low;
+      if (y === 340 || y === 341) return low;
+      if (y >= 180 && y <= 339) return SEA_LEVEL - BAND_HEIGHT;
+      return high;
+    });
+    const start = { x: 240, y: 256 };
+    const goal = { x: 272, y: 256 };
+    const exact = new ResumableRouteSearch(terrain, walker, start, goal, Infinity, Infinity)
+      .advance(createRouteBudget(Infinity));
+    const corridor = new CorridorSearch(new RouteCorridors(terrain, walker), start, goal)
+      .advance(createRouteBudget(Infinity));
+    expect(corridor.status).toBe('found');
+    expect(corridor.plan?.cost).toBe(exact.plan?.cost);
+    expect(corridor.plan?.cells.some((c) => c.x === 256 && (c.y === 340 || c.y === 341))).toBe(true);
+
+    const atlas = new RouteCorridors(terrain, walker);
+    const probe = new CorridorReachabilitySearch(atlas, start, [{ x: 256, y: 256 }, goal]);
+    let progress = probe.advance(createRouteBudget(CHUNK_SIZE));
+    for (let i = 0; i < 4000 && progress.status === 'pending'; i++) {
+      progress = probe.advance(createRouteBudget(CHUNK_SIZE));
+    }
+    expect(progress).toEqual({ status: 'found', index: 1 });
+  });
+
+  it('rejects a non-octile flat strip around a diagonal ridge and retains interior crossings on widened lanes', () => {
+    const low = SEA_LEVEL + 2 * BAND_HEIGHT;
+    const high = SEA_LEVEL + 40 * BAND_HEIGHT;
+    const sea = SEA_LEVEL - BAND_HEIGHT;
+
+    const ridgeSquare = flatWorld(256, (x, y) => (x >= 103 && x <= 153 && y >= 103 && y <= 153 ? high : low));
+    const exactSquare = new ResumableRouteSearch(ridgeSquare, walker, { x: 64, y: 64 }, { x: 192, y: 192 }, Infinity, Infinity)
+      .advance(createRouteBudget(Infinity));
+    const corrSquare = new CorridorSearch(new RouteCorridors(ridgeSquare, walker), { x: 64, y: 64 }, { x: 192, y: 192 })
+      .advance(createRouteBudget(Infinity));
+    expect(corrSquare.status).toBe('found');
+    expect(corrSquare.plan?.cost).toBe(exactSquare.plan?.cost);
+
+    const widenedLane = flatWorld(512, (x, y) => {
+      if ((x === 64 || x === 192) && y >= 88 && y <= 376) return low;
+      if ((y === 88 || y === 376) && x >= 64 && x <= 192) return low;
+      if ((x === 127 || x === 128) && y >= 80 && y <= 95) return low;
+      return sea;
+    });
+    const exactLane = new ResumableRouteSearch(widenedLane, walker, { x: 64, y: 230 }, { x: 192, y: 230 }, Infinity, Infinity)
+      .advance(createRouteBudget(Infinity));
+    const corrLane = new CorridorSearch(new RouteCorridors(widenedLane, walker), { x: 64, y: 230 }, { x: 192, y: 230 })
+      .advance(createRouteBudget(Infinity));
+    expect(corrLane.status).toBe('found');
+    expect(corrLane.plan?.cost).toBe(exactLane.plan?.cost);
+  });
+
+  it('bounds octile flat-shortcut discovery per slice and finds diagonal inter-chunk crossings', () => {
+    const low = SEA_LEVEL + 2 * BAND_HEIGHT;
+    const high = SEA_LEVEL + 40 * BAND_HEIGHT;
+    const sea = SEA_LEVEL - BAND_HEIGHT;
+
+    let reads = 0;
+    const largeFlat = flatWorld(2048, () => { reads++; return low; });
+    const flatSearch = new CorridorSearch(new RouteCorridors(largeFlat, walker), { x: 2, y: 2 }, { x: 2045, y: 2045 });
+    let maxSliceReads = 0;
+    let progress = flatSearch.advance(createRouteBudget(64));
+    for (let i = 0; i < 1000 && progress.status === 'pending'; i++) {
+      const before = reads;
+      progress = flatSearch.advance(createRouteBudget(64));
+      maxSliceReads = Math.max(maxSliceReads, reads - before);
+    }
+    expect(progress.status).toBe('found');
+    expect(maxSliceReads).toBeLessThan(CHUNK_SIZE * CHUNK_SIZE * 8);
+
+    const diagonalCrossing = flatWorld(512, (x, y) => {
+      if ((x === 64 || x === 192) && y >= 88 && y <= 376) return low;
+      if (y === 376 && x >= 64 && x <= 192) return low;
+      if (y === 88 && x >= 64 && x <= 127) return low;
+      if (y === 89 && x >= 128 && x <= 192) return low;
+      if ((x === 128 && y === 88) || (x === 127 && y === 89)) return high;
+      return sea;
+    });
+    const exactDiag = new ResumableRouteSearch(diagonalCrossing, walker, { x: 64, y: 230 }, { x: 192, y: 230 }, Infinity, Infinity)
+      .advance(createRouteBudget(Infinity));
+    const corrDiag = new CorridorSearch(new RouteCorridors(diagonalCrossing, walker), { x: 64, y: 230 }, { x: 192, y: 230 })
+      .advance(createRouteBudget(Infinity));
+    expect(corrDiag.status).toBe('found');
+    expect(corrDiag.plan?.cost).toBe(exactDiag.plan?.cost);
+
+    const chunkGrid = [
+      '122234342#',
+      '3##23###4#',
+      '4###2###31',
+      '####20###1',
+      '####440#02',
+      '#####43222',
+    ];
+    const equalHeightDiag = flatWorld(256, (x, y) => {
+      const cx = Math.floor(x / CHUNK_SIZE);
+      const cy = Math.floor(y / CHUNK_SIZE);
+      if (cy < 0 || cy >= chunkGrid.length || cx < 0 || cx >= chunkGrid[cy].length) return sea;
+      const ch = chunkGrid[cy][cx];
+      return ch === '#' ? sea : low + Number(ch) * BAND_HEIGHT;
+    });
+    for (const [a, b] of [[{ x: 1, y: 38 }, { x: 158, y: 57 }], [{ x: 158, y: 57 }, { x: 1, y: 38 }]] as const) {
+      const exactEq = new ResumableRouteSearch(equalHeightDiag, walker, a, b, Infinity, Infinity)
+        .advance(createRouteBudget(Infinity));
+      const corrEq = new CorridorSearch(new RouteCorridors(equalHeightDiag, walker), a, b)
+        .advance(createRouteBudget(Infinity));
+      expect(corrEq.status).toBe('found');
+      expect(corrEq.plan?.cost).toBe(exactEq.plan?.cost);
+    }
   });
 });
 
