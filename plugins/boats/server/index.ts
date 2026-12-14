@@ -1,4 +1,4 @@
-import type { CellDiff, Waypoint, WaypointChainSnapshot } from '@terrace/shared';
+import { CHUNK_SIZE, type CellDiff, type Waypoint, type WaypointChainSnapshot } from '@terrace/shared';
 import type {
   PersistenceSlice,
   TerracePlugin,
@@ -28,7 +28,6 @@ import {
   noteStormWind,
   rememberVillage,
   resetFleet,
-  resurveyAllShipyards,
   resurveyShipyardsNear,
   reconcileVillages,
   type KrakenTarget,
@@ -170,8 +169,9 @@ export const plugin: TerracePlugin = {
     resurveyShipyardsNear(diff);
   },
 
-  onChunkUnlockedForToken(): void {
-    resurveyAllShipyards();
+  onChunkUnlockedForToken(_world, _token, cx, cy): void {
+    const x = cx * CHUNK_SIZE, y = cy * CHUNK_SIZE;
+    resurveyShipyardsNear([{ x, y }, { x: x + CHUNK_SIZE - 1, y: y + CHUNK_SIZE - 1 }]);
   },
 
   onWorldEvent(_world: WorldApi, event: string, payload: unknown): void {

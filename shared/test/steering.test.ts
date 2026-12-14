@@ -316,6 +316,20 @@ describe('withoutSelf', () => {
 });
 
 describe('followRoute — turn-limited following', () => {
+  it('takes a reachable forward turn before reversing at a bank', () => {
+    const turn = 0.1;
+    const boat = mover(5, 5, null);
+    // The free bearing selected by avoidance lies outside the helm's turn limit.
+    const bank = (x: number, y: number) => x <= 5 || y < 5 || y > 5.5;
+    followRoute(world(16), LAND_WALKER_PROFILE, boat, {
+      goalX: 10, goalY: 10, lookaheadCells: 1, stepCells: WALK_STEP_CELLS,
+      maxTurnRadians: turn, permits: bank,
+    });
+    expect(boat.x).toBeGreaterThan(5);
+    expect(boat.y).toBeLessThan(5);
+    expect(boat.heading).toBeCloseTo(-turn);
+  });
+
   it('clamps every heading change to maxTurnRadians and never pivots on the spot', () => {
     const TURN = 0.1;
     const terrain = world(16);

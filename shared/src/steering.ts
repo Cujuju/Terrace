@@ -161,6 +161,9 @@ export interface FollowRouteOptions extends SteerOptions {
   readonly replanNodeBudget?: number | RouteBudget;
   readonly maxTurnRadians?: number;
   readonly aimAheadCells?: number;
+  readonly rejoinRadiusCells?: number;
+  /** Additional room for the hull when shortcutting a bend. */
+  readonly aimTerrain?: TerrainSampler;
 }
 
 export interface FollowRouteResult {
@@ -193,25 +196,31 @@ export function followRoute(
       return;
     }
     const adopted = turnToward(mover.heading, heading, options.maxTurnRadians, 1);
-    const stepX = mover.x + Math.cos(adopted) * options.stepCells;
-    const stepY = mover.y + Math.sin(adopted) * options.stepCells;
-    if (
-      canProceedAlong(world, profile, mover.x, mover.y, stepX, stepY) &&
-      (options.permits === undefined || options.permits(stepX, stepY, adopted))
-    ) {
-      mover.heading = adopted;
-      mover.x = stepX;
-      mover.y = stepY;
-      return;
+    const permits = (bearing: number, length: number): boolean => {
+      const x = mover.x + Math.cos(bearing) * length;
+      const y = mover.y + Math.sin(bearing) * length;
+      return canProceedAlong(world, profile, mover.x, mover.y, x, y) &&
+        (options.permits === undefined || options.permits(x, y, bearing));
+    };
+    const move = (bearing: number, length: number): void => {
+      mover.heading = bearing;
+      mover.x += Math.cos(bearing) * length;
+      mover.y += Math.sin(bearing) * length;
+    };
+    // Test headings the helm can actually reach before committing to the turn.
+    const stride = options.stepCells;
+    const port = normalizeAngle(mover.heading + options.maxTurnRadians);
+    const starboard = normalizeAngle(mover.heading - options.maxTurnRadians);
+    const candidates = [adopted, mover.heading, port, starboard];
+    for (const bearing of candidates) {
+      if (permits(bearing, options.lookaheadCells) && permits(bearing, stride)) return move(bearing, stride);
     }
-    const backX = mover.x - Math.cos(mover.heading) * options.stepCells;
-    const backY = mover.y - Math.sin(mover.heading) * options.stepCells;
-    if (
-      canProceedAlong(world, profile, mover.x, mover.y, backX, backY) &&
-      (options.permits === undefined || options.permits(backX, backY, mover.heading))
-    ) {
-      mover.x = backX;
-      mover.y = backY;
+    for (const bearing of candidates) {
+      if (permits(bearing, stride)) return move(bearing, stride);
+    }
+    // Keep turning as we back clear, so the next step can take a different line.
+    for (const bearing of [adopted, port, starboard, mover.heading]) {
+      if (permits(bearing, -stride)) return move(bearing, -stride);
     }
   };
 
@@ -241,12 +250,15 @@ export function followRoute(
     }
   }
   if (!synced && aimAheadCount > 1) {
-    const rejoinRadiusSquared = ROUTE_REJOIN_RADIUS_CELLS * ROUTE_REJOIN_RADIUS_CELLS;
+    const rejoinRadius = options.rejoinRadiusCells ?? ROUTE_REJOIN_RADIUS_CELLS;
+    const rejoinRadiusSquared = rejoinRadius * rejoinRadius;
     for (let i = limit; i > mover.routeIndex; i--) {
       const centre = cellCentre(mover.route[i]);
       const dx = centre.x - mover.x;
       const dy = centre.y - mover.y;
-      if (dx * dx + dy * dy <= rejoinRadiusSquared) {
+      if (dx * dx + dy * dy <= rejoinRadiusSquared &&
+          (options.rejoinRadiusCells === undefined ||
+           canProceedAlong(world, profile, mover.x, mover.y, centre.x, centre.y))) {
         mover.routeIndex = i;
         progressed = true;
         break;
@@ -288,6 +300,8 @@ export function followRoute(
   for (let k = aimLimit; k > mover.routeIndex + 1; k--) {
     const candidate = cellCentre(mover.route[k]);
     if (!canProceedAlong(world, profile, mover.x, mover.y, candidate.x, candidate.y)) continue;
+    if (options.aimTerrain &&
+        !canProceedAlong(options.aimTerrain, profile, mover.x, mover.y, candidate.x, candidate.y)) continue;
     if (options.permits !== undefined) {
       const bearing = Math.atan2(candidate.y - mover.y, candidate.x - mover.x);
       if (!options.permits(candidate.x, candidate.y, bearing)) continue;

@@ -1,16 +1,14 @@
 import {
   CELL_CENTRE_OFFSET,
+  CHUNK_SIZE,
+  canProceedAlong,
   MAX_DEBUG_SAILED_CELLS_PER_CHAIN,
   MAX_HEIGHT,
   MAX_RELIEF_WORLD_UNITS,
   OPEN_WATER_PROFILE,
-  ROUTE_NODE_BUDGET,
   WORLD_UNIT_CELLS,
-  buildWaypointChain,
   cellCentre,
   cellsAcross,
-  createRouteBudget,
-  findRouteWithStatus,
   followRoute,
   isWalkableCell as sharedIsWalkableCell,
   navigableWaterProfile,
@@ -19,12 +17,8 @@ import {
   snapWaypointToWalkable,
   waypointForMember,
   withCachedClearance,
-  withClearance,
-  withoutSelf,
   type Occupant,
-  type RouteBudget,
   type RouteCell,
-  type RouteSearchOutcome,
   type TerrainSampler,
   type Waypoint,
   type WaypointChainSnapshot,
@@ -43,7 +37,7 @@ import {
   BOAT_WIND_PUSH_CELLS_PER_SEVERITY_SECOND,
   BOAT_WIND_PUSH_STEP_CELLS,
 } from './cyclone-event.ts';
-import { SeaRegionIndex } from './sea-regions.ts';
+import { Passage, SeaChart, type SearchPool } from './sea-chart.ts';
 import {
   HOME_GUARD_BOATS_PER_VILLAGE,
   SQUADRON_LEG_LENGTH_CELLS,
@@ -51,7 +45,6 @@ import {
   SQUADRON_MUSTER_RADIUS_CELLS,
   SQUADRON_WAYPOINT_ATTEMPTS,
   advanceSquadrons,
-  formationStats,
   hashCell,
   replanSquadronLeg,
   squadronPhase,
@@ -118,24 +111,18 @@ export interface KrakenTarget {
 
 export const BOAT_PERSONAL_SPACE_CELLS = cellsAcross(0.5);
 
-/** Cruiser legs split into hops of at most this span. Short hops keep one
- * budgeted trial search inside its box; arrival draws the next leg. */
+/** Formation stations follow the flagship every 16 route cells. */
 const FLEET_HOP_LENGTH_CELLS = 16;
 
-/** Per-profile expansion cap for a fleet leg. One leg is planned per tick. */
-const LEG_ROUTE_NODE_CAP = 32768;
-
-/** Seconds a flagship holds no route before its leg is declared blocked and
- * re-planned. Facing another spoke beats retrying an unboxable span. */
-const SQUADRON_LEG_STALE_SECONDS = 60;
+// Reserve enough work to expand and refine an unobstructed patrol span for individual approaches.
+const APPROACH_STEPS_PER_TICK = 2 * Math.ceil(SQUADRON_LEG_LENGTH_CELLS / CHUNK_SIZE);
+// A patrol can detour on either side of the direct path.
+const LEG_STEPS_PER_TICK = 2 * APPROACH_STEPS_PER_TICK;
+const CHART_STEPS_PER_TICK = LEG_STEPS_PER_TICK + APPROACH_STEPS_PER_TICK;
 
 /** Lattice spacing between station slots around a fleet hop. Rank 0 is the
  * flagship on the hop; the rest fan out instead of stacking. */
 const FLEET_FORMATION_SPACING_CELLS = 3 * BOAT_PERSONAL_SPACE_CELLS;
-
-/** Adoption radius for a shared fleet route: members farther than this from
- * every shared cell fall back to their own search. */
-const FLEET_ROUTE_REJOIN_CELLS = 8;
 
 /** Snap radius for chain points and slots: hops land on the nearest sailable
  * cell nearby, so peninsula legs still aim at water. */
@@ -188,42 +175,19 @@ function fleetCohesion(boat: Boat, squadronId: number, goalX: number, goalY: num
 }
 
 interface FleetChain {
+  flagshipId: number;
   legX: number;
   legY: number;
+  passage: Passage;
   points: Waypoint[];
   index: number;
+  stalled: boolean;
 }
 
 const fleetChains = new Map<number, FleetChain>();
-
-/** Last landed hop search per squadron, shared fleet-wide. Members adopt
- * instead of searching; entries die with their chain. */
-const fleetSharedRoutes = new Map<number, { hopX: number; hopY: number; cells: RouteCell[] }>();
-
-/** Last searched hop routes per squadron, for the debug overlay's sailed
- * lines. Debug only; steering never reads this map. */
-const lastSailedBySquadron = new Map<number, readonly RouteCell[] | null>();
-
-function nearestRouteIndex(
-  cells: readonly RouteCell[],
-  x: number,
-  y: number,
-  capCells: number,
-): number {
-  let best = 0;
-  let bestSquared = Infinity;
-  for (let i = 0; i < cells.length; i++) {
-    const centre = cellCentre(cells[i]);
-    const dx = centre.x - x;
-    const dy = centre.y - y;
-    const d = dx * dx + dy * dy;
-    if (d < bestSquared) {
-      bestSquared = d;
-      best = i;
-    }
-  }
-  return bestSquared <= capCells * capCells ? best : 0;
-}
+let legCursor = 0;
+let sailCursor = 0;
+let chart: SeaChart | null = null;
 
 const BOAT_LOOKAHEAD_SECONDS = 1;
 
@@ -263,7 +227,7 @@ const BOAT_HULL_BEAM = 0.34 * BOAT_DRAW_SCALE;
 
 export const BOAT_BEAM_CLEARANCE_CELLS = Math.ceil((BOAT_HULL_BEAM / 2) * WORLD_UNIT_CELLS);
 
-const BOAT_TURN_CLEARANCE_CELLS = Math.ceil(Math.hypot(
+export const BOAT_TURN_CLEARANCE_CELLS = Math.ceil(Math.hypot(
   BOAT_HULL_LENGTH_CELLS / 2,
   (BOAT_HULL_BEAM / 2) * WORLD_UNIT_CELLS,
 ));
@@ -279,18 +243,14 @@ export function isHullPose(
   const halfBeam = (BOAT_HULL_BEAM / 2) * WORLD_UNIT_CELLS;
   const cos = Math.cos(heading);
   const sin = Math.sin(heading);
-  const probes: ReadonlyArray<readonly [number, number]> = [
-    [x, y],
-    [x + cos * halfLength, y + sin * halfLength],
-    [x - cos * halfLength, y - sin * halfLength],
-    [x - sin * halfBeam, y + cos * halfBeam],
-    [x + sin * halfBeam, y - cos * halfBeam],
-  ];
-  for (const [probeX, probeY] of probes) {
-    if (!isUnlockedCellInWorld(world, Math.floor(probeX), Math.floor(probeY))) return false;
-    if (!sharedIsWalkableCell(eroded, HULL_PROFILE, probeX, probeY)) return false;
-  }
-  return true;
+  const clear = (px: number, py: number) =>
+    isUnlockedCellInWorld(world, Math.floor(px), Math.floor(py)) &&
+    sharedIsWalkableCell(eroded, HULL_PROFILE, px, py);
+  return clear(x, y) &&
+    clear(x + cos * halfLength, y + sin * halfLength) &&
+    clear(x - cos * halfLength, y - sin * halfLength) &&
+    clear(x - sin * halfBeam, y + cos * halfBeam) &&
+    clear(x + sin * halfBeam, y - cos * halfBeam);
 }
 
 const HULL_SEA_ROOM_CELLS = BOAT_HULL_LENGTH_CELLS / 4;
@@ -346,38 +306,14 @@ export const BOAT_AIM_AHEAD_CELLS = Math.ceil(2 * BOAT_HULL_LENGTH_CELLS);
 const KRAKEN_BODY_RADIUS_CELLS = cellsAcross(7) / 2;
 
 interface Voyage {
-  route: RouteCell[] | null;
+  passage: Passage;
   routeIndex: number;
-  goalX: number;
-  goalY: number;
-  noProgressSeconds: number;
-  /** Seconds with no route AND no net motion. Per-tick strides lie
-   * (dithering sums to zero), so this accrues in whole windows only. */
-  nullSeconds: number;
-  poolTried: boolean;
-  terrainVersion: number;
   slot: number | null;
-  slotList: BerthList | null;
-  heldTicks: number;
-  sailedFrom: { x: number; y: number } | null;
-  restSeconds: number;
-  /** Goal-closure window: range and route progress at its start, plus age.
-   * Orbiting advances neither; displacement alone lies, so both are tracked. */
-  anchorRange: number;
-  anchorRouteIndex: number;
-  anchorTicks: number;
+  slotList: BerthList;
+  noProgressSeconds: number;
+  bestRange: number;
+  bestAngle: number;
 }
-
-const HELD_DISPLACEMENT_FRACTION = STRIDE_MIN_FRACTION / 2;
-
-const CROWD_REST_SECONDS = 5;
-
-const HELD_TICKS_BEFORE_KEDGE = 5;
-
-/** Starvation window: goal closure is judged over this many ticks, so
- * orbiting a slot (full strides, zero closure) cannot pass as progress.
- * Fighting boats are exempt: holding station is tactical. */
-const STARVATION_WINDOW_TICKS = 40;
 
 type BerthList = 'station' | 'home' | 'squadron';
 
@@ -397,30 +333,32 @@ const villages = new Map<string, Village>();
 let boats: Boat[] = [];
 let nextBoatId = 1;
 
-const COASTAL_RESURVEY_SECONDS = BOAT_REBUILD_SECONDS;
+// Include the berth, manoeuvring probe, end of the hull and its clearance disc.
+const SURVEY_REACH = BERTH_SEARCH_RADIUS_CELLS +
+  Math.ceil(HULL_SEA_ROOM_CELLS + BOAT_HULL_LENGTH_CELLS / 2) + BOAT_BEAM_CLEARANCE_CELLS;
 
 interface Shipyard {
   launch: KrakenTarget | null;
   moorings: readonly KrakenTarget[];
-  surveyedSeconds: number | null;
+  dirty: boolean;
   afloat: number;
 }
 
 const shipyards = new Map<string, Shipyard>();
 
 function unsurveyedShipyard(): Shipyard {
-  return { launch: null, moorings: [], surveyedSeconds: null, afloat: 0 };
+  return { launch: null, moorings: [], dirty: true, afloat: 0 };
 }
 
 export function resurveyAllShipyards(): void {
-  noteTerrainChanged();
-  for (const shipyard of shipyards.values()) shipyard.surveyedSeconds = null;
+  chart = null;
+  fleetChains.clear();
+  voyages.clear();
+  for (const shipyard of shipyards.values()) shipyard.dirty = true;
 }
 
-export function resurveyShipyardsNear(diff: readonly { readonly x: number; readonly y: number }[]): void {
+export function resurveyShipyardsNear(diff: readonly RouteCell[]): void {
   if (diff.length === 0) return;
-  noteTerrainChanged();
-
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -432,16 +370,15 @@ export function resurveyShipyardsNear(diff: readonly { readonly x: number; reado
     if (cell.y > maxY) maxY = cell.y;
   }
 
+  chart?.invalidate(minX, minY, maxX, maxY);
   for (const [key, village] of villages) {
+    if (village.x + SURVEY_REACH < minX || village.x - SURVEY_REACH > maxX ||
+        village.y + SURVEY_REACH < minY || village.y - SURVEY_REACH > maxY) continue;
     const shipyard = shipyards.get(key);
-    if (shipyard === undefined) continue;
-    if (village.x + BERTH_SEARCH_RADIUS_CELLS < minX) continue;
-    if (village.x - BERTH_SEARCH_RADIUS_CELLS > maxX) continue;
-    if (village.y + BERTH_SEARCH_RADIUS_CELLS < minY) continue;
-    if (village.y - BERTH_SEARCH_RADIUS_CELLS > maxY) continue;
-    shipyard.surveyedSeconds = null;
+    if (shipyard) shipyard.dirty = true;
   }
 }
+
 let krakenWounds = 0;
 let sinceLastSinking = 0;
 
@@ -457,9 +394,8 @@ export function resetFleet(): void {
   fleetChains.clear();
   boats = [];
   nextBoatId = 1;
-  noteTerrainChanged();
-  seaRegions = null;
-  seaRegionsDemand = false;
+  chart = null;
+  legCursor = 0;
   sailCursor = 0;
   krakenWounds = 0;
   sinceLastSinking = 0;
@@ -597,29 +533,18 @@ function surveyedLaunch(
   world: BoatWorld,
   village: Village,
   shipyard: Shipyard,
-  dt: number,
-): KrakenTarget | null {
-  if (shipyard.surveyedSeconds !== null) {
-    shipyard.surveyedSeconds += dt;
-    if (shipyard.surveyedSeconds < COASTAL_RESURVEY_SECONDS) return shipyard.launch;
+  eroded: TerrainSampler,
+): void {
+  shipyard.dirty = false;
+  shipyard.launch = launchCell(world, village);
+  const launch = shipyard.launch;
+  if (!launch) {
+    shipyard.moorings = [];
+    return;
   }
-  const eroded = withCachedClearance(world, BOAT_BEAM_CLEARANCE_CELLS);
-
-  let launch: KrakenTarget | null = null;
-  let shoreCells = 0;
-  let found = 0;
-  for (const [dx, dy] of COASTAL_DISC) {
-    const x = village.x + dx;
-    const y = village.y + dy;
-    if (!isSailable(world, x, y)) continue;
-    found++;
-    if (launch === null) {
-      launch = { x, y };
-      shoreCells = Math.sqrt(dx * dx + dy * dy);
-    }
-    if (found >= COASTAL_MIN_WATER_CELLS) break;
-  }
-
+  const dx = launch.x - village.x;
+  const dy = launch.y - village.y;
+  const shoreCells = Math.sqrt(dx * dx + dy * dy);
   const moorings: KrakenTarget[] = [];
   const inshore: KrakenTarget[] = [];
   const berthFloorCells = shoreCells + BERTH_STANDOFF_CELLS;
@@ -642,10 +567,7 @@ function surveyedLaunch(
     if (moorings.length >= MOORINGS_SURVEYED_PER_VILLAGE) break;
   }
 
-  shipyard.launch = found >= COASTAL_MIN_WATER_CELLS ? launch : null;
   shipyard.moorings = moorings.length > 0 ? moorings : inshore;
-  shipyard.surveyedSeconds = 0;
-  return shipyard.launch;
 }
 
 /** Deterministic 1-or-0 launch quota per village (average 0.5): the hash is
@@ -666,6 +588,7 @@ function scuttleSurplus(homeX: number, homeY: number, surplus: number): void {
 
 export function advanceShipyards(world: BoatWorld, dt: number): void {
   tallyFleetHomes();
+  let eroded: TerrainSampler | undefined;
 
   for (const [key, village] of villages) {
     const shipyard = shipyards.get(key);
@@ -679,12 +602,15 @@ export function advanceShipyards(world: BoatWorld, dt: number): void {
       continue;
     }
 
-    const launch = surveyedLaunch(world, village, shipyard, dt);
-    if (shipyard.afloat >= quota) {
+    if (quota === 0) {
       village.rebuildSeconds = 0;
       continue;
     }
-    if (launch === null) {
+    if (shipyard.dirty) {
+      eroded ??= withCachedClearance(world, BOAT_BEAM_CLEARANCE_CELLS);
+      surveyedLaunch(world, village, shipyard, eroded);
+    }
+    if (shipyard.afloat >= quota || shipyard.launch === null) {
       village.rebuildSeconds = 0;
       continue;
     }
@@ -891,179 +817,12 @@ const SQUADRON_LEG_SHORTEN_STEP_CELLS = BOAT_HULL_LENGTH_CELLS;
 
 const FULL_TURN_RADIANS = 2 * Math.PI;
 
-const TICK_ROUTE_SEARCH_CAP = 8;
-
-/** Trial expansions per sail search. Open-water routes finish far below
- * it; maze searches exhaust it and defer instead. */
-const TRIAL_NODE_BUDGET = 1024;
-
-// Each attempt can try whole-hull and beam clearance; both debit the same tick pool.
-const ROUTE_CLEARANCE_PROFILE_COUNT = 2;
-
-/** Each stuck episode may try both capped clearance profiles from the shared pool. */
-const STUCK_POOL_NODES = 8192;
-
-const UNREACHABLE_CACHE_CAP = 4096;
-
-let terrainVersion = 0;
-let terrainChangeBumps = 0;
-
-function noteTerrainChanged(): void {
-  terrainVersion++;
-  terrainChangeBumps++;
-}
-
-const unreachableCache = new Map<string, number>();
-
-/** Spans that exhausted the trial, keyed like the unreachable cache.
- * Re-spending trials on them starves routable searches. */
-const exhaustedCache = new Map<string, number>();
-
-function rememberExhausted(key: string): void {
-  if (!exhaustedCache.has(key) && exhaustedCache.size >= UNREACHABLE_CACHE_CAP) {
-    const oldest = exhaustedCache.keys().next();
-    if (!oldest.done) exhaustedCache.delete(oldest.value);
-  }
-  exhaustedCache.set(key, terrainVersion);
-}
-
-function rememberUnreachable(key: string): void {
-  if (!unreachableCache.has(key) && unreachableCache.size >= UNREACHABLE_CACHE_CAP) {
-    const oldest = unreachableCache.keys().next();
-    if (!oldest.done) unreachableCache.delete(oldest.value);
-  }
-  unreachableCache.set(key, terrainVersion);
-}
-
-let seaRegions: SeaRegionIndex | null = null;
-let seaRegionsVersion = -1;
-let seaRegionsDemand = false;
-function currentSeaRegions(): SeaRegionIndex | null {
-  if (seaRegions !== null && seaRegionsVersion === terrainVersion) return seaRegions;
-  seaRegionsDemand = true;
-  return null;
-}
-
-function maybeRebuildSeaRegions(world: BoatWorld): void {
-  if (!seaRegionsDemand || boats.length === 0) return;
-  if (seaRegions === null || seaRegionsVersion !== terrainVersion) {
-    seaRegions = new SeaRegionIndex(world.worldSize, BOAT_DRAFT_HEIGHT_UNITS);
-    seaRegionsVersion = terrainVersion;
-  }
-  const eroded = withClearance(world, BOAT_BEAM_CLEARANCE_CELLS);
-  seaRegions.advance(eroded);
-  seaRegionsDemand = !seaRegions.complete;
-}
-
-let sailCursor = 0;
-
 let routeLogCooldownMs = 0;
-
 const ROUTE_LOG_INTERVAL_MS = 10_000;
-
-/** Per-tick route-search counters, emitted to perf.log when perf logging is on. */
-interface FleetRouteDebug {
-  sailPlans: number;
-  sailRepeat: number;
-  sailDrift: number;
-  sailStuck: number;
-  sailNulls: number;
-  readonly sailNullBoats: Set<number>;
-  sailSearches: number;
-  sailDeferred: number;
-  cacheHits: number;
-  exhaustedHits: number;
-  regionHits: number;
-  farSkips: number;
-  expensive: number;
-  bumps: number;
-  tver: number;
-  rver: number;
-  rcount: number;
-  probe: null | {
-    sx: number;
-    sy: number;
-    gx: number;
-    gy: number;
-    fr: number;
-    gr: number;
-    status: string;
-    spent: number;
-  };
-  followReplans: number;
-  legFromCalls: number;
-  legFromNulls: number;
-  legRouted: number;
-  legStraight: number;
-  legReplans: number;
-  sailRescue: number;
-  fleetChains: number;
-  fleetShared: number;
-  fleetSearches: number;
-  fleetHold: number;
-  fleetCohesion: number;
-  /** TEMP-DEBUG (revert): sailBoat outcome histogram per tick. */
-  tmpRefloat: number;
-  tmpRest: number;
-  tmpSettle: number;
-  tmpProbe: number;
-  tmpRoute: number;
-  tmpDirect: number;
-  tmpNoMove: number;
-  tmpStrideZero: number;
-  tmpMaxMove: number;
-  tmpBigMove: number;
-}
-
-function createFleetRouteDebug(): FleetRouteDebug {
-  return {
-    sailPlans: 0,
-    sailRepeat: 0,
-    sailDrift: 0,
-    sailStuck: 0,
-    sailNulls: 0,
-    sailNullBoats: new Set<number>(),
-    sailSearches: 0,
-    sailDeferred: 0,
-    cacheHits: 0,
-    exhaustedHits: 0,
-    regionHits: 0,
-    farSkips: 0,
-    expensive: 0,
-    bumps: 0,
-    tver: 0,
-    rver: -1,
-    rcount: -1,
-    probe: null,
-    followReplans: 0,
-    legFromCalls: 0,
-    legFromNulls: 0,
-    legRouted: 0,
-    legStraight: 0,
-    legReplans: 0,
-    fleetChains: 0,
-    fleetShared: 0,
-    fleetSearches: 0,
-    fleetHold: 0,
-    fleetCohesion: 0,
-    tmpRefloat: 0,
-    tmpRest: 0,
-    tmpSettle: 0,
-    tmpProbe: 0,
-    tmpRoute: 0,
-    tmpDirect: 0,
-    tmpNoMove: 0,
-    tmpStrideZero: 0,
-    tmpMaxMove: 0,
-    tmpBigMove: 0,
-    sailRescue: 0,
-  };
-}
 
 function squadronNavigator(
   world: BoatWorld,
   eroded: TerrainSampler,
-  debug: FleetRouteDebug,
 ): SquadronNavigator {
   return {
     legFrom(
@@ -1072,11 +831,6 @@ function squadronNavigator(
       seed: number,
       attempt: number,
     ): SquadronWaypoint | null {
-      // Pose-only draw: the leg subdivides into short hops pathed once each,
-      // and stays in the departure sea region.
-      const regions = currentSeaRegions();
-      const fromRegion =
-        regions === null ? 0 : regions.at(fromX, fromY);
       const spoke = (seed + attempt) % SQUADRON_WAYPOINT_ATTEMPTS;
       const bearing = (spoke * FULL_TURN_RADIANS) / SQUADRON_WAYPOINT_ATTEMPTS;
       const dx = Math.cos(bearing);
@@ -1089,14 +843,8 @@ function squadronNavigator(
         const x = fromX + dx * reach;
         const y = fromY + dy * reach;
         if (!isManoeuvrablePose(world, eroded, x, y, bearing)) continue;
-        if (regions !== null && fromRegion !== 0) {
-          const goalRegion = regions.at(x, y);
-          if (goalRegion !== 0 && goalRegion !== fromRegion) continue;
-        }
-        debug.legFromCalls++;
         return { x, y };
       }
-      debug.legFromNulls++;
       return null;
     },
   };
@@ -1114,103 +862,26 @@ function villageRanks(): number[] {
   return ranks;
 }
 
-/** Prefer routes with room to turn the whole hull; narrow channels retain the beam-clearance route when necessary. */
-function findBoatRoute(
-  world: BoatWorld,
-  eroded: TerrainSampler,
-  from: RouteCell,
-  to: RouteCell,
-  budget: RouteBudget,
-  nodeCap: number,
-): RouteSearchOutcome {
-  const search = (terrain: TerrainSampler): RouteSearchOutcome => {
-    const allowance = Math.min(nodeCap, budget.remaining);
-    const attempt = createRouteBudget(allowance);
-    const outcome = findRouteWithStatus(terrain, HULL_PROFILE, from, to, attempt);
-    budget.remaining -= allowance - attempt.remaining;
-    return outcome;
+function patrolChain(chart: SeaChart, flagship: SquadronBoat, leg: Waypoint): FleetChain {
+  return {
+    flagshipId: flagship.id,
+    legX: leg.x,
+    legY: leg.y,
+    passage: new Passage(chart, flagship, leg, SQUADRON_LEG_LENGTH_CELLS),
+    points: [],
+    index: 0,
+    stalled: false,
   };
-  const turning = withCachedClearance(world, BOAT_TURN_CLEARANCE_CELLS);
-  if (
-    sharedIsWalkableCell(turning, HULL_PROFILE, from.x, from.y) &&
-    sharedIsWalkableCell(turning, HULL_PROFILE, to.x, to.y)
-  ) {
-    const outcome = search(turning);
-    if (outcome.plan !== null) return outcome;
-  }
-  return search(eroded);
 }
 
-/** Route a fleet leg once, stride the route into hops. Null when the leg
- * won't route; the caller falls back to subdivision. */
-function routeLegPoints(
+function assignFleetGoals(
   world: BoatWorld,
-  eroded: TerrainSampler,
-  flagship: { x: number; y: number },
-  leg: SquadronWaypoint,
-  budget: RouteBudget,
-  debug: FleetRouteDebug,
-): Waypoint[] | null {
-  if (budget.remaining <= 0) return null;
-  const regions = currentSeaRegions();
-  const fromRegion =
-    regions === null ? 0 : regions.at(flagship.x, flagship.y);
-  const goalRegion =
-    regions === null ? 0 : regions.at(leg.x, leg.y);
-  if (regions !== null && fromRegion !== 0 && goalRegion !== 0 && fromRegion !== goalRegion) {
-    return null;
-  }
-  const allowance = Math.min(budget.remaining, LEG_ROUTE_NODE_CAP * ROUTE_CLEARANCE_PROFILE_COUNT);
-  const legBudget = createRouteBudget(allowance);
-  const outcome = findBoatRoute(
-    world,
-    eroded,
-    { x: flagship.x, y: flagship.y },
-    { x: leg.x, y: leg.y },
-    legBudget,
-    LEG_ROUTE_NODE_CAP,
-  );
-  budget.remaining -= allowance - legBudget.remaining;
-  if (outcome.plan === null) {
-    if (outcome.status === 'unreachable') {
-      rememberUnreachable(
-        `${Math.floor(flagship.x)},${Math.floor(flagship.y)}>` +
-          `${Math.floor(leg.x)},${Math.floor(leg.y)}`,
-      );
-    }
-    if (isPerfLoggingEnabled()) {
-      perfLogLine(
-        `[tick] boats legroute failed status=${outcome.status} ` +
-          `spent=${allowance - legBudget.remaining} regions=${fromRegion}>${goalRegion}`,
-      );
-    }
-    return null;
-  }
-  const points: Waypoint[] = [];
-  for (let i = 0; i < outcome.plan.cells.length; i += FLEET_HOP_LENGTH_CELLS) {
-    points.push(cellCentre(outcome.plan.cells[i]));
-  }
-  const last = cellCentre(outcome.plan.cells[outcome.plan.cells.length - 1]);
-  const tail = points[points.length - 1];
-  if (tail === undefined || tail.x !== last.x || tail.y !== last.y) {
-    points.push(last);
-  }
-  if (points.length === 0) return null;
-  if (isPerfLoggingEnabled()) {
-    perfLogLine(
-      `[tick] boats legroute ok cells=${outcome.plan.cells.length} hops=${points.length}`,
-    );
-  }
-  return points;
-}
-
-function assignSquadronGoals(
-  world: BoatWorld,
-  eroded: TerrainSampler,
   dt: number,
-  debug: FleetRouteDebug,
-  budget: RouteBudget,
-): Map<number, StationGoal> {
+  chart: SeaChart,
+  pool: SearchPool,
+  kraken: KrakenTarget | null,
+  stationRadius: number,
+): { squadronGoals: Map<number, StationGoal>; goals: Map<number, StationGoal> } {
   const ranks = villageRanks();
   const candidates: SquadronBoat[] = [];
   const indexOfBoat = new Map<number, number>();
@@ -1226,8 +897,10 @@ function assignSquadronGoals(
     });
     indexOfBoat.set(boat.id, index);
   }
-  const nav = squadronNavigator(world, eroded, debug);
+  const nav = squadronNavigator(world, chart.beam);
   const waypoints = advanceSquadrons(candidates, nav, dt);
+  // Dispatch uses the newly formed crews and takes precedence over planning a patrol.
+  const goals = assignStationGoals(world, chart.beam, kraken, stationRadius);
   const positionOf = new Map<number, SquadronBoat>();
   for (const boat of candidates) positionOf.set(boat.id, boat);
   const liveSquadrons = new Set<number>();
@@ -1238,84 +911,77 @@ function assignSquadronGoals(
   for (const squadronId of [...fleetChains.keys()]) {
     if (!liveSquadrons.has(squadronId)) fleetChains.delete(squadronId);
   }
-  for (const squadronId of [...fleetSharedRoutes.keys()]) {
-    if (!fleetChains.has(squadronId)) fleetSharedRoutes.delete(squadronId);
-  }
-  // One shared chain per fleet: the squadron draws the leg, the flagship
-  // cursor drives members along it. Straight subdivision is the fallback.
-  const arrivalSquared = SQUADRON_MUSTER_RADIUS_CELLS * SQUADRON_MUSTER_RADIUS_CELLS;
   const hops = new Map<number, SquadronWaypoint>();
-  let legRoutedThisTick = false;
-  for (const squadronId of [...liveSquadrons].sort((a, b) => a - b)) {
-    const members = squadronMembers(squadronId);
-    const flagship = positionOf.get(members[0]);
-    let leg = flagship === undefined ? undefined : waypoints.get(flagship.id);
-    if (flagship === undefined || leg === undefined) continue;
-    const flagshipVoyage = voyages.get(flagship.id);
-    if (
-      flagshipVoyage !== undefined &&
-      flagshipVoyage.nullSeconds > SQUADRON_LEG_STALE_SECONDS
-    ) {
-      const fresh = replanSquadronLeg(
-        squadronId,
-        { x: flagship.x, y: flagship.y },
-        flagship,
-        nav,
-      );
-      if (fresh !== null && (fresh.x !== leg.x || fresh.y !== leg.y)) {
-        leg = fresh;
-        debug.legReplans++;
-      }
+  const ids = [...liveSquadrons].sort((a, b) => a - b);
+  let planned = false;
+  const first = legCursor;
+  for (let i = 0; i < ids.length; i++) {
+    const index = (first + i) % ids.length;
+    const squadronId = ids[index];
+    const flagship = positionOf.get(squadronMembers(squadronId)[0]);
+    if (!flagship) continue;
+    const leg = waypoints.get(flagship.id);
+    if (!leg) continue;
+    if (goals.has(indexOfBoat.get(flagship.id)!)) {
+      fleetChains.delete(squadronId);
+      hops.set(squadronId, flagship);
+      continue;
+    }
+    if (squadronPhase(squadronId) === 'mustering') {
+      hops.set(squadronId, leg);
+      continue;
     }
     let chain = fleetChains.get(squadronId);
-    if (chain === undefined || chain.legX !== leg.x || chain.legY !== leg.y) {
-      let points: Waypoint[] | null = null;
-      if (!legRoutedThisTick) {
-        legRoutedThisTick = true;
-        points = routeLegPoints(world, eroded, flagship, leg, budget, debug);
-      }
-      if (points === null) {
-        const built = buildWaypointChain(
-          { x: flagship.x, y: flagship.y },
-          [leg],
-          FLEET_HOP_LENGTH_CELLS,
-        );
-        const raw = built.length > 0 ? built : [{ x: leg.x, y: leg.y }];
-        points = raw.map((hop) =>
-          snapWaypointToWalkable(eroded, HULL_PROFILE, hop.x, hop.y, FLEET_SNAP_RADIUS_CELLS),
-        );
-        debug.legStraight++;
-      } else {
-        debug.legRouted++;
-      }
-      chain = {
-        legX: leg.x,
-        legY: leg.y,
-        points,
-        index: 0,
-      };
+    if (!chain || chain.flagshipId !== flagship.id || chain.legX !== leg.x ||
+        chain.legY !== leg.y || chain.passage.stale) {
+      chain = patrolChain(chart, flagship, leg);
       fleetChains.set(squadronId, chain);
     }
-    while (chain.index < chain.points.length) {
+    if ((chain.stalled || !chain.passage.cells) && !planned) {
+      planned = true;
+      legCursor = index + 1;
+      if (chain.stalled || chain.passage.cells === null) {
+        const fresh = replanSquadronLeg(squadronId, flagship, flagship, nav);
+        chain = patrolChain(chart, flagship, fresh ?? leg);
+        fleetChains.set(squadronId, chain);
+      }
+      const slice = { remaining: LEG_STEPS_PER_TICK };
+      chain.passage.advance(slice);
+      pool.remaining -= LEG_STEPS_PER_TICK - slice.remaining;
+      const cells = chain.passage.cells;
+      if (cells) {
+        for (let j = FLEET_HOP_LENGTH_CELLS; j < cells.length - 1; j += FLEET_HOP_LENGTH_CELLS) {
+          chain.points.push(cellCentre(cells[j]));
+        }
+        chain.points.push(cellCentre(cells[cells.length - 1]));
+      }
+    }
+    if (!chain.points.length) {
+      // Preserve squadron membership while a search is pending, without publishing an unverified hop.
+      hops.set(squadronId, flagship);
+      continue;
+    }
+    while (chain.index < chain.points.length - 1) {
       const hop = chain.points[chain.index];
-      const dx = flagship.x - hop.x;
-      const dy = flagship.y - hop.y;
-      if (dx * dx + dy * dy > arrivalSquared) break;
+      const voyage = voyages.get(flagship.id);
+      const passed = chain.passage.direct
+        ? (flagship.x - hop.x) * (chain.legX - hop.x) + (flagship.y - hop.y) * (chain.legY - hop.y) >= 0
+        : voyage?.passage === chain.passage && voyage.routeIndex >= (chain.index + 1) * FLEET_HOP_LENGTH_CELLS;
+      if (!passed && distance(flagship.x, flagship.y, hop.x, hop.y) > SQUADRON_MUSTER_RADIUS_CELLS) break;
       chain.index++;
     }
-    hops.set(squadronId, chain.points[Math.min(chain.index, chain.points.length - 1)]);
+    hops.set(squadronId, chain.points[chain.index]);
   }
-  debug.fleetChains = fleetChains.size;
-  const goals = new Map<number, StationGoal>();
+  const squadronGoals = new Map<number, StationGoal>();
   for (const boatId of waypoints.keys()) {
     const squadronId = squadronOf(boatId);
     const hop = squadronId === null ? undefined : hops.get(squadronId);
     if (hop === undefined) continue;
     const index = indexOfBoat.get(boatId);
     if (index === undefined) continue;
-    goals.set(index, { x: hop.x, y: hop.y, standoff: 0, slot: null });
+    squadronGoals.set(index, { x: hop.x, y: hop.y, standoff: 0, slot: null });
   }
-  return goals;
+  return { squadronGoals, goals };
 }
 
 export { squadronCount, squadronMembers, squadronOf };
@@ -1363,14 +1029,8 @@ interface SailTick {
   lookahead: number;
   maxTurnRadians: number;
   stationRadius: number;
-  budget: RouteBudget;
-  debug: FleetRouteDebug;
-  searchesLeft: number;
-  fleetRoutes: Map<number, { hopX: number; hopY: number; cells: RouteCell[] | null }>;
-  /** Squadrons with a shared route this tick. Failed attempts do not mark,
-   * so any member's bridge still sails the fleet. */
-  fleetSearched: Set<number>;
-  berths: readonly Occupant[];
+  chart: SeaChart;
+  pool: SearchPool;
   krakenOccupant: Occupant | null;
   goals: Map<number, StationGoal>;
   squadronGoals: Map<number, StationGoal>;
@@ -1395,45 +1055,6 @@ function refloat(world: BoatWorld, eroded: TerrainSampler, boat: Boat, step: num
   }
 }
 
-/** One capped rescue search from the shared tick pool. Deducts what it
- * spends so later searches see the remainder. */
-function rescueRoute(
-  tick: SailTick,
-  eroded: TerrainSampler,
-  boat: Boat,
-  goalX: number,
-  goalY: number,
-): { readonly cells: ReadonlyArray<RouteCell>; readonly cost: number } | null {
-  const allowance = STUCK_POOL_NODES * ROUTE_CLEARANCE_PROFILE_COUNT;
-  const rescue = createRouteBudget(allowance);
-  const outcome = findBoatRoute(
-    tick.world,
-    eroded,
-    { x: boat.x, y: boat.y },
-    { x: goalX, y: goalY },
-    rescue,
-    STUCK_POOL_NODES,
-  );
-  tick.budget.remaining -= allowance - rescue.remaining;
-  if (outcome.status === 'unreachable') {
-    rememberUnreachable(
-      `${Math.floor(boat.x)},${Math.floor(boat.y)}>` +
-        `${Math.floor(goalX)},${Math.floor(goalY)}`,
-    );
-  }
-  return outcome.plan;
-}
-
-/** Every failing approach can spend a rescue search, including combat dispatch. */
-function rescueDue(tick: SailTick, voyage: Voyage): boolean {
-  return (
-    (voyage.noProgressSeconds >= BOAT_STUCK_SECONDS ||
-      voyage.nullSeconds >= BOAT_STUCK_SECONDS) &&
-    !voyage.poolTried &&
-    tick.budget.remaining >= STUCK_POOL_NODES * ROUTE_CLEARANCE_PROFILE_COUNT
-  );
-}
-
 function sailBoat(tick: SailTick, index: number): void {
   const {
     world,
@@ -1444,60 +1065,18 @@ function sailBoat(tick: SailTick, index: number): void {
     lookahead,
     maxTurnRadians,
     stationRadius,
-    budget,
-    berths,
+    chart,
+    pool,
     krakenOccupant,
     goals,
     squadronGoals,
     homeGoals,
   } = tick;
   const boat = boats[index];
-  const earlier = voyages.get(boat.id);
-  if (earlier !== undefined && earlier.sailedFrom !== null) {
-    const moved = distance(boat.x, boat.y, earlier.sailedFrom.x, earlier.sailedFrom.y);
-    earlier.heldTicks = moved < step * HELD_DISPLACEMENT_FRACTION ? earlier.heldTicks + 1 : 0;
-    earlier.sailedFrom = null;
-  }
-  if (earlier !== undefined && !boat.fighting) {
-    earlier.anchorTicks++;
-    if (earlier.anchorTicks >= STARVATION_WINDOW_TICKS) {
-      const range = distance(boat.x, boat.y, earlier.goalX, earlier.goalY);
-      const closed = earlier.anchorRange - range;
-      const followed =
-        earlier.route !== null && earlier.routeIndex > earlier.anchorRouteIndex;
-      const progressed = earlier.route === null ? closed >= step : followed;
-      if (!progressed) {
-        earlier.noProgressSeconds += STARVATION_WINDOW_TICKS * dt;
-        if (earlier.route === null) earlier.nullSeconds += STARVATION_WINDOW_TICKS * dt;
-      } else {
-        earlier.noProgressSeconds = 0;
-        earlier.nullSeconds = 0;
-        earlier.poolTried = false;
-      }
-      earlier.anchorRange = range;
-      earlier.anchorRouteIndex = earlier.routeIndex;
-      earlier.anchorTicks = 0;
-    }
-  }
-  const manoeuvrable = isManoeuvrablePose(world, eroded, boat.x, boat.y, boat.heading, step);
-  if (!manoeuvrable) {
+  if (!isHullPose(world, eroded, boat.x, boat.y, boat.heading)) {
     boat.fighting = false;
     refloat(world, eroded, boat, step);
-    tick.debug.tmpRefloat++;
-    if (earlier !== undefined) earlier.heldTicks = 0;
-    return;
-  }
-  if (earlier !== undefined && earlier.heldTicks >= HELD_TICKS_BEFORE_KEDGE) {
-    earlier.heldTicks = 0;
-    earlier.restSeconds = CROWD_REST_SECONDS;
-  }
-  if (earlier !== undefined && earlier.restSeconds > 0) {
-    earlier.restSeconds -= dt;
-    tick.debug.tmpRest++;
-    boat.fighting =
-      kraken !== null &&
-      goals.has(index) &&
-      distance(boat.x, boat.y, kraken.x, kraken.y) <= BOAT_ENGAGEMENT_RANGE_CELLS;
+    voyages.delete(boat.id);
     return;
   }
   const station = goals.get(index);
@@ -1515,15 +1094,19 @@ function sailBoat(tick: SailTick, index: number): void {
     const rank = squadronMembers(squadronId).indexOf(boat.id);
     squadronRank = rank < 0 ? 0 : rank;
   }
+  const chain = squadronId === null ? undefined : fleetChains.get(squadronId);
+  if (chain && (chain.stalled || !chain.passage.cells)) {
+    boat.fighting = false;
+    return;
+  }
   if (squadron !== undefined) {
-    // Fleet station: flagship takes the hop, members fan out on snapped
-    // lattice slots. Re-snapping the flagship could drift it outside arrival.
+    // The flagship follows the entire leg. Members steer to slots at the current hop.
     const slot = waypointForMember(squadron, squadronRank, FLEET_FORMATION_SPACING_CELLS);
     const berth =
       slot.x === squadron.x && slot.y === squadron.y
         ? slot
         : snapWaypointToWalkable(
-            eroded,
+            chart.turning,
             HULL_PROFILE,
             slot.x,
             slot.y,
@@ -1531,6 +1114,13 @@ function sailBoat(tick: SailTick, index: number): void {
           );
     goalX = Math.min(Math.max(berth.x, CELL_CENTRE_OFFSET), world.worldSize - CELL_CENTRE_OFFSET);
     goalY = Math.min(Math.max(berth.y, CELL_CENTRE_OFFSET), world.worldSize - CELL_CENTRE_OFFSET);
+    if (chain && squadronRank === 0) {
+      goalX = chain.legX;
+      goalY = chain.legY;
+    } else if (!canProceedAlong(eroded, HULL_PROFILE, squadron.x, squadron.y, goalX, goalY)) {
+      goalX = squadron.x;
+      goalY = squadron.y;
+    }
     standoff = squadron.standoff;
     slotIndex = squadron.slot;
   } else if (target === null) {
@@ -1552,244 +1142,49 @@ function sailBoat(tick: SailTick, index: number): void {
 
   boat.fighting = target !== null && krakenRange <= BOAT_ENGAGEMENT_RANGE_CELLS;
 
-  let voyage = voyages.get(boat.id);
-  const settle = (holdX: number, holdY: number): void => {
-    tick.debug.tmpSettle++;
-    if (voyage !== undefined) {
-      adoptGoal(holdX, holdY);
-      voyage.noProgressSeconds = 0;
-      voyage.nullSeconds = 0;
-      voyage.poolTried = false;
-      voyage.anchorRange = 0;
-      voyage.anchorRouteIndex = 0;
-      voyage.anchorTicks = 0;
-    }
-  };
-  const adoptGoal = (holdX: number, holdY: number): void => {
-    if (voyage !== undefined) {
-      voyage.goalX = holdX;
-      voyage.goalY = holdY;
-      voyage.slot = slotIndex;
-      voyage.slotList = slotList;
-    }
-  };
-  const holdSlack = standoff === 0 ? 0 : target === null ? HOME_BERTH_CLEARANCE_CELLS : step;
-  if (range <= standoff + holdSlack) {
-    settle(goalX, goalY);
-    return;
-  }
-  if (standoff === 0 && range <= step) {
-    if (isHullPose(world, eroded, goalX, goalY, boat.heading)) {
-      boat.x = goalX;
-      boat.y = goalY;
-    }
-    settle(goalX, goalY);
-    return;
-  }
-  if (boat.fighting) {
-    settle(goalX, goalY);
-    return;
-  }
+  const holdSlack = standoff === 0 ? step : target === null ? HOME_BERTH_CLEARANCE_CELLS : step;
+  if (boat.fighting || range <= standoff + holdSlack) return;
 
-  if (voyage === undefined) {
+  const patrol = squadronRank === 0 ? chain?.passage : undefined;
+  let voyage = voyages.get(boat.id);
+  // Keep a distant detour while the kraken moves. Refresh the station on final approach.
+  const refresh = voyage && (target === null || voyage.passage.direct || voyage.passage.cells === null ||
+    (voyage.passage.cells && voyage.routeIndex + BOAT_AIM_AHEAD_CELLS >= voyage.passage.cells.length));
+  if (!voyage || voyage.slotList !== slotList || voyage.passage.stale ||
+      (patrol && patrol !== voyage.passage) ||
+      (refresh && distance(goalX, goalY, voyage.passage.goal.x, voyage.passage.goal.y) > REPLAN_GOAL_DRIFT_CELLS)) {
     voyage = {
-      route: null,
-      routeIndex: 0,
-      goalX,
-      goalY,
-      noProgressSeconds: 0,
-      nullSeconds: 0,
-      poolTried: false,
-      terrainVersion,
-      slot: null,
-      slotList: null,
-      heldTicks: 0,
-      sailedFrom: null,
-      restSeconds: 0,
-      anchorRange: distance(boat.x, boat.y, goalX, goalY),
-      anchorRouteIndex: 0,
-      anchorTicks: 0,
+      passage: patrol ?? new Passage(chart, boat, { x: goalX, y: goalY }),
+      routeIndex: 0, slot: slotIndex, slotList, noProgressSeconds: 0, bestRange: range, bestAngle: Infinity,
     };
     voyages.set(boat.id, voyage);
   }
-  if (voyage.terrainVersion !== terrainVersion) {
-    voyage.poolTried = false;
-    voyage.terrainVersion = terrainVersion;
-  }
-  // The stuck gate is inclusive: windowed accrual lands on exactly
-  // BOAT_STUCK_SECONDS after two stagnant windows, matching the old
-  // per-tick cadence that kept approaches fresh.
-  if (
-    voyage.route === null ||
-    distance(goalX, goalY, voyage.goalX, voyage.goalY) > REPLAN_GOAL_DRIFT_CELLS ||
-    voyage.noProgressSeconds >= BOAT_STUCK_SECONDS
-  ) {
-    const debug = tick.debug;
-    debug.sailPlans++;
-    if (voyage.route === null) debug.sailRepeat++;
-    else if (voyage.noProgressSeconds > BOAT_STUCK_SECONDS) debug.sailStuck++;
-    else debug.sailDrift++;
-    let plan: { readonly cells: ReadonlyArray<RouteCell>; readonly cost: number } | null = null;
-    const shared =
-      squadron !== undefined && squadronId !== null
-        ? tick.fleetRoutes.get(squadronId)
-        : undefined;
-    const persisted =
-      shared !== undefined || squadron === undefined || squadronId === null
-        ? undefined
-        : fleetSharedRoutes.get(squadronId);
-    const live = shared ?? persisted;
-    const fresh =
-      live !== undefined &&
-      squadron !== undefined &&
-      live.hopX === squadron.x &&
-      live.hopY === squadron.y;
-    if (fresh) {
-      // Pathfound once per fleet: members adopt the flagship's cells at
-      // their nearest index and steer to their own slots.
-      debug.fleetShared++;
-      if (live.cells !== null) {
-        voyage.route = [...live.cells];
-        voyage.routeIndex = nearestRouteIndex(
-          live.cells,
-          boat.x,
-          boat.y,
-          FLEET_ROUTE_REJOIN_CELLS,
-        );
-      } else {
-        voyage.route = null;
-        voyage.routeIndex = 0;
-        debug.sailNulls++;
-        debug.sailNullBoats.add(boat.id);
-      }
-      voyage.goalX = goalX;
-      voyage.goalY = goalY;
-      if (live.cells !== null) {
-        voyage.noProgressSeconds = 0;
-        voyage.poolTried = false;
-      }
-    } else if (
-      squadron !== undefined &&
-      squadronId !== null &&
-      squadronRank !== 0 &&
-      (tick.fleetSearched.has(squadronId) || tick.searchesLeft <= 0)
-    ) {
-      // Fleet members never search: they hold formation on the flagship's
-      // route, nulling only when the hop moves on.
-      debug.fleetHold++;
-      if (distance(goalX, goalY, voyage.goalX, voyage.goalY) > REPLAN_GOAL_DRIFT_CELLS) {
-        voyage.route = null;
-        voyage.routeIndex = 0;
-      }
-      voyage.goalX = goalX;
-      voyage.goalY = goalY;
-    } else if (tick.searchesLeft <= 0) {
-      debug.sailDeferred++;
-    } else {
-      const key =
-        `${Math.floor(boat.x)},${Math.floor(boat.y)}>` +
-        `${Math.floor(goalX)},${Math.floor(goalY)}`;
-      if (unreachableCache.get(key) === terrainVersion) {
-        debug.cacheHits++;
-      } else if (exhaustedCache.get(key) === terrainVersion && !rescueDue(tick, voyage)) {
-        // Same span filled the box on this terrain version and no rescue is
-        // due: re-spending the trial would starve routable searches.
-        debug.exhaustedHits++;
-      } else {
-        const regions = currentSeaRegions();
-        const fromRegion =
-          regions === null ? 0 : regions.at(boat.x, boat.y);
-        const goalRegion =
-          regions === null ? 0 : regions.at(goalX, goalY);
-        if (regions !== null && fromRegion !== 0 && goalRegion !== 0 && fromRegion !== goalRegion) {
-          debug.regionHits++;
-          rememberUnreachable(key);
-        } else {
-          tick.searchesLeft--;
-          debug.sailSearches++;
-          const allowance = Math.min(budget.remaining, TRIAL_NODE_BUDGET * ROUTE_CLEARANCE_PROFILE_COUNT);
-          const trial = createRouteBudget(allowance);
-          const outcome = findBoatRoute(
-            world,
-            eroded,
-            { x: boat.x, y: boat.y },
-            { x: goalX, y: goalY },
-            trial,
-            TRIAL_NODE_BUDGET,
-          );
-          budget.remaining -= allowance - trial.remaining;
-          if (outcome.status === 'exhausted') {
-            debug.expensive++;
-            rememberExhausted(key);
-          }
-          if (debug.probe === null) {
-            debug.probe = {
-              sx: boat.x,
-              sy: boat.y,
-              gx: goalX,
-              gy: goalY,
-              fr: fromRegion,
-              gr: goalRegion,
-              status: outcome.status,
-              spent: allowance - trial.remaining,
-            };
-          }
-          if (outcome.status === 'unreachable') rememberUnreachable(key);
-          plan = outcome.plan;
-          if (plan === null && outcome.status === 'exhausted' && rescueDue(tick, voyage)) {
-            voyage.poolTried = true;
-            debug.sailRescue++;
-            plan = rescueRoute(tick, eroded, boat, goalX, goalY);
-          }
-        }
-      }
-    }
-    if (!fresh) {
-      if (plan === null) {
-        debug.sailNulls++;
-        debug.sailNullBoats.add(boat.id);
-      }
-      voyage.route = plan === null ? null : [...plan.cells];
-      voyage.routeIndex = 0;
-      voyage.goalX = goalX;
-      voyage.goalY = goalY;
-      if (plan !== null) {
-        voyage.noProgressSeconds = 0;
-        voyage.poolTried = false;
-      }
-      if (squadron !== undefined && squadronId !== null && voyage.route !== null) {
-        const cells = [...voyage.route];
-        tick.fleetSearched.add(squadronId);
-        tick.fleetRoutes.set(squadronId, {
-          hopX: squadron.x,
-          hopY: squadron.y,
-          cells,
-        });
-        fleetSharedRoutes.set(squadronId, {
-          hopX: squadron.x,
-          hopY: squadron.y,
-          cells,
-        });
-        debug.fleetSearches++;
-      }
-    }
-  }
   voyage.slot = slotIndex;
-  voyage.slotList = slotList;
-
-  let aimBearing: number;
-  if (voyage.route !== null) {
-    const aimIndex = Math.min(
-      voyage.routeIndex + BOAT_AIM_AHEAD_CELLS,
-      voyage.route.length - 1,
-    );
-    const aim = cellCentre(voyage.route[aimIndex]);
-    aimBearing =
-      aimIndex > voyage.routeIndex ? Math.atan2(aim.y - boat.y, aim.x - boat.x) : boat.heading;
+  const passage = voyage.passage;
+  if (!patrol) passage.advance(pool);
+  const route = passage.cells;
+  if (!route) return;
+  const aim = passage.direct ? { x: goalX, y: goalY } :
+    cellCentre(route[Math.min(voyage.routeIndex + BOAT_AIM_AHEAD_CELLS, route.length - 1)]);
+  const aimBearing = Math.atan2(aim.y - boat.y, aim.x - boat.x);
+  const misalignment = Math.abs(normalizeAngle(aimBearing - boat.heading));
+  if (range < voyage.bestRange - step) {
+    voyage.bestRange = range;
+    voyage.noProgressSeconds = 0;
+    voyage.bestAngle = misalignment;
+  } else if (misalignment < voyage.bestAngle - maxTurnRadians) {
+    voyage.bestAngle = misalignment;
+    voyage.noProgressSeconds = 0;
   } else {
-    aimBearing = Math.atan2(goalY - boat.y, goalX - boat.x);
+    voyage.noProgressSeconds += dt;
   }
-  const advance = strideFactorFor(Math.abs(normalizeAngle(aimBearing - boat.heading)));
+  if (voyage.noProgressSeconds >= BOAT_STUCK_SECONDS) {
+    voyages.delete(boat.id);
+    if (patrol && chain) chain.stalled = true;
+    return;
+  }
+
+  const advance = strideFactorFor(misalignment);
   let cohesion = 1;
   if (squadron !== undefined && squadronId !== null) {
     // Muster gathers at full speed: cohesion would only slow members down on
@@ -1801,7 +1196,6 @@ function sailBoat(tick: SailTick, index: number): void {
         FLEET_COHESION_MIN_FACTOR,
       );
     }
-    if (cohesion < 1) tick.debug.fleetCohesion++;
   }
   const stride = Math.min(step, range - standoff) * advance * cohesion;
   const turnThisTick = Math.min(maxTurnRadians, stride / BOAT_TIGHTEST_TURN_RADIUS_CELLS);
@@ -1809,53 +1203,32 @@ function sailBoat(tick: SailTick, index: number): void {
     x: boat.x,
     y: boat.y,
     heading: boat.heading,
-    route: voyage.route,
+    route: passage.direct ? null : route,
     routeIndex: voyage.routeIndex,
   };
-  const others = withoutSelf(berths, berths[index]);
-  const replanAllowance = Math.min(budget.remaining, TRIAL_NODE_BUDGET);
-  const replanBudget = createRouteBudget(replanAllowance);
   const result = followRoute(eroded, HULL_PROFILE, helm, {
     stepCells: stride,
     lookaheadCells: lookahead,
     goalX,
     goalY,
-    occupants: krakenOccupant === null ? others : [...others, krakenOccupant],
+    occupants: krakenOccupant === null ? undefined : [krakenOccupant],
     selfRadiusCells: BOAT_PERSONAL_SPACE_CELLS,
     permits: (x, y, heading) => isHullPose(world, eroded, x, y, heading),
     maxTurnRadians: turnThisTick,
     aimAheadCells: BOAT_AIM_AHEAD_CELLS,
-    replanNodeBudget: replanBudget,
+    replanNodeBudget: 0,
+    rejoinRadiusCells: BOAT_TURN_CLEARANCE_CELLS,
+    aimTerrain: chart.turning,
   });
-  budget.remaining -= replanAllowance - replanBudget.remaining;
-  voyage.sailedFrom = { x: boat.x, y: boat.y };
   boat.heading = helm.heading;
   boat.x = helm.x;
   boat.y = helm.y;
-  voyage.route = helm.route;
   voyage.routeIndex = helm.routeIndex;
-  if (result.replanned) tick.debug.followReplans++;
-  if (voyage.route !== null &&
-    voyage.sailedFrom !== null &&
-    distance(boat.x, boat.y, voyage.sailedFrom.x, voyage.sailedFrom.y) < 0.001) {
-    tick.debug.tmpNoMove++;
-  }
-  if (voyage.route !== null && voyage.sailedFrom !== null) {
-    const tmpMove = distance(boat.x, boat.y, voyage.sailedFrom.x, voyage.sailedFrom.y);
-    if (tmpMove > tick.debug.tmpMaxMove) tick.debug.tmpMaxMove = tmpMove;
-    if (tmpMove > 0.1) tick.debug.tmpBigMove++;
-  }
-  if (stride < 0.001) tick.debug.tmpStrideZero++;
-  if (voyage.route !== null) tick.debug.tmpRoute++;
-  else tick.debug.tmpDirect++;
-  // Only genuine replans reset the stuck clock: resync progress without
-  // displacement hid dithering fleets.
+  if (!passage.direct && result.progressed) voyage.noProgressSeconds = 0;
   if (result.replanned) {
-    voyage.noProgressSeconds = 0;
-    voyage.poolTried = false;
+    voyages.delete(boat.id);
+    if (patrol && squadronId !== null) fleetChains.delete(squadronId);
   }
-  // Routeless time accrues in the net-motion window above; per-tick
-  // accrual here would re-arm the dithering lie.
 }
 
 function resolveOverlaps(
@@ -1875,12 +1248,16 @@ function resolveOverlaps(
       const upper = boats[j];
       const dx = upper.x - lower.x;
       const dy = upper.y - lower.y;
-      const gap = Math.hypot(dx, dy);
       const clearance = 2 * BOAT_PERSONAL_SPACE_CELLS;
-      if (gap >= clearance) continue;
+      if (dx * dx + dy * dy >= clearance * clearance) continue;
+      const gap = Math.hypot(dx, dy);
       const bearing = gap > 0 ? Math.atan2(dy, dx) : 0;
       const overlap = clearance - gap;
-      const giveLower = Math.min(overlap / 2, pushLeft[i]);
+      const crew = squadronOf(lower.id);
+      const leader = crew !== null && crew === squadronOf(upper.id) && kraken === null
+        ? squadronMembers(crew)[0] : null;
+      const lowerShare = leader === lower.id ? 0 : leader === upper.id ? overlap : overlap / 2;
+      const giveLower = Math.min(lowerShare, pushLeft[i]);
       if (giveLower > 0) {
         const x = lower.x - Math.cos(bearing) * giveLower;
         const y = lower.y - Math.sin(bearing) * giveLower;
@@ -1893,7 +1270,7 @@ function resolveOverlaps(
           pushLeft[i] -= giveLower;
         }
       }
-      const giveUpper = Math.min(overlap / 2, pushLeft[j]);
+      const giveUpper = Math.min(overlap - lowerShare, pushLeft[j]);
       if (giveUpper > 0) {
         const x = upper.x + Math.cos(bearing) * giveUpper;
         const y = upper.y + Math.sin(bearing) * giveUpper;
@@ -1915,33 +1292,24 @@ export function advanceFleet(
   kraken: KrakenTarget | null,
   dt: number,
 ): FleetOutcome {
+  if (chart && chart.world !== world) resurveyAllShipyards();
   advanceShipyards(world, dt);
 
-  const eroded = withCachedClearance(world, BOAT_BEAM_CLEARANCE_CELLS);
-
+  if (!chart || chart.world !== world) {
+    chart = new SeaChart(world, BOAT_DRAFT_HEIGHT_UNITS, BOAT_BEAM_CLEARANCE_CELLS, BOAT_TURN_CLEARANCE_CELLS);
+  }
+  const eroded = chart.beam;
   applyStormWind(world, eroded);
-
-  const berths: readonly Occupant[] = fleetBerths();
-
+  const pool = { remaining: CHART_STEPS_PER_TICK };
   const step = BOAT_SPEED_CELLS_PER_SECOND * dt;
   const lookahead = BOAT_SPEED_CELLS_PER_SECOND * BOAT_LOOKAHEAD_SECONDS;
   const maxTurnRadians = BOAT_TURN_RADIANS_PER_SECOND * dt;
   const stationRadius = boatStationRadiusCells(dt);
-  const budget: RouteBudget = createRouteBudget();
   const krakenOccupant: Occupant | null =
     kraken === null
       ? null
       : { x: kraken.x, y: kraken.y, radiusCells: KRAKEN_BODY_RADIUS_CELLS };
-  maybeRebuildSeaRegions(world);
-  const debug: FleetRouteDebug = createFleetRouteDebug();
-  debug.bumps = terrainChangeBumps;
-  terrainChangeBumps = 0;
-  debug.tver = terrainVersion;
-  debug.rver = seaRegions === null ? -1 : seaRegionsVersion;
-  debug.rcount = seaRegions === null ? -1 : seaRegions.regionCount;
-  // Squadrons form first: the kraken answer needs live fleets to choose from.
-  const squadronGoals = assignSquadronGoals(world, eroded, dt, debug, budget);
-  const goals = assignStationGoals(world, eroded, kraken, stationRadius);
+  const { squadronGoals, goals } = assignFleetGoals(world, dt, chart, pool, kraken, stationRadius);
   const homeGoals = assignHomeBerths(goals, squadronGoals);
 
   const tick: SailTick = {
@@ -1953,16 +1321,12 @@ export function advanceFleet(
     lookahead,
     maxTurnRadians,
     stationRadius,
-    budget,
-    berths,
+    chart,
+    pool,
     krakenOccupant,
     goals,
     squadronGoals,
     homeGoals,
-    debug,
-    searchesLeft: TICK_ROUTE_SEARCH_CAP,
-    fleetRoutes: new Map(),
-    fleetSearched: new Set(),
   };
 
   let engaged = 0;
@@ -1974,72 +1338,16 @@ export function advanceFleet(
   }
   if (fleetSize > 0) sailCursor = (sailCursor + 1) % fleetSize;
 
-  for (const [squadronId, shared] of tick.fleetRoutes) {
-    lastSailedBySquadron.set(squadronId, shared.cells);
-  }
-  for (const squadronId of [...lastSailedBySquadron.keys()]) {
-    if (!fleetChains.has(squadronId)) lastSailedBySquadron.delete(squadronId);
-  }
-
   resolveOverlaps(world, eroded, kraken, step);
 
   routeLogCooldownMs -= dt * 1000;
   if (isPerfLoggingEnabled() && routeLogCooldownMs <= 0) {
     routeLogCooldownMs += ROUTE_LOG_INTERVAL_MS;
     perfLogLine(
-      `[tick] boats routes budget=${budget.remaining}/${ROUTE_NODE_BUDGET} ` +
-        `sailPlans=${debug.sailPlans} sailNulls=${debug.sailNulls} ` +
-        `(repeat=${debug.sailRepeat} drift=${debug.sailDrift} stuck=${debug.sailStuck}) ` +
-        `searches=${debug.sailSearches} deferred=${debug.sailDeferred} ` +
-        `cache=${debug.cacheHits} xcache=${debug.exhaustedHits} region=${debug.regionHits} ` +
-        `far=${debug.farSkips} ` +
-        `expensive=${debug.expensive} ` +
-        `fleets=${debug.fleetChains} shared=${debug.fleetShared} fsearch=${debug.fleetSearches} ` +
-        `hold=${debug.fleetHold} cohere=${debug.fleetCohesion} ` +
-        `rescue=${debug.sailRescue} ` +
-        `bumps=${debug.bumps} tv=${debug.tver} rv=${debug.rver} rc=${debug.rcount} ` +
-        `nullBoats=${debug.sailNullBoats.size} followReplans=${debug.followReplans} ` +
-        `legFrom=${debug.legFromCalls} legNulls=${debug.legFromNulls} ` +
-        `legroute=${debug.legRouted}/${debug.legStraight} legreplan=${debug.legReplans} ` +
-        `TMP reflow=${debug.tmpRefloat} rest=${debug.tmpRest} settle=${debug.tmpSettle} ` +
-        `probe=${debug.tmpProbe} route=${debug.tmpRoute} direct=${debug.tmpDirect} ` +
-        `nomove=${debug.tmpNoMove} stride0=${debug.tmpStrideZero} ` +
-        `maxmove=${debug.tmpMaxMove.toFixed(3)} bigmove=${debug.tmpBigMove} ` +
-        `TMPM ${boats.map((b) => `${b.id}:${b.x.toFixed(1)},${b.y.toFixed(1)}`).join(' ')} ` +
+      `[tick] boats routes steps=${CHART_STEPS_PER_TICK - pool.remaining}/${CHART_STEPS_PER_TICK} ` +
         `boats=${boats.length} villages=${villages.size} squadrons=${squadronCount()} ` +
-        `form=${formationStats().candidates}/crews=${formationStats().crews}/` +
-        `affiliated=${formationStats().affiliated}/stray=${formationStats().unaffiliated}`,
+        `tiles=${chart.tileCount} pending=${[...voyages.values()].filter(v => v.passage.cells === undefined).length}`,
     );
-    if (debug.probe !== null) {
-      const p = debug.probe;
-      perfLogLine(
-        `[tick] boats probe from=(${p.sx.toFixed(1)},${p.sy.toFixed(1)}) ` +
-          `to=(${p.gx.toFixed(1)},${p.gy.toFixed(1)}) regions=${p.fr}>${p.gr} ` +
-          `${p.status} spent=${p.spent}`,
-      );
-    }
-    for (const chain of fleetWaypointDebug().chains) {
-      const hop = chain.hops[Math.min(chain.cursor, chain.hops.length - 1)];
-      const members = squadronMembers(chain.id);
-      const flagId = members.length > 0 ? members[0] : -1;
-      const flagVoyage = voyages.get(flagId);
-      const flagPos = boatPosition(flagId);
-      const flagDist =
-        flagPos === null || hop === undefined
-          ? '?'
-          : Math.hypot(flagPos.x - hop.x, flagPos.y - hop.y).toFixed(0);
-      perfLogLine(
-        `[tick] boats squadron #${chain.id} cursor=${chain.cursor}/${chain.hops.length} ` +
-          `hop=(${hop === undefined ? '?,?' : `${hop.x.toFixed(0)},${hop.y.toFixed(0)}`}) ` +
-          `sailed=${chain.sailed.length} members=${chain.members} ` +
-          `crew=[${(chain.crew ?? []).join(',')}] ` +
-          `flag=${flagId} null=${flagVoyage?.nullSeconds.toFixed(1) ?? '?'} ` +
-          `stuck=${flagVoyage?.noProgressSeconds.toFixed(1) ?? '?'} ` +
-          `phase=${squadronPhase(chain.id) ?? '?'} ` +
-          `TMP fpos=${flagPos === null ? '?' : `${flagPos.x.toFixed(2)},${flagPos.y.toFixed(2)}`} ` +
-          `route=${flagVoyage?.route?.length ?? 0} dist=${flagDist}`,
-      );
-    }
   }
 
   if (kraken === null || engaged === 0) {
@@ -2108,30 +1416,6 @@ export function boatPosition(id: number): { x: number; y: number } | null {
   return boat === undefined ? null : { x: boat.x, y: boat.y };
 }
 
-/** TEMP-DEBUG (revert): voyage internals for engagement tracing. */
-export function tmpVoyageOf(id: number): {
-  route: number;
-  routeIndex: number;
-  noProgress: number;
-  nullSeconds: number;
-  poolTried: boolean;
-  goalX: number;
-  goalY: number;
-} | null {
-  const v = voyages.get(id);
-  return v === undefined
-    ? null
-    : {
-        route: v.route?.length ?? 0,
-        routeIndex: v.routeIndex,
-        noProgress: v.noProgressSeconds,
-        nullSeconds: v.nullSeconds,
-        poolTried: v.poolTried,
-        goalX: v.goalX,
-        goalY: v.goalY,
-      };
-}
-
 export function burnBoats(ids: readonly number[]): number {
   const doomed = new Set(ids);
   const before = boats.length;
@@ -2159,7 +1443,8 @@ export function fleetWaypointDebug(): WaypointDebugFrame {
     const flagship = members.length > 0 ? boatPosition(members[0]) : null;
     const firstHop = chain.points[0];
     const anchor = flagship ?? firstHop ?? { x: chain.legX, y: chain.legY };
-    const sailed = lastSailedBySquadron.get(squadronId) ?? null;
+    const sailed = chain.passage.cells;
+    if (!sailed) continue;
     chains.push({
       id: squadronId,
       label: `squadron ${squadronId}`,
@@ -2169,12 +1454,7 @@ export function fleetWaypointDebug(): WaypointDebugFrame {
       members: members.length,
       spacing: FLEET_FORMATION_SPACING_CELLS,
       crew: [...members],
-      sailed:
-        sailed === null
-          ? []
-          : sailed
-              .slice(0, MAX_DEBUG_SAILED_CELLS_PER_CHAIN)
-              .map(cellCentre),
+      sailed: sailed.slice(0, MAX_DEBUG_SAILED_CELLS_PER_CHAIN).map(cellCentre),
     });
   }
   return { chains };
@@ -2184,7 +1464,8 @@ export function fleetSnapshot(): {
   villages: Village[];
   boats: Boat[];
   nextBoatId: number;
-} {  return { villages: [...villages.values()], boats: [...boats], nextBoatId };
+} {
+  return { villages: [...villages.values()], boats: [...boats], nextBoatId };
 }
 
 export function restoreFleet(saved: {
