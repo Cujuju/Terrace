@@ -176,4 +176,20 @@ it('updates wildlife moverPose on demand while culled without submitting culled 
   onFrame!(0.016);
   expect(wildlife.draw).not.toHaveBeenCalled();
   expect(lookupMover!(11)).toBeNull();
+
+  // Without any lazy lookup while culled, reentry onto missing ground still skips the hold path.
+  ground = 2;
+  onFrame!(0.016);
+  expect(wildlife.draw).toHaveBeenCalledTimes(1);
+  inView = false;
+  ground = null;
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 34, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+  inView = true;
+  wildlife.draw.mockClear();
+  onFrame!(0.016);
+  expect(wildlife.draw).not.toHaveBeenCalled();
+  expect(lookupMover!(11)).toBeNull();
 });

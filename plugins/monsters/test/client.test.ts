@@ -435,7 +435,7 @@ describe('frustum culling independence', () => {
     const ctx = {
       layer,
       requestShaderWarmup: () => {},
-      drawnGroundYAt: () => 2,
+      drawnGroundYAt: (x: number) => (x >= 10.5 ? 5 : 2),
       terrainRevisionAt: () => 1,
       isSphereInView: () => inView,
       onMessage: (type: string, handler: (payload: unknown) => void) => {
@@ -463,8 +463,29 @@ describe('frustum culling independence', () => {
       onFrame!(0.05);
       expect(modelRoot.visible).toBe(false);
 
-      // Yeti climbs off-screen to height 224 (224 * 1/64 = 3.5 world units) before reentering view.
-      onMonsters!({ monsters: [{ id: 3, kind: 'yeti', x: 10, y: 10, heading: 0, climbHeight: 224 }] });
+      // Yeti climbs halfway up a riser (from Y=2 to Y=5 -> Y=3.5) off-screen before reentering view.
+      onMonsters!({
+        monsters: [{
+          id: 3,
+          kind: 'yeti',
+          x: 10.5,
+          y: 10,
+          heading: 0,
+          climbHeight: 224,
+          climbPath: {
+            id: 1,
+            leg: 'climb',
+            fromX: 10,
+            fromY: 10,
+            fromHeight: 128,
+            toX: 11,
+            toY: 10,
+            toHeight: 320,
+            footX: 10,
+            footY: 10,
+          },
+        }],
+      });
       onFrame!(1);
       inView = true;
       onFrame!(0.016);

@@ -313,6 +313,7 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       !ctx.isSphereInView(worldX, WILDLIFE_FRUSTUM_CENTER_Y, worldZ, WILDLIFE_FRUSTUM_RADIUS)
     ) {
       view.culled = true;
+      view.lodReady = false;
       continue;
     }
     view.culled = false;
@@ -405,8 +406,6 @@ function drawnPoseOf(id: number): MoverPose | null {
       serverGroundSampler(activeCtx),
       gait,
     );
-    // Lazy lookup advances posePhase without submitting a draw; force a full capture on reentry.
-    if (view.poseAvailable) view.lodReady = false;
   }
   if (!view.poseAvailable || view.drawnY === null) return null;
   return {
