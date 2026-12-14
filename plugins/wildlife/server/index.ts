@@ -31,6 +31,8 @@ import {
   stockReplayPopulation,
 } from './population.ts';
 import { closeFireBridge, loadFireBridge, registerWildlifeFuel } from './fire-bridge.ts';
+import { forgetPursuits } from './pursuit.ts';
+import { invalidateClearance } from './hull.ts';
 import { emitShoals } from './shoals.ts';
 import { setReplayPopulation, type ReplayPopulation } from './replay.ts';
 
@@ -79,6 +81,8 @@ function reactToTerrain(world: WorldApi, diff: readonly CellDiff[]): void {
   startleNear(sumX / diff.length, sumY / diff.length, FLEE_RADIUS_CELLS);
 
   markCensusCellsDirty(diff);
+  invalidateClearance(world);
+  forgetPursuits(world);
 
   despawnInvalidHabitat(world);
 }
@@ -133,6 +137,8 @@ export const plugin: TerracePlugin = {
 
   onWorldCreate(world: WorldApi): void {
     invalidateCensusIndex();
+    invalidateClearance(world);
+    forgetPursuits(world);
 
     loadFireBridge(world);
     registerWildlifeFuel({
@@ -172,6 +178,11 @@ export const plugin: TerracePlugin = {
 
   onTick(world: WorldApi, dt: number): void {
     simulate(world, dt);
+  },
+
+  onChunkUnlockedForToken(world): void {
+    invalidateClearance(world);
+    forgetPursuits(world);
   },
 
   onTerrainChanged(world: WorldApi, diff: readonly CellDiff[]): void {

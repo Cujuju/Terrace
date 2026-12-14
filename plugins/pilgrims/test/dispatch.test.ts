@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BAND_HEIGHT,
+  CHUNK_SIZE,
   NO_FRESHWATER,
   SEA_LEVEL,
   type FreshwaterMap,
@@ -8,7 +9,6 @@ import {
 import {
   PILGRIMAGE_ONSET_SECONDS,
   PILGRIM_DISPATCH_EXPANSION_POOL,
-  PILGRIM_DISPATCH_SEARCH_EXPANSIONS,
   Pilgrimage,
   type PilgrimWorld,
 } from '../server/pilgrimage.ts';
@@ -19,10 +19,9 @@ const COAST_CELLS = 2;
 const LAND_HEIGHT = SEA_LEVEL + 2 * BAND_HEIGHT;
 const SEA_HEIGHT = SEA_LEVEL - BAND_HEIGHT;
 
-/** Ticks one full-cap search takes, derived from the bounds under test. */
-const SLICES = Math.ceil(PILGRIM_DISPATCH_SEARCH_EXPANSIONS / PILGRIM_DISPATCH_EXPANSION_POOL);
-/** Guards a search that never settles from looping forever. */
-const MAX_TICKS = SLICES * 4;
+// Even a complete sweep of all four borders in every chunk must finish within this bound.
+const MAX_TICKS = 2 + Math.ceil(4 * CHUNK_SIZE * (WORLD_SIZE / CHUNK_SIZE) ** 2 / PILGRIM_DISPATCH_EXPANSION_POOL);
+const IDLE_TICKS = 10;
 
 /** A full-height sea strip: west of it never reaches the eastern viewpoint. */
 const MOAT_MIN_X = 394;
@@ -73,8 +72,7 @@ function moatWorld(): CountingWorld {
   return world;
 }
 
-/** Height reads in one tick. Every live expansion reads at least one height,
- * so a tick that spends a pool slice reads at least the pool. */
+/** Count actual work, including newly discovered chunks. */
 function readsDuringTick(
   sim: Pilgrimage,
   world: CountingWorld,
@@ -85,11 +83,15 @@ function readsDuringTick(
   world.reads = 0;
   world.freshwaterReads = 0;
   sim.advance(world, monsters, homes, dt);
+  // A normal expansion reads at most three heights on each of eight edges. Include the viewpoint and homes.
+  const READS_PER_EXPANSION = 3 * 8;
+  expect(world.reads).toBeLessThan(PILGRIM_DISPATCH_EXPANSION_POOL * READS_PER_EXPANSION + WORLD_SIZE);
   return world.reads;
 }
 
 function searched(reads: number): boolean {
-  return reads >= PILGRIM_DISPATCH_EXPANSION_POOL;
+  // Once drained, a single monster reads only its viewpoint ring and home.
+  return reads > CHUNK_SIZE * CHUNK_SIZE;
 }
 
 /** Search ticks before the first idle one. */
@@ -118,27 +120,32 @@ function settled(homes: readonly Home[] = HOMES, monsters: readonly Monster[] = 
   return { sim, world, firstReads, onsetFreshwaterReads };
 }
 
+function freshSearchTicks(): number {
+  const { sim, world } = settled(HARD_ONLY);
+  return 1 + searchTicksUntilIdle(sim, world, HARD_ONLY);
+}
+
 describe('pilgrim dispatch — per-tick bound', () => {
-  it('spreads a full-cap search over its slices, resuming each tick', () => {
+  it('resumes a disconnected search across bounded ticks and finishes', () => {
     const { sim, world, firstReads } = settled(HARD_ONLY);
-    expect(SLICES).toBeGreaterThan(1);
     expect(searched(firstReads)).toBe(true);
-    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(SLICES - 1);
+    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBeGreaterThan(0);
   });
 
-  it('does not repeat a full-cap search for identical input', () => {
+  it('does not repeat a drained search for identical input', () => {
     const { sim, world } = settled(HARD_ONLY);
     searchTicksUntilIdle(sim, world, HARD_ONLY);
-    for (let tick = 0; tick < SLICES; tick++) {
+    for (let tick = 0; tick < IDLE_TICKS; tick++) {
       expect(searched(readsDuringTick(sim, world, HARD_ONLY))).toBe(false);
     }
   });
 });
 
 describe('pilgrim dispatch — starvation', () => {
-  it('serves a later home once an earlier one exhausts its full search', () => {
+  it('serves a later home after the disconnected search drains', () => {
     const { sim, world } = settled();
-    for (let tick = 1; tick < SLICES - 1; tick++) readsDuringTick(sim, world);
+    const slices = freshSearchTicks();
+    for (let tick = 1; tick < slices - 1; tick++) readsDuringTick(sim, world);
     expect(dispatchedHomes(sim)).toEqual([]);
 
     readsDuringTick(sim, world);
@@ -151,33 +158,35 @@ describe('pilgrim dispatch — invalidation', () => {
   it('restarts a paused search whose home disappeared', () => {
     const { sim, world } = settled(HARD_ONLY);
     readsDuringTick(sim, world, []);
-    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(SLICES);
+    // Its first local trial runs again even though regional data can be reused.
+    expect(readsDuringTick(sim, world, HARD_ONLY)).toBeGreaterThan(PILGRIM_DISPATCH_EXPANSION_POOL);
+    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBeGreaterThan(0);
   });
 
   it('restarts a paused search when the freshwater identity changes', () => {
     const { sim, world } = settled(HARD_ONLY);
     world.map = { at: () => 'none' };
-    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(SLICES);
+    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(freshSearchTicks());
   });
 
   it('restarts a paused search after a terrain change', () => {
     const { sim, world } = settled(HARD_ONLY);
     sim.forgetRouteFailures();
-    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(SLICES);
+    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(freshSearchTicks());
   });
 
   it('searches a settled miss again when the freshwater identity changes', () => {
     const { sim, world } = settled(HARD_ONLY);
     searchTicksUntilIdle(sim, world, HARD_ONLY);
     world.map = { at: () => 'none' };
-    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(SLICES);
+    expect(searchTicksUntilIdle(sim, world, HARD_ONLY)).toBe(freshSearchTicks());
   });
 });
 
 describe('pilgrim dispatch — progress', () => {
   it('serves a later home when every tick invalidates the search', () => {
     const { sim, world } = settled();
-    for (let tick = 0; tick < SLICES; tick++) {
+    for (let tick = 0; tick < IDLE_TICKS; tick++) {
       sim.forgetRouteFailures();
       readsDuringTick(sim, world);
       expect(dispatchedHomes(sim)).toEqual([EASY_HOME]);
@@ -187,9 +196,11 @@ describe('pilgrim dispatch — progress', () => {
   it('resumes a paused search before an earlier monster starts one', () => {
     const { sim, world } = settled(HARD_ONLY, BOTH_MONSTERS);
     const homes = [HARD_HOME, EAST_HOME];
-    for (let tick = 1; tick < SLICES; tick++) readsDuringTick(sim, world, homes, TICK, BOTH_MONSTERS);
+    const slices = freshSearchTicks();
+    for (let tick = 1; tick < slices - 1; tick++) readsDuringTick(sim, world, homes, TICK, BOTH_MONSTERS);
     expect(dispatchedHomes(sim)).toEqual([]);
 
+    readsDuringTick(sim, world, homes, TICK, BOTH_MONSTERS);
     readsDuringTick(sim, world, homes, TICK, BOTH_MONSTERS);
     expect(dispatchedHomes(sim)).toEqual([EAST_HOME]);
   });

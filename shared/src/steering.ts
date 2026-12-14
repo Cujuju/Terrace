@@ -164,6 +164,10 @@ export interface FollowRouteOptions extends SteerOptions {
   readonly rejoinRadiusCells?: number;
   /** Additional room for the hull when shortcutting a bend. */
   readonly aimTerrain?: TerrainSampler;
+  /** After cell resync, let a climber take the next edge before walk-only steering. */
+  readonly climbNext?: () => boolean;
+  /** Hand invalid routes back to a caller with a resumable planner. */
+  readonly deferReplan?: boolean;
 }
 
 export interface FollowRouteResult {
@@ -185,7 +189,9 @@ export function followRoute(
       profile,
       mover,
       desired,
-      options.lookaheadCells,
+      options.maxTurnRadians === undefined
+        ? Math.min(options.lookaheadCells, Math.max(options.stepCells, Math.hypot(targetX - mover.x, targetY - mover.y)))
+        : options.lookaheadCells,
       options,
     );
     if (heading === null) return;
@@ -271,11 +277,18 @@ export function followRoute(
     return { progressed, arrived: true, replanned: false };
   }
 
+  if (options.climbNext?.()) return { progressed: true, arrived: false, replanned: false };
+
   let current = cellCentre(mover.route[mover.routeIndex]);
   let next = cellCentre(mover.route[mover.routeIndex + 1]);
   let replanned = false;
 
   if (!isRouteEdgeStillLegal(world, profile, current, next)) {
+    if (options.deferReplan) {
+      mover.route = null;
+      mover.routeIndex = 0;
+      return { progressed: false, arrived: false, replanned: false };
+    }
     const plan = findRoute(
       world,
       profile,

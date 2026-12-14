@@ -1,4 +1,4 @@
-import { nearestWithinReach } from '@terrace/shared';
+import { nearestWithinReach, type CellDiff } from '@terrace/shared';
 import type { TerracePlugin, WorldApi } from '../../../server/src/plugins/types.ts';
 import {
   PILGRIMS_ENTITIES_MESSAGE,
@@ -40,6 +40,12 @@ function sameKeySet(a: readonly number[], b: readonly number[]): boolean {
   const set = new Set(a);
   for (const key of b) if (!set.has(key)) return false;
   return true;
+}
+
+function invalidateRoutes(cells?: readonly CellDiff[]): void {
+  pilgrimage.forgetRouteFailures(cells);
+  wandering.forgetRouteFailures(cells);
+  settling.forgetRouteFailures(cells);
 }
 
 function simulate(world: WorldApi, dt: number): void {
@@ -128,9 +134,8 @@ export const plugin: TerracePlugin = {
     simulate(world, dt);
   },
 
-  onTerrainChanged(): void {
-    pilgrimage.forgetRouteFailures();
-  },
+  onTerrainChanged: (_world, cells) => invalidateRoutes(cells),
+  onChunkUnlockedForToken: () => invalidateRoutes(),
 
   onWorldEvent(_world: WorldApi, event: string, payload: unknown): void {
     if (event !== FIRE_IGNITED_EVENT_NAME) return;

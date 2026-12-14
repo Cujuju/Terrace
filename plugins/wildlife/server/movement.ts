@@ -4,19 +4,23 @@ import {
   CONTOUR_FALLBACK_LOOKAHEAD_DIVISOR as SHARED_CONTOUR_FALLBACK_LOOKAHEAD_DIVISOR,
   advanceClimb,
   cellsAcross,
+  canProceedAlong,
+  createRouteBudget,
+  type RouteBudget,
   limitTurn as sharedLimitTurn,
   normalizeAngle as sharedNormalizeAngle,
   steerAvoiding,
   steerWithShorteningProbe,
   turnToward as sharedTurnToward,
-  withoutSelf,
   type Occupant,
   advanceStillness,
 } from '@terrace/shared';
 import { drawnLengthWorldUnits, realLengthMetres, type WildlifeHabitatSpecies } from '../protocol.ts';
-import { type HabitatWorld, canTraverse, walkerProfileOf } from './census.ts';
+import { type HabitatWorld, walkerProfileOf } from './census.ts';
+import { pursuitAim } from './pursuit.ts';
+import { Neighbours } from './neighbours.ts';
 import { climbOnCourse } from './climbOnCourse.ts';
-import { erodedSamplerFor, isHullPoseValid } from './hull.ts';
+import { erodedSamplerFor, hullHalfBeamCellsOf, isHullPoseValid } from './hull.ts';
 import { type WildlifeEntity, despawnWithCredit, livingEntities } from './population.ts';
 import { randomSigned, rollEvent } from './rng.ts';
 import {
@@ -222,8 +226,19 @@ function steerThisTick(
       stepCells,
       occupants,
       selfRadiusCells: personalSpaceCellsOf(entity),
-      permits: (x, y, heading) =>
-        isHullPoseValid(world, eroded, entity.species, entity.size, x, y, heading, entity.id),
+      permits: (x, y, heading) => {
+        const fits = (px: number, py: number) =>
+          isHullPoseValid(world, eroded, entity.species, entity.size, px, py, heading, entity.id);
+        if (!fits(x, y)) return false;
+        if (eroded === world) return true;
+        // A long hull can clip the tip of a bank between the current pose and the far probe.
+        const beam = hullHalfBeamCellsOf(entity.species, entity.size, entity.id);
+        const samples = Math.ceil(Math.hypot(x - entity.x, y - entity.y) / beam);
+        for (let i = 1; i < samples; i++) {
+          if (!fits(entity.x + (x - entity.x) * i / samples, entity.y + (y - entity.y) * i / samples)) return false;
+        }
+        return true;
+      },
     },
   );
 }
@@ -248,6 +263,7 @@ export function advanceEntity(
   school?: SchoolSummary,
   occupants: readonly Occupant[] = [],
   pursuitTarget?: PursuitTarget,
+  pursuitBudget?: RouteBudget,
 ): EntityAdvance {
   advanceStillness(entity, dt);
 
@@ -269,10 +285,8 @@ export function advanceEntity(
   advanceIdleState(entity, dt);
   if (entity.idle) return 'alive';
 
-  const chase =
-    pursuitTarget === undefined
-      ? null
-      : bearingTo(entity, pursuitTarget.x, pursuitTarget.y);
+  const aim = pursuitTarget && pursuitAim(world, entity, pursuitTarget, pursuitBudget);
+  const chase = aim ? bearingTo(entity, aim.x, aim.y) : null;
 
   const noise =
     fleeing || chase !== null ? 0 : randomSigned(profile.turnNoiseRadiansPerSecond * dt);
@@ -298,40 +312,29 @@ export function advanceEntity(
   const eroded = erodedSamplerFor(world, entity.species, entity.size, entity.id);
   const wanted = fullHeading ?? steerThisTick(world, entity, desired, lookahead, stepCells, occupants);
 
-  if (wanted === null) {
-    return 'alive';
-  }
+  const steered = turnToward(entity.heading, wanted ?? desired, turnRate, dt);
+  const tryStep = (heading: number, distance: number): boolean => {
+    const x = entity.x + Math.cos(heading) * distance;
+    const y = entity.y + Math.sin(heading) * distance;
+    if (!isHullPoseValid(world, eroded, entity.species, entity.size, x, y, heading, entity.id) ||
+        !canProceedAlong(eroded, walkerProfileOf(entity.species, entity.size), entity.x, entity.y, x, y)) return false;
+    entity.heading = heading;
+    entity.x = x;
+    entity.y = y;
+    return true;
+  };
+  if (tryStep(steered, stepCells)) return 'alive';
 
-  let steered = turnToward(entity.heading, wanted, turnRate, dt);
+  // The fan can point farther round a bank than this body can turn in one tick.
+  const turn = turnRate * dt;
+  const left = normalizeAngle(entity.heading + turn);
+  const right = normalizeAngle(entity.heading - turn);
+  if (tryStep(left, stepCells) || tryStep(right, stepCells) || tryStep(entity.heading, stepCells)) return 'alive';
+  if (climbOut(world, entity, entity.heading, lookahead, stepCells)) return 'alive';
 
-  let nextX = entity.x + Math.cos(steered) * stepCells;
-  let nextY = entity.y + Math.sin(steered) * stepCells;
-
-  if (
-    !isHullPoseValid(world, eroded, entity.species, entity.size, nextX, nextY, steered, entity.id) ||
-    !canTraverse(world, entity.species, entity.x, entity.y, nextX, nextY, entity.size)
-  ) {
-    const retry = steerThisTick(world, entity, entity.heading, lookahead, stepCells, occupants);
-    if (retry === null) {
-      climbOut(world, entity, entity.heading, lookahead, stepCells);
-      return 'alive';
-    }
-
-    steered = turnToward(entity.heading, retry, turnRate, dt);
-    nextX = entity.x + Math.cos(steered) * stepCells;
-    nextY = entity.y + Math.sin(steered) * stepCells;
-    if (
-      !isHullPoseValid(world, eroded, entity.species, entity.size, nextX, nextY, steered, entity.id) ||
-      !canTraverse(world, entity.species, entity.x, entity.y, nextX, nextY, entity.size)
-    ) {
-      entity.heading = steered;
-      return 'alive';
-    }
-  }
-
-  entity.heading = steered;
-  entity.x = nextX;
-  entity.y = nextY;
+  if (eroded !== world && (tryStep(left, -stepCells) || tryStep(right, -stepCells))) return 'alive';
+  // Keep turning on the spot only if the entire body fits at the new angle.
+  if (!tryStep(left, 0) && !tryStep(right, 0)) tryStep(entity.heading, -stepCells);
   return 'alive';
 }
 
@@ -345,12 +348,16 @@ function climbOut(world: HabitatWorld, entity: WildlifeEntity, desired: number, 
   return false;
 }
 
+// At most two full wolf detection squares per tick, shared across the population.
+const PURSUIT_EXPANSIONS_PER_TICK = 2 * (profileOf('wolf').hunts!.pursuit!.detectRadiusCells ** 2);
+
 export function advanceMovement(world: HabitatWorld, dt: number): void {
   const population = livingEntities();
   const fallen: number[] = [];
   const schools = summarizeSchools(population);
-  const occupants = creatureOccupants(population);
+  const neighbours = new Neighbours(creatureOccupants(population), world.worldSize);
   const pursuits = resolvePursuits(population, dt);
+  const pursuitBudget = createRouteBudget(PURSUIT_EXPANSIONS_PER_TICK);
   for (let index = 0; index < population.length; index++) {
     const entity = population[index];
     const pursuit = pursuits.get(entity.id);
@@ -359,8 +366,10 @@ export function advanceMovement(world: HabitatWorld, dt: number): void {
       entity,
       dt,
       schools.get(entity.schoolId),
-      huntingOccupants(population, occupants, index, pursuit),
+      neighbours.around(index, speedOf(entity) * dt,
+        pursuit && population.findIndex((candidate) => candidate.id === pursuit.id)),
       pursuit,
+      pursuitBudget,
     );
     if (advance === 'fell') fallen.push(entity.id);
   }
@@ -385,18 +394,6 @@ export interface PursuitTarget {
   readonly id: number;
   readonly x: number;
   readonly y: number;
-}
-
-function huntingOccupants(
-  population: readonly WildlifeEntity[],
-  occupants: readonly Occupant[],
-  index: number,
-  pursuit: PursuitTarget | undefined,
-): readonly Occupant[] {
-  const others = withoutSelf(occupants, occupants[index]);
-  if (pursuit === undefined) return others;
-  const targetIndex = population.findIndex((candidate) => candidate.id === pursuit.id);
-  return targetIndex < 0 ? others : withoutSelf(others, occupants[targetIndex]);
 }
 
 function bearingTo(entity: WildlifeEntity, x: number, y: number): number {

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BAND_HEIGHT, SEA_LEVEL, type RouteBudget } from '@terrace/shared';
-import { PILGRIM_ROUTE_TRIAL_EXPANSIONS, type PilgrimWorld } from '../server/pilgrimage.ts';
+import { BAND_HEIGHT, canProceedAlong, SEA_LEVEL, type RouteBudget } from '@terrace/shared';
+import {
+  ARRIVAL_RADIUS_CELLS, PILGRIM_WALKER_PROFILE, PILGRIM_ROUTE_TRIAL_EXPANSIONS, PILGRIM_WALK_SPEED_CELLS_PER_SECOND, type PilgrimWorld,
+} from '../server/pilgrimage.ts';
 import {
   WANDERER_MIN_AGE_GENERATIONS,
   WANDER_DISPATCH_POOL,
@@ -176,17 +178,58 @@ describe('wanderer dispatch — stale queue entries', () => {
     expect([...tried, ...rest]).toEqual(senderXs(SENDERS).filter((x) => x !== late.x));
   });
 
-  it('routes each trial on the tick it runs: terrain opened mid-queue serves the untried homes', () => {
+  it('serves untried homes and pending detours when terrain opens mid-queue', () => {
     const { world, state } = moatWorld();
     const sim = new Wandering(undefined, ROLL_EVERY_EPOCH);
     const tried = homesOf(tick(sim, world, [...SENDERS, ISLAND]));
     expect(sim.populationCount()).toBe(0);
 
     state.moatOpen = true;
-    drain(sim, world, [...SENDERS, ISLAND]);
+    sim.forgetRouteFailures();
+    const rest = drain(sim, world, [...SENDERS, ISLAND]);
+    expect(homesOf(rest.flat())).toEqual(senderXs(SENDERS).filter((x) => !tried.includes(x)));
     const served = sim.routes().map((r) => r.homeX).sort((a, b) => a - b);
-    expect(served).toEqual(senderXs(SENDERS).filter((x) => !tried.includes(x)));
+    expect(served).toEqual(senderXs(SENDERS));
   });
+});
+
+it('visits and returns through a distant gap after a direct route floods', () => {
+  const sim = new Wandering(undefined, ROLL_EVERY_EPOCH);
+  const home = SENDERS[0];
+  const gapDistance = 160;
+  let flooded = false;
+  const world: PilgrimWorld = {
+    worldSize: WORLD_SIZE,
+    heightAt: (x, y) => flooded && x === MOAT_MIN_X && Math.abs(y - ROW_Y) <= gapDistance
+      ? SEA_HEIGHT : LAND_HEIGHT,
+  };
+  tick(sim, world, [home, ISLAND]);
+  flooded = true;
+  sim.forgetRouteFailures([{ x: MOAT_MIN_X, y: ROW_Y }]);
+  let visited = false;
+  let crossings = 0;
+  let last = sim.states()[0];
+  const journeySeconds = 500;
+  for (let i = 0; i < journeySeconds / TICK && sim.populationCount(); i++) {
+    sim.advance(world, [], TICK);
+    const next = sim.states()[0];
+    if (!next) break;
+    if (Math.floor(next.x) === MOAT_MIN_X || Math.floor(last.x) === MOAT_MIN_X) {
+      expect(canProceedAlong(world, PILGRIM_WALKER_PROFILE, last.x, last.y, next.x, next.y)).toBe(true);
+      if (Math.floor(last.x) !== MOAT_MIN_X) {
+        expect(Math.abs(Math.floor(next.y) - ROW_Y)).toBeGreaterThan(gapDistance);
+        crossings++;
+      }
+    }
+    if (next.x >= ISLAND.x - ARRIVAL_RADIUS_CELLS) visited = true;
+    last = next;
+  }
+  expect(visited).toBe(true);
+  expect(crossings).toBe(2);
+  expect(sim.populationCount()).toBe(0);
+  expect(Math.hypot(last.x - home.x - 0.5, last.y - home.y - 0.5)).toBeLessThanOrEqual(
+    ARRIVAL_RADIUS_CELLS + PILGRIM_WALK_SPEED_CELLS_PER_SECOND * TICK,
+  );
 });
 
 describe('wanderer dispatch — reset', () => {
