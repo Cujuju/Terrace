@@ -36,6 +36,7 @@ import {
 } from '../../../client/src/plugins/kit/climbRiser.ts';
 import { leapProgressOf, moverGaitOf, type MoverGait } from '../../../client/src/plugins/kit/moverGait.ts';
 import {
+  BIRD_FLIGHT_WORLD_Y,
   BODY_COLUMNS,
   WALKER_CLIMB_REACH_BY_SPECIES,
   creatureWorldY,
@@ -61,6 +62,11 @@ const LOD_DISTANCE_WORLD_UNITS = 120;
 const LOD_FULL_EVERY = 6;
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
+
+// Vertical-span sphere covers sea floor through bird cruise plus whale reach and one fast pan frame.
+const WILDLIFE_FRUSTUM_MARGIN_WORLD_UNITS = 12;
+const WILDLIFE_FRUSTUM_CENTER_Y = BIRD_FLIGHT_WORLD_Y / 2;
+const WILDLIFE_FRUSTUM_RADIUS = WILDLIFE_FRUSTUM_CENTER_Y + WILDLIFE_FRUSTUM_MARGIN_WORLD_UNITS;
 
 const TERRAIN_SUPPORT_MARGIN_CELLS = 1;
 const TERRAIN_REVISION_UNSET = -1;
@@ -112,10 +118,14 @@ interface CreatureView {
   terrainSizeClass: WildlifeSizeClass | null;
   terrainRev: number;
   terrainGroundY: number | null;
+  culled: boolean;
+  poseAvailable: boolean;
 }
 
 let models: WildlifeModels | null = null;
 let container: Group | null = null;
+let activeCtx: ClientPluginCtx | null = null;
+let lastSampled: ReadonlyMap<number, InterpolatedEntity> = NO_SAMPLE;
 const views = new Map<number, CreatureView>();
 const interpolator = new WildlifeInterpolator();
 
@@ -150,6 +160,8 @@ function reconcileViews(sampled: ReadonlyMap<number, InterpolatedEntity>): void 
       terrainSizeClass: null,
       terrainRev: TERRAIN_REVISION_UNSET,
       terrainGroundY: null,
+      culled: false,
+      poseAvailable: false,
     }),
     release: () => {},
   });
@@ -158,6 +170,119 @@ function reconcileViews(sampled: ReadonlyMap<number, InterpolatedEntity>): void 
 function forgetViews(): void {
   reconcileViews(NO_SAMPLE);
   interpolator.clear();
+  lastSampled = NO_SAMPLE;
+}
+
+function updateCreaturePose(
+  ctx: ClientPluginCtx,
+  id: number,
+  entity: InterpolatedEntity,
+  view: CreatureView,
+  sample: (cellX: number, cellY: number) => number | null,
+  gait: MoverGait,
+): boolean {
+  const sizeClass = sizeClassAt(entity.size);
+  const kind = placementKindOf(entity.species);
+  const swimProfile = swimProfileOf(entity.species, id);
+  let terrainY: number | null = null;
+  if (kind !== 'flyer') {
+    if (kind === 'walker' || swimProfile === null) {
+      const rev = creatureSupportRevision(ctx, entity.x, entity.y, TERRAIN_SUPPORT_MARGIN_CELLS);
+      if (
+        view.terrainGroundY !== null &&
+        view.terrainRev === rev &&
+        view.terrainX === entity.x &&
+        view.terrainYPos === entity.y
+      ) {
+        terrainY = view.terrainGroundY;
+      } else {
+        terrainY = walkerGroundY(sample, entity.x, entity.y, entity.species);
+        view.terrainX = entity.x;
+        view.terrainYPos = entity.y;
+        view.terrainHeading = entity.heading;
+        view.terrainSizeClass = sizeClass;
+        view.terrainRev = rev;
+        view.terrainGroundY = terrainY;
+      }
+    } else {
+      const scale = modelScaleFor(entity.species, sizeClass, id);
+      const reach =
+        Math.ceil(Math.max(cellsAcross(swimProfile.halfLength * scale), cellsAcross(swimProfile.halfWidth * scale))) +
+        TERRAIN_SUPPORT_MARGIN_CELLS;
+      const canCache = reach <= MAX_FOUR_CORNER_REACH_CELLS;
+      const rev = canCache
+        ? creatureSupportRevision(ctx, entity.x, entity.y, reach)
+        : TERRAIN_REVISION_UNSET;
+      if (
+        canCache &&
+        view.terrainGroundY !== null &&
+        view.terrainRev === rev &&
+        view.terrainX === entity.x &&
+        view.terrainYPos === entity.y &&
+        view.terrainHeading === entity.heading &&
+        view.terrainSizeClass === sizeClass
+      ) {
+        terrainY = view.terrainGroundY;
+      } else {
+        terrainY = swimmerSeabedY(
+          sample,
+          entity.x,
+          entity.y,
+          entity.heading,
+          swimProfile,
+          scale,
+        );
+        view.terrainX = entity.x;
+        view.terrainYPos = entity.y;
+        view.terrainHeading = entity.heading;
+        view.terrainSizeClass = sizeClass;
+        view.terrainRev = rev;
+        view.terrainGroundY = terrainY;
+      }
+    }
+  }
+  if (kind !== 'flyer' && terrainY === null) return false;
+  // The full path spends the whole hold interval at once: smoothers get the elapsed
+  // time and the stride integral the travel since the last full update.
+  const sinceFull = view.sinceFullSeconds;
+  const previousDrawnY = view.drawnY;
+  const drawnY =
+    kind === 'walker' || entity.climbHeight !== null
+      // Continuous climb progress joins drawn support at both ends.
+      ? followClimbGroundY(view.climbGround, ctx, entity, previousDrawnY, terrainY!, sinceFull)
+      : creatureWorldY(entity.species, terrainY, sizeClass, id, previousDrawnY, sinceFull);
+  if (drawnY === null) return false;
+  view.sinceFullSeconds = 0;
+  const modelScale = modelScaleFor(entity.species, sizeClass, id);
+  const climbReach = WALKER_CLIMB_REACH_BY_SPECIES[entity.species];
+  advanceClimbRiserShift(view.riserShift, ctx, entity, drawnY, sinceFull,
+    climbReach === null ? undefined : cellsAcross(climbReach * modelScale));
+  const drawnX = serverWorldPosition(entity.x + view.riserShift.x);
+  const drawnZ = serverWorldPosition(entity.y + view.riserShift.y);
+  if (kind === 'walker' && previousDrawnY !== null) {
+    view.phase += walkerStrideRadians(
+      entity.species,
+      Math.hypot(drawnX - view.lastFullX, drawnY - previousDrawnY, drawnZ - view.lastFullZ),
+    );
+  }
+  if (kind === 'swimmer' && previousDrawnY !== null) {
+    view.phase += escapeStrokeRadians(
+      entity.species, Math.hypot(drawnX - view.lastFullX, drawnZ - view.lastFullZ),
+      sinceFull,
+    );
+  }
+  // A leap poses by its progress; every other gait by its stride phase.
+  const leap = gait === 'fall' ? null : leapProgressOf(entity);
+  view.posePhase = leap === null ? view.phase : leap * TWO_PI;
+  view.drawnY = drawnY;
+  view.drawnX = drawnX;
+  view.drawnZ = drawnZ;
+  view.lastFullX = drawnX;
+  view.lastFullZ = drawnZ;
+  const column = BODY_COLUMNS[entity.species];
+  view.drawnBodyBottomY = drawnY + column.bellyY * modelScale;
+  view.drawnBodyHeight = (column.crownY - column.bellyY) * modelScale;
+  return true;
 }
 
 function renderFrame(ctx: ClientPluginCtx, dt: number): void {
@@ -168,6 +293,7 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
   interpolator.advance(dt);
 
   const sampled = interpolator.sample();
+  lastSampled = sampled;
   reconcileViews(sampled);
 
   models.beginFrame(animationSeconds);
@@ -180,6 +306,18 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     if (view === undefined) continue;
     view.sinceFullSeconds += dt;
 
+    const worldX = serverWorldPosition(entity.x);
+    const worldZ = serverWorldPosition(entity.y);
+    if (
+      ctx.isSphereInView !== undefined &&
+      !ctx.isSphereInView(worldX, WILDLIFE_FRUSTUM_CENTER_Y, worldZ, WILDLIFE_FRUSTUM_RADIUS)
+    ) {
+      view.culled = true;
+      view.lodReady = false;
+      continue;
+    }
+    view.culled = false;
+
     const gait = moverGaitOf(
       entity.climbHeight,
       entity.falling,
@@ -188,8 +326,8 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     );
     // Hold path needs an already-placed pose to freeze (first sight always full).
     const heldY = view.drawnY;
-    const dx = serverWorldPosition(entity.x) - camera.x;
-    const dz = serverWorldPosition(entity.y) - camera.z;
+    const dx = worldX - camera.x;
+    const dz = worldZ - camera.z;
     // Unplaced creature counts as level with the camera; it takes the full path anyway.
     const dy = (heldY ?? camera.y) - camera.y;
     // Hold: frozen phase and gait address the slot the last full update captured, whose
@@ -200,7 +338,7 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       dx * dx + dy * dy + dz * dz <
         LOD_DISTANCE_WORLD_UNITS * LOD_DISTANCE_WORLD_UNITS ||
       (frameIndex + id) % LOD_FULL_EVERY === 0;
-    if (!full && heldY !== null) {
+    if (!full && heldY !== null && view.poseAvailable) {
       // Body column fields follow the frozen drawnY, so they match the held draw; a
       // size-class change lands on the next full frame.
       view.drawnX = serverWorldPosition(entity.x + view.riserShift.x);
@@ -219,118 +357,22 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
       );
       continue;
     }
-    const sizeClass = sizeClassAt(entity.size);
-    const kind = placementKindOf(entity.species);
-    const swimProfile = swimProfileOf(entity.species, id);
-    let terrainY: number | null = null;
-    if (kind !== 'flyer') {
-      if (kind === 'walker' || swimProfile === null) {
-        const rev = creatureSupportRevision(ctx, entity.x, entity.y, TERRAIN_SUPPORT_MARGIN_CELLS);
-        if (
-          view.terrainGroundY !== null &&
-          view.terrainRev === rev &&
-          view.terrainX === entity.x &&
-          view.terrainYPos === entity.y
-        ) {
-          terrainY = view.terrainGroundY;
-        } else {
-          terrainY = walkerGroundY(sample, entity.x, entity.y, entity.species);
-          view.terrainX = entity.x;
-          view.terrainYPos = entity.y;
-          view.terrainHeading = entity.heading;
-          view.terrainSizeClass = sizeClass;
-          view.terrainRev = rev;
-          view.terrainGroundY = terrainY;
-        }
-      } else {
-        const scale = modelScaleFor(entity.species, sizeClass, id);
-        const reach =
-          Math.ceil(Math.max(cellsAcross(swimProfile.halfLength * scale), cellsAcross(swimProfile.halfWidth * scale))) +
-          TERRAIN_SUPPORT_MARGIN_CELLS;
-        const canCache = reach <= MAX_FOUR_CORNER_REACH_CELLS;
-        const rev = canCache
-          ? creatureSupportRevision(ctx, entity.x, entity.y, reach)
-          : TERRAIN_REVISION_UNSET;
-        if (
-          canCache &&
-          view.terrainGroundY !== null &&
-          view.terrainRev === rev &&
-          view.terrainX === entity.x &&
-          view.terrainYPos === entity.y &&
-          view.terrainHeading === entity.heading &&
-          view.terrainSizeClass === sizeClass
-        ) {
-          terrainY = view.terrainGroundY;
-        } else {
-          terrainY = swimmerSeabedY(
-            sample,
-            entity.x,
-            entity.y,
-            entity.heading,
-            swimProfile,
-            scale,
-          );
-          view.terrainX = entity.x;
-          view.terrainYPos = entity.y;
-          view.terrainHeading = entity.heading;
-          view.terrainSizeClass = sizeClass;
-          view.terrainRev = rev;
-          view.terrainGroundY = terrainY;
-        }
-      }
+    if (!updateCreaturePose(ctx, id, entity, view, sample, gait)) {
+      view.poseAvailable = false;
+      continue;
     }
-    if (kind !== 'flyer' && terrainY === null) continue;
-    // The full path spends the whole hold interval at once: smoothers get the elapsed
-    // time and the stride integral the travel since the last full update.
-    const sinceFull = view.sinceFullSeconds;
-    const previousDrawnY = view.drawnY;
-    const drawnY =
-      kind === 'walker' || entity.climbHeight !== null
-        // Continuous climb progress joins drawn support at both ends.
-        ? followClimbGroundY(view.climbGround, ctx, entity, previousDrawnY, terrainY!, sinceFull)
-        : creatureWorldY(entity.species, terrainY, sizeClass, id, previousDrawnY, sinceFull);
-    if (drawnY === null) continue;
+    view.poseAvailable = true;
     // Progress is recorded only past the last bail, so a frame that draws nothing
     // neither consumes the hold interval nor claims a gait it never captured.
     view.lodGait = gait;
-    view.sinceFullSeconds = 0;
-    const modelScale = modelScaleFor(entity.species, sizeClass, id);
-    const climbReach = WALKER_CLIMB_REACH_BY_SPECIES[entity.species];
-    advanceClimbRiserShift(view.riserShift, ctx, entity, drawnY, sinceFull,
-      climbReach === null ? undefined : cellsAcross(climbReach * modelScale));
-    const drawnX = serverWorldPosition(entity.x + view.riserShift.x);
-    const drawnZ = serverWorldPosition(entity.y + view.riserShift.y);
-    if (kind === 'walker' && previousDrawnY !== null) {
-      view.phase += walkerStrideRadians(
-        entity.species,
-        Math.hypot(drawnX - view.lastFullX, drawnY - previousDrawnY, drawnZ - view.lastFullZ),
-      );
-    }
-    if (kind === 'swimmer' && previousDrawnY !== null) {
-      view.phase += escapeStrokeRadians(
-        entity.species, Math.hypot(drawnX - view.lastFullX, drawnZ - view.lastFullZ),
-        sinceFull,
-      );
-    }
-    // A leap poses by its progress; every other gait by its stride phase.
-    const leap = gait === 'fall' ? null : leapProgressOf(entity);
-    view.posePhase = leap === null ? view.phase : leap * TWO_PI;
-    view.drawnY = drawnY;
-    view.drawnX = drawnX;
-    view.drawnZ = drawnZ;
-    view.lastFullX = drawnX;
-    view.lastFullZ = drawnZ;
-    const column = BODY_COLUMNS[entity.species];
-    view.drawnBodyBottomY = drawnY + column.bellyY * modelScale;
-    view.drawnBodyHeight = (column.crownY - column.bellyY) * modelScale;
     models.draw(
       entity.species,
-      sizeClass,
+      sizeClassAt(entity.size),
       id,
       view.posePhase,
       gait,
       view.drawnX,
-      drawnY,
+      view.drawnY!,
       view.drawnZ,
       -entity.heading,
     );
@@ -342,7 +384,30 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
 
 function drawnPoseOf(id: number): MoverPose | null {
   const view = views.get(id);
-  if (view === undefined || view.drawnY === null) return null;
+  if (view === undefined) return null;
+  if (view.culled) {
+    view.culled = false;
+    const entity = lastSampled.get(id);
+    if (entity === undefined || activeCtx === null) {
+      view.poseAvailable = false;
+      return null;
+    }
+    const gait = moverGaitOf(
+      entity.climbHeight,
+      entity.falling,
+      moverStanceFromWire(entity.stance),
+      entity.climbPath,
+    );
+    view.poseAvailable = updateCreaturePose(
+      activeCtx,
+      id,
+      entity,
+      view,
+      serverGroundSampler(activeCtx),
+      gait,
+    );
+  }
+  if (!view.poseAvailable || view.drawnY === null) return null;
   return {
     x: view.drawnX,
     y: view.drawnY,
@@ -379,6 +444,7 @@ export const clientPlugin: TerraceClientPlugin = {
 
   attach(ctx: ClientPluginCtx): void {
     if (ctx.signal.aborted) return;
+    activeCtx = ctx;
     for (const { spec, assets } of pendingAssets) {
       const prepared = assets.take(ctx.signal);
       if (prepared !== undefined) installPreparedSpecies(spec.species, prepared);
@@ -394,6 +460,7 @@ export const clientPlugin: TerraceClientPlugin = {
 
     container = new Group();
     container.name = 'wildlife:creatures';
+    container.matrixAutoUpdate = false;
     for (const object of models.objects) container.add(object);
     ctx.layer.add(container);
     unmarkPickable = ctx.markPickable(container);
@@ -428,6 +495,7 @@ export const clientPlugin: TerraceClientPlugin = {
 
     models?.dispose();
     models = null;
+    activeCtx = null;
     disposeSpeciesAssets();
     animationSeconds = 0;
     frameIndex = 0;

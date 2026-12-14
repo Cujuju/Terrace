@@ -172,7 +172,7 @@ viewport.setGroundHeightSampler((worldX, worldZ) => {
   return world.drawnGroundYAt(cell.x, cell.y);
 });
 const cameraBindings = replay ? null : bindCameraControls(canvas, viewport.controls, () => cameraGesture.wheelMoved());
-if (!replay) bindKeyCamera(viewport.controls, (handler) => viewport.onFrame(handler, 'pose'));
+if (!replay) bindKeyCamera(viewport.controls, (handler) => viewport.onFrame(handler, 'camera'));
 const cameraGesture = createCameraGestureLock(canvas, viewport.controls, () =>
   cameraBindings?.pointerLocked() ?? false,
 );

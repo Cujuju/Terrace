@@ -166,6 +166,7 @@ export function buildAudioGraph(viewport: Viewport): AudioGraph | null {
 
   const positionalRoot = new Group();
   positionalRoot.name = POSITIONAL_VOICE_GROUP_NAME;
+  positionalRoot.matrixAutoUpdate = false;
   viewport.scene.add(positionalRoot);
 
   return { context, listener, master, limiter, buses, positionalRoot };

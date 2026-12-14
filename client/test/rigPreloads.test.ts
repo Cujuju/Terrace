@@ -1,11 +1,16 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { RigAsset } from '../src/render/rigAsset.ts';
-import type { ClientPluginCtx } from '../src/plugins/types.ts';
+import type { ClientPluginCtx, MoverPose } from '../src/plugins/types.ts';
+import { serverWorldPosition } from '../src/plugins/kit/groundFollow.ts';
 import { clearSaucerAssets, createSaucerModels, disposeSaucerAssets, installSaucerForMount, preloadSaucerModels } from '../../plugins/saucers/client/models.ts';
 import { preloadBoatModels } from '../../plugins/boats/client/models.ts';
+import { DEFAULT_SIZE_CLASS_INDEX, WILDLIFE_ENTITIES_MESSAGE } from '../../plugins/wildlife/protocol.ts';
 
-const wildlife = vi.hoisted(() => ({ installed: new Map<string, RigAsset>() }));
+const wildlife = vi.hoisted(() => ({
+  installed: new Map<string, RigAsset>(),
+  draw: vi.fn(),
+}));
 vi.mock('../../plugins/wildlife/client/species/assetSpecies.ts', async (original) => ({
   ...await original<typeof import('../../plugins/wildlife/client/species/assetSpecies.ts')>(),
   prepareSpeciesAsset(_spec: unknown, asset: RigAsset) {
@@ -15,7 +20,11 @@ vi.mock('../../plugins/wildlife/client/species/assetSpecies.ts', async (original
   disposeSpeciesAssets() { for (const asset of wildlife.installed.values()) asset.dispose(); wildlife.installed.clear(); },
 }));
 vi.mock('../../plugins/wildlife/client/models.ts', () => ({ createWildlifeModels: () => ({
-  objects: Array.from({ length: 15 }, () => new Group()), dispose() {},
+  objects: Array.from({ length: 15 }, () => new Group()),
+  beginFrame() {},
+  draw: (...args: unknown[]) => wildlife.draw(...args),
+  endFrame() {},
+  dispose() {},
 }) }));
 const { clientPlugin: wildlifePlugin } = await import('../../plugins/wildlife/client/index.ts');
 
@@ -92,4 +101,95 @@ it('a completed boat preload is released when its mount is canceled before attac
   expect(boat.dispose).not.toHaveBeenCalled();
   mount.abort();
   expect(boat.dispose).toHaveBeenCalledTimes(1);
+});
+
+it('updates wildlife moverPose on demand while culled without submitting culled draws', () => {
+  wildlife.draw.mockClear();
+  let inView = true;
+  let ground: number | null = 2;
+  let onEntities: ((payload: unknown) => void) | null = null;
+  let onFrame: ((dt: number) => void) | null = null;
+  let lookupMover: ((id: number) => MoverPose | null) | null = null;
+  const ctx = {
+    signal: new AbortController().signal,
+    layer: new Group(),
+    drawnGroundYAt: () => ground,
+    terrainRevisionAt: () => 1,
+    // Place camera well beyond wildlife LOD threshold so reentry would hold if lodReady stayed true.
+    cameraPosition: () => new Vector3(500, 20, 500),
+    isSphereInView: () => inView,
+    markPickable: () => () => {},
+    publishMovers: (lookup: (id: number) => MoverPose | null) => {
+      lookupMover = lookup;
+      return () => {};
+    },
+    onMessage: (type: string, handler: (payload: unknown) => void) => {
+      if (type === WILDLIFE_ENTITIES_MESSAGE) onEntities = handler;
+      return () => {};
+    },
+    onFrame: (handler: (dt: number) => void) => {
+      onFrame = handler;
+      return () => {};
+    },
+    onWorldReset: () => () => {},
+  } as unknown as ClientPluginCtx;
+
+  wildlifePlugin.attach(ctx);
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 10, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+  expect(lookupMover!(11)?.x).toBeCloseTo(serverWorldPosition(10), 5);
+  expect(wildlife.draw).toHaveBeenCalledTimes(1);
+
+  inView = false;
+  wildlife.draw.mockClear();
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 22, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+
+  const pose = lookupMover!(11);
+  expect(pose).not.toBeNull();
+  expect(pose!.x).toBeCloseTo(serverWorldPosition(22), 5);
+  expect(wildlife.draw).not.toHaveBeenCalled();
+
+  // Reentering view far from the camera after a lazy lookup forces a full (non-hold) draw.
+  inView = true;
+  onFrame!(0.016);
+  expect(wildlife.draw).toHaveBeenCalledTimes(1);
+  expect(wildlife.draw.mock.calls[0]?.[9]).toBeUndefined();
+
+  // Culled creature moving onto unsupported terrain returns null to every caller that frame.
+  inView = false;
+  ground = null;
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 30, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+  expect(lookupMover!(11)).toBeNull();
+  expect(lookupMover!(11)).toBeNull();
+
+  // Reentering view at LOD distance while ground is still missing must not take the hold path.
+  inView = true;
+  wildlife.draw.mockClear();
+  onFrame!(0.016);
+  expect(wildlife.draw).not.toHaveBeenCalled();
+  expect(lookupMover!(11)).toBeNull();
+
+  // Without any lazy lookup while culled, reentry onto missing ground still skips the hold path.
+  ground = 2;
+  onFrame!(0.016);
+  expect(wildlife.draw).toHaveBeenCalledTimes(1);
+  inView = false;
+  ground = null;
+  onEntities!({
+    entities: [{ id: 11, species: 'ibex', x: 34, y: 12, heading: 0, size: DEFAULT_SIZE_CLASS_INDEX }],
+  });
+  onFrame!(1);
+  inView = true;
+  wildlife.draw.mockClear();
+  onFrame!(0.016);
+  expect(wildlife.draw).not.toHaveBeenCalled();
+  expect(lookupMover!(11)).toBeNull();
 });

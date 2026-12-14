@@ -157,6 +157,8 @@ export function createStumpModels(): StumpModels {
   const coreMaterial = sharedMaterial;
   const bark = new InstancedMesh(built.bark, barkMaterial, FLORA_STUMP_CAP);
   const core = new InstancedMesh(built.core, coreMaterial, FLORA_STUMP_CAP);
+  bark.matrixAutoUpdate = false;
+  core.matrixAutoUpdate = false;
   bark.name = 'flora:stump-bark';
   core.name = 'flora:stump-core';
   setInstanceCount(bark, 0);
@@ -164,6 +166,7 @@ export function createStumpModels(): StumpModels {
 
   const root = new Group();
   root.name = 'flora:stumps';
+  root.matrixAutoUpdate = false;
   root.add(bark);
   root.add(core);
 

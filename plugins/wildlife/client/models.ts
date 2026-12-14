@@ -71,7 +71,7 @@ const POSE_SLOTS_PER_HERD = 32;
 
 interface SpeciesDrawable {
   readonly herd: RigHerd;
-  animate(seconds: number, phase: number, gait: MoverGait): void;
+  readonly slotGait: Uint8Array;
 }
 
 export interface WildlifeModels {
@@ -168,31 +168,38 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     rig: SpeciesRig,
     posesByGait: boolean = false,
     staticGaits: readonly MoverGait[] = [],
-  ): { herd: RigHerd; joints: Readonly<Record<string, Bone>>; rigRoot: Bone } {
+    onPose?: (slot: number, gait: MoverGait, joints: Readonly<Record<string, Bone>>, rigRoot: Bone) => void,
+  ): { herd: RigHerd; joints: Readonly<Record<string, Bone>>; rigRoot: Bone; slotGait: Uint8Array } {
     // Without per-gait variants every gait shares one band, so a static gait would freeze the rest.
     if (staticGaits.length > 0 && !posesByGait) {
       throw new Error('createWildlifeModels: staticGaits needs posesByGait');
     }
+    const poseVariants = posesByGait ? MOVER_GAITS.length : 1;
+    const slotGait = new Uint8Array(POSE_SLOTS_PER_HERD * poseVariants);
+    let joints!: Readonly<Record<string, Bone>>;
+    let rigRoot!: Bone;
     const herd = createRigHerd(rig.blueprint, {
       capacity: instanceCapacity,
       poseSlots: POSE_SLOTS_PER_HERD,
-      poseVariants: posesByGait ? MOVER_GAITS.length : 1,
+      poseVariants,
       staticPoseVariants: staticGaits.map(moverGaitIndex),
       // animate reaches only the named joints; body tilt only the root.
       drivenJoints: [rig.rootJoint, ...Object.values(rig.jointIndices)],
+      poseSlot: onPose === undefined ? undefined : (slot) => onPose(slot, MOVER_GAITS[slotGait[slot]!]!, joints, rigRoot),
     });
     speciesRigs.push(rig);
     herds.push(herd);
-    const joints: Record<string, Bone> = {};
+    const jointMap: Record<string, Bone> = {};
     for (const [name, index] of Object.entries(rig.jointIndices)) {
-      joints[name] = herd.joints[index]!;
+      jointMap[name] = herd.joints[index]!;
     }
-    return { herd, joints, rigRoot: herd.joints[rig.rootJoint]! };
+    joints = jointMap;
+    rigRoot = herd.joints[rig.rootJoint]!;
+    return { herd, joints, rigRoot, slotGait };
   }
 
   function drawInto(
     drawable: SpeciesDrawable,
-    seconds: number,
     phase: number,
     gait: MoverGait,
     x: number,
@@ -203,14 +210,12 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     holdPose: boolean,
   ): void {
     const herd = drawable.herd;
-    const slot = herd.poseSlotOf(phase, moverGaitIndex(gait));
-    // Hold: placement refreshes but the pose stays on the last captured slot, which
-    // the same phase and gait address, palette included. Skips animation, bone
-    // matrices and palette upload.
-    if (!holdPose && herd.needsPose(slot)) {
-      drawable.animate(seconds, herd.poseSlotPhase(slot), gait);
-      herd.capturePose(slot);
-    }
+    const gaitIndex = moverGaitIndex(gait);
+    const slot = herd.poseSlotOf(phase, gaitIndex);
+    drawable.slotGait[slot] = gaitIndex;
+    // Hold: placement refreshes while the pose stays on the last captured slot.
+    // Non-held slots defer animation and bone capture until draw, skipping off-screen herds.
+    if (!holdPose) herd.requestPose(slot);
     herd.place(slot, x, y, z, yaw, scale);
   }
 
@@ -220,14 +225,12 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     const authored = build(speciesPool);
     const posesByGait = authored.posesByGait === true;
     const rig = bakeSpecies(authored);
-    const { herd, joints, rigRoot } = herdFor(rig, posesByGait, authored.staticGaits);
-    return {
-      herd,
-      animate(seconds, phase, gait) {
-        authored.animate(joints, seconds, phase, gait);
-        applyMoverBodyTilt(rigRoot, gait, seconds, phase, authored.ownsClimbPitch === true);
-      },
-    };
+    const { herd, slotGait } = herdFor(rig, posesByGait, authored.staticGaits, (slot, gait, joints, rigRoot) => {
+      const slotPhase = herd.poseSlotPhase(slot);
+      authored.animate(joints, animationSeconds, slotPhase, gait);
+      applyMoverBodyTilt(rigRoot, gait, animationSeconds, slotPhase, authored.ownsClimbPitch === true);
+    });
+    return { herd, slotGait };
   }
 
   const birdRig = (() => {
@@ -268,19 +271,13 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
   const deepseaDrawable = speciesDrawable(buildDeepsea);
 
   const birdDrawable = ((): SpeciesDrawable => {
-    const { herd, joints } = herdFor(birdRig);
-    const rig = joints.rig!;
-    const leftWing = joints.leftWing!;
-    const rightWing = joints.rightWing!;
-    return {
-      herd,
-      animate(seconds, phase) {
-        const swing = Math.sin(seconds * BIRD_WING_FLAP_HZ * TWO_PI + phase);
-        leftWing.rotation.x = -swing * BIRD_WING_FLAP_RADIANS;
-        rightWing.rotation.x = swing * BIRD_WING_FLAP_RADIANS;
-        rig.position.y = swing * BIRD_BODY_BOB;
-      },
-    };
+    const { herd, slotGait } = herdFor(birdRig, false, [], (slot, _gait, joints) => {
+      const swing = Math.sin(animationSeconds * BIRD_WING_FLAP_HZ * TWO_PI + herd.poseSlotPhase(slot));
+      joints.leftWing!.rotation.x = -swing * BIRD_WING_FLAP_RADIANS;
+      joints.rightWing!.rotation.x = swing * BIRD_WING_FLAP_RADIANS;
+      joints.rig!.position.y = swing * BIRD_BODY_BOB;
+    });
+    return { herd, slotGait };
   })();
 
   function drawableOf(species: WildlifeSpecies, variantSeed: number): SpeciesDrawable {
@@ -326,7 +323,6 @@ export function createWildlifeModels(instanceCapacity: number): WildlifeModels {
     draw(species, sizeClass, variantSeed, phase, gait, x, y, z, yaw, holdPose) {
       drawInto(
         drawableOf(species, variantSeed),
-        animationSeconds,
         phase,
         gait,
         x,

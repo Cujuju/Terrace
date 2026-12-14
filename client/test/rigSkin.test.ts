@@ -10,7 +10,7 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
-import { bakeRig, instantiateRig } from '../src/render/rigSkin.ts';
+import { VisibleOnlyGroup, bakeRig, instantiateRig } from '../src/render/rigSkin.ts';
 
 const POSITION_EPSILON = 1e-5;
 
@@ -244,5 +244,24 @@ describe('bakeRig', () => {
     const authored = authorRig();
     const blueprint = bakeRig(authored.root);
     expect(() => blueprint.jointIndex(new Group())).toThrow(/not part of the baked rig/);
+  });
+});
+
+describe('VisibleOnlyGroup', () => {
+  it('skips child world-matrix updates while hidden and updates them once shown', () => {
+    const group = new VisibleOnlyGroup();
+    const child = new Group();
+    group.add(child);
+    group.visible = false;
+    child.position.set(5, 6, 7);
+
+    group.updateMatrixWorld(true);
+    expect(child.matrixWorld.elements[12]).toBe(0);
+
+    group.visible = true;
+    group.updateMatrixWorld(true);
+    expect(child.matrixWorld.elements[12]).toBe(5);
+    expect(child.matrixWorld.elements[13]).toBe(6);
+    expect(child.matrixWorld.elements[14]).toBe(7);
   });
 });

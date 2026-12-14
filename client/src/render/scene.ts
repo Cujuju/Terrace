@@ -67,7 +67,7 @@ export interface SkyLightingRig {
   readonly ambient: AmbientLight;
 }
 
-const FRAME_PHASES = ['pose', 'draw', 'beforeRender'] as const;
+const FRAME_PHASES = ['camera', 'pose', 'draw', 'beforeRender'] as const;
 export type FramePhase = (typeof FRAME_PHASES)[number];
 
 export interface Viewport {
@@ -217,6 +217,7 @@ export async function createViewport(
   };
 
   const frameCallbacks: Record<FramePhase, Set<(dt: number) => void>> = {
+    camera: new Set(),
     pose: new Set(),
     draw: new Set(),
     beforeRender: new Set(),
@@ -248,13 +249,14 @@ export async function createViewport(
     const dt = options.replay?.beginFrame() ??
       (firstFrame ? 0 : Math.min((nowMs - lastFrameMs) / MS_PER_S, FRAME_DELTA_CAP_S));
     lastFrameMs = nowMs;
-    for (const phase of FRAME_PHASES) {
-      for (const cb of frameCallbacks[phase]) runFrameCallback(cb, dt);
-    }
+    for (const cb of frameCallbacks.camera) runFrameCallback(cb, dt);
     controls.update();
     if (groundHeightSampler !== null) {
       applyGroundClearance(camera.position, groundHeightSampler);
     }
+    for (const cb of frameCallbacks.pose) runFrameCallback(cb, dt);
+    for (const cb of frameCallbacks.draw) runFrameCallback(cb, dt);
+    for (const cb of frameCallbacks.beforeRender) runFrameCallback(cb, dt);
     skyEnvironment.flush(visualReplay?.milliseconds ?? nowMs);
     const renderStartMs = performance.now();
     renderer.render(scene, camera);

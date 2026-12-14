@@ -102,7 +102,9 @@ export function createCropModels(): CropModels {
 
   const root = new Group();
   root.name = 'flora:crops';
+  root.matrixAutoUpdate = false;
   for (const mesh of meshes) {
+    mesh.matrixAutoUpdate = false;
     setInstanceCount(mesh, 0);
     root.add(mesh);
   }
