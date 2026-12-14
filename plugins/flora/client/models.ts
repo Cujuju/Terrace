@@ -161,7 +161,9 @@ export function createFloraModels(): FloraModels {
 
   const root = new Group();
   root.name = 'flora:trees';
+  root.matrixAutoUpdate = false;
   for (const mesh of meshes) {
+    mesh.matrixAutoUpdate = false;
     setInstanceCount(mesh, 0);
     root.add(mesh);
   }

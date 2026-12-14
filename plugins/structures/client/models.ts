@@ -1848,6 +1848,7 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
   const materials: Material[] = [];
   const root = new Group();
   root.name = 'structures:buildings';
+  root.matrixAutoUpdate = false;
   const instanceCells = new Map<InstancedMesh, Array<{ x: number; y: number }>>();
 
   const kindSlots = kindParts.map(() => new BuildingSlots());
@@ -1856,6 +1857,7 @@ export function createStructureModels(kit?: BuildingAssetKit): StructureModels {
       geometries.push(part.geometry);
       materials.push(part.material);
       const mesh = new InstancedMesh(part.geometry, part.material, STRUCTURES_CAP * part.localMatrices.length);
+      mesh.matrixAutoUpdate = false;
       prepareBuildingMesh(mesh, !UNTINTED_BUILDINGS.has(buildingIdOf(kind)));
       mesh.name = `structures:${buildingIdOf(kind)}:part${String(partIndex)}`;
       setInstanceCount(mesh, 0);

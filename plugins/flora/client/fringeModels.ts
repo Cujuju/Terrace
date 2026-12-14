@@ -233,6 +233,7 @@ export function createFringeModels(): FringeModels {
 
   const root = new Group();
   root.name = 'flora:fringe';
+  root.matrixAutoUpdate = false;
 
   for (const species of SPECIES) {
     const shape = SHAPES[species];
@@ -248,6 +249,8 @@ export function createFringeModels(): FringeModels {
     const tipMaterial = baseMaterial;
     const base = new InstancedMesh(built.base, baseMaterial, capacity);
     const tip = new InstancedMesh(built.tip, tipMaterial, capacity);
+    base.matrixAutoUpdate = false;
+    tip.matrixAutoUpdate = false;
     base.name = `flora:fringe-${species}-base`;
     tip.name = `flora:fringe-${species}-tip`;
 

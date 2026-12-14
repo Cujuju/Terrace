@@ -36,6 +36,7 @@ import {
 } from '../../../client/src/plugins/kit/climbRiser.ts';
 import { leapProgressOf, moverGaitOf, type MoverGait } from '../../../client/src/plugins/kit/moverGait.ts';
 import {
+  BIRD_FLIGHT_WORLD_Y,
   BODY_COLUMNS,
   WALKER_CLIMB_REACH_BY_SPECIES,
   creatureWorldY,
@@ -61,6 +62,11 @@ const LOD_DISTANCE_WORLD_UNITS = 120;
 const LOD_FULL_EVERY = 6;
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
+
+// Vertical-span sphere covers sea floor through bird cruise plus whale reach and one fast pan frame.
+const WILDLIFE_FRUSTUM_MARGIN_WORLD_UNITS = 12;
+const WILDLIFE_FRUSTUM_CENTER_Y = BIRD_FLIGHT_WORLD_Y / 2;
+const WILDLIFE_FRUSTUM_RADIUS = WILDLIFE_FRUSTUM_CENTER_Y + WILDLIFE_FRUSTUM_MARGIN_WORLD_UNITS;
 
 const TERRAIN_SUPPORT_MARGIN_CELLS = 1;
 const TERRAIN_REVISION_UNSET = -1;
@@ -180,6 +186,15 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     if (view === undefined) continue;
     view.sinceFullSeconds += dt;
 
+    const worldX = serverWorldPosition(entity.x);
+    const worldZ = serverWorldPosition(entity.y);
+    if (
+      ctx.isSphereInView !== undefined &&
+      !ctx.isSphereInView(worldX, WILDLIFE_FRUSTUM_CENTER_Y, worldZ, WILDLIFE_FRUSTUM_RADIUS)
+    ) {
+      continue;
+    }
+
     const gait = moverGaitOf(
       entity.climbHeight,
       entity.falling,
@@ -188,8 +203,8 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     );
     // Hold path needs an already-placed pose to freeze (first sight always full).
     const heldY = view.drawnY;
-    const dx = serverWorldPosition(entity.x) - camera.x;
-    const dz = serverWorldPosition(entity.y) - camera.z;
+    const dx = worldX - camera.x;
+    const dz = worldZ - camera.z;
     // Unplaced creature counts as level with the camera; it takes the full path anyway.
     const dy = (heldY ?? camera.y) - camera.y;
     // Hold: frozen phase and gait address the slot the last full update captured, whose
@@ -394,6 +409,7 @@ export const clientPlugin: TerraceClientPlugin = {
 
     container = new Group();
     container.name = 'wildlife:creatures';
+    container.matrixAutoUpdate = false;
     for (const object of models.objects) container.add(object);
     ctx.layer.add(container);
     unmarkPickable = ctx.markPickable(container);

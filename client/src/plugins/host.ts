@@ -1,5 +1,15 @@
 import type { SculptIntent } from '@terrace/shared';
-import { Group, Raycaster, Vector2, type Intersection, type Object3D, type Ray } from 'three';
+import {
+  Frustum,
+  Group,
+  Matrix4,
+  Raycaster,
+  Sphere,
+  Vector2,
+  type Intersection,
+  type Object3D,
+  type Ray,
+} from 'three';
 import type { Component } from 'solid-js';
 import { FPS_SAMPLE_INTERVAL_MS } from '../config.ts';
 import { BOOT_MARKS, bootMarked } from '../bootMarks.ts';
@@ -273,6 +283,29 @@ export function createClientPluginHost(
     cameraScratch.y = position.y;
     cameraScratch.z = position.z;
     return cameraScratch;
+  };
+
+  const viewFrustum = new Frustum();
+  const viewProjMatrix = new Matrix4();
+  const viewSphere = new Sphere();
+  let frustumReady = false;
+  const stopFrustumReset = viewport.onFrame(() => {
+    frustumReady = false;
+  }, 'pose');
+
+  const isSphereInView = (x: number, y: number, z: number, radius: number): boolean => {
+    if (!frustumReady) {
+      viewport.camera.updateWorldMatrix(true, false);
+      viewProjMatrix
+        .copy(viewport.camera.matrixWorld)
+        .invert()
+        .premultiply(viewport.camera.projectionMatrix);
+      viewFrustum.setFromProjectionMatrix(viewProjMatrix);
+      frustumReady = true;
+    }
+    viewSphere.center.set(x, y, z);
+    viewSphere.radius = radius;
+    return viewFrustum.intersectsSphere(viewSphere);
   };
 
   const pickRaycaster = new Raycaster();
@@ -677,6 +710,7 @@ export function createClientPluginHost(
       pickTerrainCell,
       pickWorldCell,
       cameraPosition,
+      isSphereInView,
       moverPose,
       revealedAt: (x, y) => world.revealedAt(x, y),
       applyRevealClip: (material, label) => world.applyRevealClip(material, label),
@@ -1126,6 +1160,7 @@ export function createClientPluginHost(
       viewport.skyEnvironment?.setActivePredicate(null);
       skyEnvLayers.clear();
       stopSampling();
+      stopFrustumReset();
       stopGroundShade();
       stopSkyRigRefresh();
       stopBuildHold();

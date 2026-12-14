@@ -149,7 +149,9 @@ export function createSkiffModels(): SkiffModels {
 
   const root = new Group();
   root.name = 'structures:skiffs';
+  root.matrixAutoUpdate = false;
   const mesh = new InstancedMesh(geometry, material, SKIFF_INSTANCE_CAPACITY);
+  mesh.matrixAutoUpdate = false;
   setInstanceCount(mesh, 0);
   root.add(mesh);
 

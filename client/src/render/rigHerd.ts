@@ -61,6 +61,11 @@ export interface RigHerdOptions {
    * frozen at bind and ride their nearest driven ancestor; posing them has no effect. Omitted: all.
    */
   readonly drivenJoints?: readonly number[];
+  /**
+   * Optional lazy pose callback invoked on draw (only when this herd passes frustum culling)
+   * right before capturing each requested or never-captured slot.
+   */
+  readonly poseSlot?: (slot: number) => void;
 }
 
 export interface RigHerd {
@@ -72,6 +77,7 @@ export interface RigHerd {
   poseSlotOf(phase: number, variant?: number): number;
   poseSlotPhase(slot: number): number;
   needsPose(slot: number): boolean;
+  requestPose(slot: number): void;
   capturePose(slot: number): void;
   place(slot: number, x: number, y: number, z: number, yaw: number, scale: number): void;
   placeMatrix(slot: number, matrix: Matrix4, reach: number): void;
@@ -80,7 +86,7 @@ export interface RigHerd {
 }
 
 export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions): RigHerd {
-  const { capacity, poseSlots, poseVariants = 1, staticPoses = false } = options;
+  const { capacity, poseSlots, poseVariants = 1, staticPoses = false, poseSlot } = options;
   if (capacity <= 0) throw new Error('createRigHerd: capacity must be positive');
   if (poseSlots <= 0) throw new Error('createRigHerd: poseSlots must be positive');
   if (poseVariants <= 0) throw new Error('createRigHerd: poseVariants must be positive');
@@ -103,6 +109,9 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
   palette.generateMipmaps = false;
 
   const captured = new Uint8Array(poseRows);
+  const everCaptured = new Uint8Array(poseRows);
+  const pendingPose = new Uint8Array(poseRows);
+  let anyPendingPose = false;
   const dynamicRows = staticPoses ? [] : dynamicPoseRows(captured, poseSlots, options.staticPoseVariants);
   let capturedThisFrame = 0;
 
@@ -110,8 +119,43 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
   const unsent = new Uint8Array(poseRows);
   let anyUnsent = false;
 
+  function capturePoseInternal(slot: number): void {
+    let target = slot * boneCount * MATRIX_ELEMENTS;
+    for (let i = 0; i < boneCount; i++) {
+      const column = columns[i]!;
+      const bone = column.bone;
+      bone.updateMatrix();
+      const world = boneWorlds[i]!;
+      if (column.parent < 0) world.copy(bone.matrix);
+      else if (column.restOffset === null) {
+        world.multiplyMatrices(boneWorlds[column.parent]!, bone.matrix);
+      } else {
+        world.multiplyMatrices(boneWorlds[column.parent]!, column.restOffset).multiply(bone.matrix);
+      }
+      boneScratch.multiplyMatrices(world, blueprint.boneInverses[column.joint]!);
+      boneScratch.toArray(paletteData, target);
+      target += MATRIX_ELEMENTS;
+    }
+    captured[slot] = 1;
+    everCaptured[slot] = 1;
+    unsent[slot] = 1;
+    anyUnsent = true;
+    capturedThisFrame++;
+  }
+
   // All surfaces share the palette. Three types this hook for WebGLRenderer, but passes our WebGPURenderer.
   function sendPosesOnDraw(renderer: unknown): void {
+    if (anyPendingPose && poseSlot !== undefined) {
+      anyPendingPose = false;
+      for (let slot = 0; slot < poseRows; slot++) {
+        if (pendingPose[slot] === 0) continue;
+        pendingPose[slot] = 0;
+        if (captured[slot] === 0) {
+          poseSlot(slot);
+          capturePoseInternal(slot);
+        }
+      }
+    }
     if (!anyUnsent) return;
     // A pending native upload already owns the next write, so unsent slots join it.
     const written =
@@ -155,6 +199,7 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
     const material = toNodeMaterial(surface.material.clone());
     materials.push(material);
     const mesh = new InstancedMesh(surface.geometry, material, capacity);
+    mesh.matrixAutoUpdate = false;
     mesh.instanceMatrix = instanceMatrix;
     mesh.onBeforeRender = sendPosesOnDraw;
     poseSkin(material, mesh, palette, skinAttribute);
@@ -200,6 +245,10 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
         for (const rows of dynamicRows) rows.fill(0);
         capturedThisFrame = 0;
       }
+      if (anyPendingPose) {
+        pendingPose.fill(0);
+        anyPendingPose = false;
+      }
     },
 
     poseSlotOf(phase: number, variant: number = 0): number {
@@ -220,31 +269,21 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
       return captured[slot] === 0;
     },
 
-    capturePose(slot: number): void {
-      let target = slot * boneCount * MATRIX_ELEMENTS;
-      for (let i = 0; i < boneCount; i++) {
-        const column = columns[i]!;
-        const bone = column.bone;
-        bone.updateMatrix();
-        const world = boneWorlds[i]!;
-        if (column.parent < 0) world.copy(bone.matrix);
-        else if (column.restOffset === null) {
-          world.multiplyMatrices(boneWorlds[column.parent]!, bone.matrix);
-        } else {
-          world.multiplyMatrices(boneWorlds[column.parent]!, column.restOffset).multiply(bone.matrix);
-        }
-        boneScratch.multiplyMatrices(world, blueprint.boneInverses[column.joint]!);
-        boneScratch.toArray(paletteData, target);
-        target += MATRIX_ELEMENTS;
+    requestPose(slot: number): void {
+      if (captured[slot] === 0) {
+        pendingPose[slot] = 1;
+        anyPendingPose = true;
       }
-      captured[slot] = 1;
-      unsent[slot] = 1;
-      anyUnsent = true;
-      capturedThisFrame++;
     },
+
+    capturePose: capturePoseInternal,
 
     place(slot: number, x: number, y: number, z: number, yaw: number, scale: number): void {
       if (count >= capacity) return;
+      if (poseSlot !== undefined && everCaptured[slot] === 0) {
+        pendingPose[slot] = 1;
+        anyPendingPose = true;
+      }
       const cos = Math.cos(yaw) * scale;
       const sin = Math.sin(yaw) * scale;
       const at = count * MATRIX_ELEMENTS;
@@ -271,6 +310,10 @@ export function createRigHerd(blueprint: RigBlueprint, options: RigHerdOptions):
 
     placeMatrix(slot: number, matrix: Matrix4, reach: number): void {
       if (count >= capacity) return;
+      if (poseSlot !== undefined && everCaptured[slot] === 0) {
+        pendingPose[slot] = 1;
+        anyPendingPose = true;
+      }
       const at = count * MATRIX_ELEMENTS;
       instanceMatrices.set(matrix.elements, at);
       slotValues[count] = slot;

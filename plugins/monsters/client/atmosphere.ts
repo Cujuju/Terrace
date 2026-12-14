@@ -9,6 +9,7 @@ import {
   DoubleSide,
 } from 'three';
 import { PARKED_LIGHT_INTENSITY } from '../../../client/src/plugins/kit/lightBank.ts';
+import { VisibleOnlyGroup } from '../../../client/src/render/rigSkin.ts';
 import {
   BOLT_JAG_CELLS,
   BOLT_TIP_WIDTH_FRACTION,
@@ -180,7 +181,7 @@ function createDread(
   mistGeometry: BufferGeometry,
   boltGeometry: BufferGeometry,
 ): Dread {
-  const root = new Group();
+  const root = new VisibleOnlyGroup();
   root.name = 'monsters:dread';
 
   const mistMaterials: MeshBasicMaterial[] = [];

@@ -458,6 +458,8 @@ export function createPilgrimModels(): PilgrimModels {
     };
   }
 
+  let animationSeconds = 0;
+
   const walkerHerds = new Map<string, WalkerHerd>();
   const herdList: RigHerd[] = [];
   for (const herdRace of BLUEPRINT_RACES) {
@@ -465,38 +467,39 @@ export function createPilgrimModels(): PilgrimModels {
       const herdKey = `${herdRace}:${herdKind}`;
       const herdRig = walkerRigs.get(herdKey);
       if (herdRig === undefined) throw new Error(`pilgrims: no baked rig for ${herdKey}`);
+      const rudy = herdRace === 'rudy';
+      let joints!: WalkerJoints;
       const herd = createRigHerd(herdRig.blueprint, {
         capacity: WALKER_HERD_CAPACITY,
         poseSlots: WALKER_POSE_SLOTS,
         poseVariants: MOVER_GAITS.length,
         // poseJoints reaches only the named joints, the root among them.
         drivenJoints: Object.values(herdRig.jointIndices),
-      });
-      herdList.push(herd);
-      walkerHerds.set(herdKey, {
-        herd,
-        joints: {
-          rigRoot: herd.joints[herdRig.jointIndices.rigRoot]!,
-          body: herd.joints[herdRig.jointIndices.body]!,
-          leftLeg: herd.joints[herdRig.jointIndices.leftLeg]!,
-          rightLeg: herd.joints[herdRig.jointIndices.rightLeg]!,
-          leftArm: herd.joints[herdRig.jointIndices.leftArm]!,
-          rightArm: herd.joints[herdRig.jointIndices.rightArm]!,
-          tail: herd.joints[herdRig.jointIndices.tail]!,
-          staff:
-            herdRig.jointIndices.staff === undefined
-              ? null
-              : herd.joints[herdRig.jointIndices.staff]!,
+        poseSlot: (slot) => {
+          const gait = MOVER_GAITS[Math.floor(slot / WALKER_POSE_SLOTS)]!;
+          poseJoints(joints, rudy, animationSeconds, herd.poseSlotPhase(slot), gait);
         },
-        rudy: herdRace === 'rudy',
       });
+      joints = {
+        rigRoot: herd.joints[herdRig.jointIndices.rigRoot]!,
+        body: herd.joints[herdRig.jointIndices.body]!,
+        leftLeg: herd.joints[herdRig.jointIndices.leftLeg]!,
+        rightLeg: herd.joints[herdRig.jointIndices.rightLeg]!,
+        leftArm: herd.joints[herdRig.jointIndices.leftArm]!,
+        rightArm: herd.joints[herdRig.jointIndices.rightArm]!,
+        tail: herd.joints[herdRig.jointIndices.tail]!,
+        staff:
+          herdRig.jointIndices.staff === undefined
+            ? null
+            : herd.joints[herdRig.jointIndices.staff]!,
+      };
+      herdList.push(herd);
+      walkerHerds.set(herdKey, { herd, joints, rudy });
     }
   }
 
   const objects: Object3D[] = [];
   for (const herd of herdList) objects.push(...herd.meshes);
-
-  let animationSeconds = 0;
 
   function draw(
     race: SettlerRace,
@@ -511,11 +514,7 @@ export function createPilgrimModels(): PilgrimModels {
     const record = walkerHerds.get(`${race}:${kind}`);
     if (record === undefined) throw new Error(`pilgrims: no herd for ${race}:${kind}`);
     const slot = record.herd.poseSlotOf(phase, moverGaitIndex(gait));
-    if (record.herd.needsPose(slot)) {
-      const slotPhase = record.herd.poseSlotPhase(slot);
-      poseJoints(record.joints, record.rudy, animationSeconds, slotPhase, gait);
-      record.herd.capturePose(slot);
-    }
+    record.herd.requestPose(slot);
     record.herd.place(slot, x, y, z, yaw, PILGRIM_MODEL_SCALE);
   }
 

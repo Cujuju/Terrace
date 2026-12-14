@@ -12,7 +12,7 @@ import {
   type ClimbRiserShift,
 } from '../../../client/src/plugins/kit/climbRiser.ts';
 import { moverGaitOf } from '../../../client/src/plugins/kit/moverGait.ts';
-import { moverStanceFromWire } from '@terrace/shared';
+import { MAX_RELIEF_WORLD_UNITS, moverStanceFromWire } from '@terrace/shared';
 import type {
   ClientPluginCtx,
   TerraceClientPlugin,
@@ -36,12 +36,17 @@ import {
 } from '../../../client/src/plugins/kit/lightBank.ts';
 import { NO_SAMPLE, reconcileById } from '../../../client/src/plugins/kit/viewReconcile.ts';
 import { MonsterInterpolator, type InterpolatedMonster } from './interpolation.ts';
+import { VisibleOnlyGroup } from '../../../client/src/render/rigSkin.ts';
 import { createMonsterModels, type MonsterModel, type MonsterModels } from './models.ts';
 import { SEA_SURFACE_WORLD_Y, monsterOriginY, placementRuleOf } from './placement.ts';
 
 const PHASE_RADIANS_PER_ID = Math.PI * (3 - Math.sqrt(5));
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
+
+// Covers full terrain relief, monster reach, dread mist radius, and fast camera pan.
+const MONSTER_FRUSTUM_CENTER_Y = MAX_RELIEF_WORLD_UNITS / 2;
+const MONSTER_FRUSTUM_RADIUS_WORLD_UNITS = 48;
 
 const DREAD_RETIRE_FADE_RIGS = 1;
 
@@ -185,14 +190,6 @@ function forgetViews(): void {
   interpolator.clear();
 }
 
-// Hidden specimens are never projected, so their matrices go unread. Warmup shows the group
-// before compileAsync updates matrices, which restores Three's normal traversal for that pass.
-class SpecimenGroup extends Group {
-  override updateMatrixWorld(force?: boolean): void {
-    if (this.visible) super.updateMatrixWorld(force);
-  }
-}
-
 // One never-drawn instance per template: each template builds its own materials, and the
 // settle warmup only compiles what the scene already holds.
 function keepSpecimen(kind: MonsterKind, variant: YetiVariant | undefined): void {
@@ -228,6 +225,23 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     if (view === undefined) continue;
 
     const root = view.model.root;
+    const monsterWorldX = serverWorldPosition(monster.x);
+    const monsterWorldZ = serverWorldPosition(monster.y);
+    if (
+      ctx.isSphereInView !== undefined &&
+      !ctx.isSphereInView(
+        monsterWorldX,
+        MONSTER_FRUSTUM_CENTER_Y,
+        monsterWorldZ,
+        MONSTER_FRUSTUM_RADIUS_WORLD_UNITS,
+      )
+    ) {
+      root.visible = false;
+      if (view.dread !== null) view.dread.root.visible = false;
+      if (view.flash !== null) view.flash.intensity = PARKED_LIGHT_INTENSITY;
+      continue;
+    }
+
     const placedY = monsterOriginY(monster.kind, groundAt, monster.x, monster.y);
     // Continuous climb progress joins drawn support at both ends.
     const drawnY = placedY === null ? null
@@ -288,7 +302,7 @@ export const clientPlugin: TerraceClientPlugin = {
     requestShaderWarmup = () => {
       ctx.requestShaderWarmup();
     };
-    specimenGroup = new SpecimenGroup();
+    specimenGroup = new VisibleOnlyGroup();
     specimenGroup.name = 'monsters:warm-specimens';
     // Hidden: no draws, no draw budget, and outside the living container.
     specimenGroup.visible = false;
@@ -298,6 +312,7 @@ export const clientPlugin: TerraceClientPlugin = {
 
     container = new Group();
     container.name = 'monsters:living';
+    container.matrixAutoUpdate = false;
     ctx.layer.add(container);
 
     flashBank = createLightBank({

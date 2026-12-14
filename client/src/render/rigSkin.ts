@@ -207,8 +207,15 @@ export function bakeRig(authoredRoot: Object3D): RigBlueprint {
   };
 }
 
+// Light-free subtrees skip matrix updates while hidden; warmup sets visible=true before compileAsync.
+export class VisibleOnlyGroup extends Group {
+  override updateMatrixWorld(force?: boolean): void {
+    if (this.visible) super.updateMatrixWorld(force);
+  }
+}
+
 export function instantiateRig(blueprint: RigBlueprint): RigInstance {
-  const root = new Group();
+  const root = new VisibleOnlyGroup();
   const joints: Bone[] = [];
 
   for (const descriptor of blueprint.bones) {

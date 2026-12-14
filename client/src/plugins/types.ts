@@ -172,6 +172,9 @@ export interface ClientPluginCtx {
 
   cameraPosition(): WorldPosition;
 
+  /** Conservative view-frustum sphere test, updated once per frame; true if the sphere may be visible. */
+  isSphereInView?(x: number, y: number, z: number, radius: number): boolean;
+
   revealedAt(x: number, y: number): boolean;
 
   applyRevealClip(material: NodeMaterial, label: string): void;

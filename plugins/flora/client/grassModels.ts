@@ -281,7 +281,9 @@ export function createGrassModels(): GrassModels {
 
   const root = new Group();
   root.name = 'flora:grass';
+  root.matrixAutoUpdate = false;
   for (const mesh of meshes) {
+    mesh.matrixAutoUpdate = false;
     setInstanceCount(mesh, 0);
     root.add(mesh);
   }

@@ -13,7 +13,7 @@ import {
   type ClimbRiserShift,
 } from '../../../client/src/plugins/kit/climbRiser.ts';
 import { moverGaitOf } from '../../../client/src/plugins/kit/moverGait.ts';
-import { moverStanceFromWire } from '@terrace/shared';
+import { MAX_RELIEF_WORLD_UNITS, moverStanceFromWire } from '@terrace/shared';
 import type {
   ClientPluginCtx,
   MoverPose,
@@ -36,6 +36,11 @@ import {
 const PHASE_RADIANS_PER_ID = Math.PI * (3 - Math.sqrt(5));
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
+
+// Covers full terrain relief plus one fast camera pan frame so climbing pilgrims never pop at edges.
+const PILGRIM_FRUSTUM_MARGIN_WORLD_UNITS = 8;
+const PILGRIM_FRUSTUM_CENTER_Y = MAX_RELIEF_WORLD_UNITS / 2;
+const PILGRIM_FRUSTUM_RADIUS = PILGRIM_FRUSTUM_CENTER_Y + PILGRIM_FRUSTUM_MARGIN_WORLD_UNITS;
 
 interface PilgrimView {
   race: SettlerRace;
@@ -106,6 +111,19 @@ function renderFrame(ctx: ClientPluginCtx, dt: number): void {
     view.race = pilgrim.race;
     view.kind = pilgrim.kind;
 
+    if (
+      ctx.isSphereInView !== undefined &&
+      !ctx.isSphereInView(
+        serverWorldPosition(pilgrim.x),
+        PILGRIM_FRUSTUM_CENTER_Y,
+        serverWorldPosition(pilgrim.y),
+        PILGRIM_FRUSTUM_RADIUS,
+      )
+    ) {
+      view.drawn = false;
+      continue;
+    }
+
     const terrainY = groundAt(pilgrim.x, pilgrim.y);
     if (terrainY === null) {
       view.drawn = false;
@@ -173,6 +191,7 @@ export const clientPlugin: TerraceClientPlugin = {
 
     container = new Group();
     container.name = 'pilgrims:walkers';
+    container.matrixAutoUpdate = false;
     for (const object of models.objects) container.add(object);
     ctx.layer.add(container);
     unmarkPickable = ctx.markPickable(container);
