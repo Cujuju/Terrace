@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { normalizeAngle, withClearance } from '@terrace/shared';
+import { CHUNK_SIZE, MAX_HEIGHT, MIN_HEIGHT, normalizeAngle, withClearance } from '@terrace/shared';
 import { BoatInterpolator } from '../client/interpolation.ts';
-import { BOAT_REBUILD_SECONDS, BOAT_SPEED_CELLS_PER_SECOND } from '../protocol.ts';
+import { BOAT_REBUILD_SECONDS, BOAT_SPEED_CELLS_PER_SECOND, VILLAGE_PATROL_RANGE_CELLS } from '../protocol.ts';
 import { BROADCAST_TICK_INTERVAL } from '../server/index.ts';
 import { Passage, SeaChart } from '../server/sea-chart.ts';
+import { SeaRegionIndex } from '../server/sea-regions.ts';
 import {
   BOAT_BEAM_CLEARANCE_CELLS,
   BOAT_DRAFT_HEIGHT_UNITS,
@@ -170,6 +171,83 @@ it('remembers a disconnected destination until the blocked passage reopens', () 
   expect(reopened.cells?.at(-1)).toEqual(to);
 });
 
+it('reuses local disconnection evidence across draws and invalidates when reopened', () => {
+  let closed = true;
+  const worldSize = 256;
+  const wallX = 128;
+  const margin = SQUADRON_LEG_LENGTH_CELLS / 2;
+  const world: BoatWorld = {
+    worldSize,
+    heightAt: x => closed && x === wallX ? LAND : SEA,
+    isCellUnlocked: () => true,
+  };
+  const chart = new SeaChart(world, BOAT_DRAFT_HEIGHT_UNITS, BOAT_BEAM_CLEARANCE_CELLS, BOAT_TURN_CLEARANCE_CELLS);
+  const first = new Passage(chart, { x: 96, y: 128 }, { x: 160, y: 128 }, margin);
+  const budget1 = { remaining: 100 };
+  first.advance(budget1);
+  expect(first.cells).toBeNull();
+  expect(100 - budget1.remaining).toBeGreaterThan(1);
+
+  const queued = new Passage(chart, { x: 98, y: 130 }, { x: 162, y: 130 }, margin);
+  const budget2 = { remaining: 100 };
+  queued.advance(budget2);
+  expect(queued.cells).toBeNull();
+  expect(100 - budget2.remaining).toBe(1);
+
+  chart.invalidate(0, 0, 0, 0);
+  expect(queued.stale).toBe(false);
+
+  closed = false;
+  chart.invalidate(wallX, 120, wallX, 136);
+  expect(queued.stale).toBe(true);
+  const reopened = new Passage(chart, { x: 98, y: 130 }, { x: 162, y: 130 }, margin);
+  reopened.advance({ remaining: 100 });
+  expect(reopened.cells?.at(-1)).toEqual({ x: 162, y: 130 });
+});
+
+it('matches SeaRegionIndex chunk labels across world edges, shoals and locked cells', () => {
+  const worldSize = 37;
+  let seed = 37 * 9973;
+  const nextRand = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const heights = new Int32Array(worldSize * worldSize);
+  const unlocked = new Uint8Array(worldSize * worldSize);
+  for (let i = 0; i < heights.length; i++) {
+    const r = nextRand();
+    heights[i] = r < 0.12 ? LAND : r < 0.14 ? MIN_HEIGHT - 10 : SEA;
+    unlocked[i] = nextRand() < 0.95 ? 1 : 0;
+  }
+  const world: BoatWorld = {
+    worldSize,
+    heightAt: (x, y) => heights[y * worldSize + x],
+    isCellUnlocked: (x, y) => unlocked[y * worldSize + x] === 1,
+  };
+  const chart = new SeaChart(world, BOAT_DRAFT_HEIGHT_UNITS, BOAT_BEAM_CLEARANCE_CELLS, BOAT_TURN_CLEARANCE_CELLS);
+  const eroded = withClearance({
+    worldSize,
+    heightAt: (x, y) => world.isCellUnlocked(x, y) ? world.heightAt(x, y) : MAX_HEIGHT,
+  }, BOAT_BEAM_CLEARANCE_CELLS * 2);
+
+  for (let top = 0; top < worldSize; top += CHUNK_SIZE) {
+    for (let left = 0; left < worldSize; left += CHUNK_SIZE) {
+      const tile = chart.tileAt(left, top);
+      const ref = new SeaRegionIndex(CHUNK_SIZE, BOAT_DRAFT_HEIGHT_UNITS);
+      ref.advance({
+        worldSize: CHUNK_SIZE,
+        heightAt: (dx, dy) => left + dx >= worldSize || top + dy >= worldSize
+          ? MAX_HEIGHT : eroded.heightAt(left + dx, top + dy),
+      }, CHUNK_SIZE * CHUNK_SIZE * 2);
+      for (let dy = 0; dy < CHUNK_SIZE; dy++) {
+        for (let dx = 0; dx < CHUNK_SIZE; dx++) {
+          expect(tile.labels[dy * CHUNK_SIZE + dx]).toBe(ref.at(dx, dy));
+        }
+      }
+    }
+  }
+});
+
 function patrols(rows: readonly number[]): void {
   // Home (0, 0) draws an eastbound first leg. Both pairs muster on tick one.
   const boats = rows.flatMap((y, i) => [0, PAIR_SPACING].map((offset, rank) => ({
@@ -290,6 +368,94 @@ describe('fleet patrols', () => {
     }
     expect(minStride).toBeGreaterThan(0);
     expect(maxStride).toBeLessThanOrEqual(BOAT_SPEED_CELLS_PER_SECOND * frameDt + 0.001);
+  });
+
+  it('clears simultaneous blocked patrol queues without underway stalls or barrier crossings', () => {
+    const fleetsPerAxis = 4;
+    const spacing = VILLAGE_PATROL_RANGE_CELLS + SQUADRON_LEG_LENGTH_CELLS;
+    const centre = spacing / 2;
+    const wall = centre + SQUADRON_LEG_LENGTH_CELLS / 2;
+    const initial = [];
+    for (let row = 0; row < fleetsPerAxis; row++) {
+      for (let col = 0; col < fleetsPerAxis; col++) {
+        for (const offset of [0, PAIR_SPACING]) {
+          initial.push({
+            id: initial.length + 1, homeX: 0, homeY: 0,
+            x: col * spacing + centre, y: row * spacing + centre + offset,
+            heading: 0, fighting: false,
+          });
+        }
+      }
+    }
+    restoreFleet({ boats: initial, villages: [], nextBoatId: initial.length + 1 });
+    const world: BoatWorld = {
+      worldSize: spacing * fleetsPerAxis,
+      heightAt: x => x % spacing === wall ? LAND : SEA,
+      isCellUnlocked: () => true,
+    };
+    const beam = withClearance(world, BOAT_BEAM_CLEARANCE_CELLS);
+    const prev = initial.map(boat => ({ ...boat }));
+    const departed = initial.map(() => false);
+    const idle = initial.map(() => 0);
+    const maxRanges = initial.map(() => 0);
+    let grounded = 0;
+    let overTurn = 0;
+    let crossed = 0;
+    let longestHold = 0;
+    let longestUnderwayHold = 0;
+    const ticks = 450;
+    for (let tick = 0; tick < ticks; tick++) {
+      advanceFleet(world, null, TICK_SECONDS);
+      for (const boat of livingBoats()) {
+        const i = boat.id - 1;
+        if (!isHullPose(world, beam, boat.x, boat.y, boat.heading)) grounded++;
+        const turn = Math.abs(normalizeAngle(boat.heading - prev[i].heading));
+        if (turn > BOAT_TURN_RADIANS_PER_SECOND * TICK_SECONDS + 1e-10) overTurn++;
+        if (boat.x > initial[i].x + wall - centre) crossed++;
+        if (boat.x !== prev[i].x || boat.y !== prev[i].y) {
+          departed[i] = true;
+          idle[i] = 0;
+        } else {
+          longestHold = Math.max(longestHold, ++idle[i]);
+          if (departed[i]) longestUnderwayHold = Math.max(longestUnderwayHold, idle[i]);
+        }
+        maxRanges[i] = Math.max(maxRanges[i], Math.hypot(boat.x - initial[i].x, boat.y - initial[i].y));
+        Object.assign(prev[i], boat);
+      }
+    }
+    expect(grounded).toBe(0);
+    expect(overTurn).toBe(0);
+    expect(crossed).toBe(0);
+    expect(longestHold).toBeLessThanOrEqual(fleetsPerAxis * fleetsPerAxis - 1);
+    expect(longestUnderwayHold).toBeLessThanOrEqual(3);
+    expect(Math.min(...maxRanges)).toBeGreaterThan(SQUADRON_LEG_LENGTH_CELLS - SQUADRON_MUSTER_RADIUS_CELLS);
+  });
+
+  it('does not let a landlocked fleet starve an open-sea fleet in the planning queue', () => {
+    const initial = [
+      { id: 1, homeX: 0, homeY: 0, x: 50, y: 50, heading: 0, fighting: false },
+      { id: 2, homeX: 0, homeY: 0, x: 50, y: 50 + PAIR_SPACING, heading: 0, fighting: false },
+      { id: 3, homeX: 0, homeY: 0, x: 250, y: 250, heading: 0, fighting: false },
+      { id: 4, homeX: 0, homeY: 0, x: 250, y: 250 + PAIR_SPACING, heading: 0, fighting: false },
+    ];
+    restoreFleet({ boats: initial, villages: [], nextBoatId: initial.length + 1 });
+    const world: BoatWorld = {
+      worldSize: WORLD_SIZE,
+      heightAt: (x, y) =>
+        ((x === 35 || x === 65) && y >= 35 && y <= 65) || ((y === 35 || y === 65) && x >= 35 && x <= 65)
+          ? LAND : SEA,
+      isCellUnlocked: () => true,
+    };
+    let openDepartTick = -1;
+    for (let tick = 0; tick < 20; tick++) {
+      advanceFleet(world, null, TICK_SECONDS);
+      const openFlag = livingBoats().find(boat => boat.id === 3)!;
+      if (openDepartTick === -1 && (openFlag.x !== 250 || openFlag.y !== 250)) {
+        openDepartTick = tick;
+      }
+    }
+    expect(openDepartTick).toBeGreaterThanOrEqual(0);
+    expect(openDepartTick).toBeLessThanOrEqual(2);
   });
 });
 
