@@ -119,6 +119,8 @@ const APPROACH_STEPS_PER_TICK = 2 * Math.ceil(SQUADRON_LEG_LENGTH_CELLS / CHUNK_
 // A patrol can detour on either side of the direct path.
 const LEG_STEPS_PER_TICK = 2 * APPROACH_STEPS_PER_TICK;
 const CHART_STEPS_PER_TICK = LEG_STEPS_PER_TICK + APPROACH_STEPS_PER_TICK;
+// Patrol legs may detour up to twice their direct length before trying another spoke.
+const PATROL_DETOUR_MARGIN_CELLS = SQUADRON_LEG_LENGTH_CELLS / 2;
 
 /** Lattice spacing between station slots around a fleet hop. Rank 0 is the
  * flagship on the hop; the rest fan out instead of stacking. */
@@ -181,6 +183,7 @@ interface FleetChain {
   passage: Passage;
   points: Waypoint[];
   index: number;
+  memberHops: Map<number, number>;
   stalled: boolean;
 }
 
@@ -867,9 +870,10 @@ function patrolChain(chart: SeaChart, flagship: SquadronBoat, leg: Waypoint): Fl
     flagshipId: flagship.id,
     legX: leg.x,
     legY: leg.y,
-    passage: new Passage(chart, flagship, leg, SQUADRON_LEG_LENGTH_CELLS),
+    passage: new Passage(chart, flagship, leg, PATROL_DETOUR_MARGIN_CELLS),
     points: [],
     index: 0,
+    memberHops: new Map(),
     stalled: false,
   };
 }
@@ -939,14 +943,17 @@ function assignFleetGoals(
     }
     if ((chain.stalled || !chain.passage.cells) && !planned) {
       planned = true;
-      legCursor = index + 1;
-      if (chain.stalled || chain.passage.cells === null) {
-        const fresh = replanSquadronLeg(squadronId, flagship, flagship, nav);
-        chain = patrolChain(chart, flagship, fresh ?? leg);
-        fleetChains.set(squadronId, chain);
-      }
       const slice = { remaining: LEG_STEPS_PER_TICK };
-      chain.passage.advance(slice);
+      for (let attempt = 0; attempt < SQUADRON_WAYPOINT_ATTEMPTS && slice.remaining > 0; attempt++) {
+        if (chain.stalled || chain.passage.cells === null) {
+          const fresh = replanSquadronLeg(squadronId, flagship, flagship, nav);
+          if (!fresh) break;
+          chain = patrolChain(chart, flagship, fresh);
+          fleetChains.set(squadronId, chain);
+        }
+        chain.passage.advance(slice);
+        if (chain.passage.cells !== null) break;
+      }
       pool.remaining -= LEG_STEPS_PER_TICK - slice.remaining;
       const cells = chain.passage.cells;
       if (cells) {
@@ -955,6 +962,8 @@ function assignFleetGoals(
         }
         chain.points.push(cellCentre(cells[cells.length - 1]));
       }
+      // Keep the slot until an in-progress search finishes so one fleet departs instead of stalling all.
+      legCursor = chain.passage.cells === undefined ? index : index + 1;
     }
     if (!chain.points.length) {
       // Preserve squadron membership while a search is pending, without publishing an unverified hop.
@@ -1100,26 +1109,48 @@ function sailBoat(tick: SailTick, index: number): void {
     return;
   }
   if (squadron !== undefined) {
-    // The flagship follows the entire leg. Members steer to slots at the current hop.
-    const slot = waypointForMember(squadron, squadronRank, FLEET_FORMATION_SPACING_CELLS);
-    const berth =
-      slot.x === squadron.x && slot.y === squadron.y
-        ? slot
-        : snapWaypointToWalkable(
-            chart.turning,
-            HULL_PROFILE,
-            slot.x,
-            slot.y,
-            FLEET_SNAP_RADIUS_CELLS,
-          );
-    goalX = Math.min(Math.max(berth.x, CELL_CENTRE_OFFSET), world.worldSize - CELL_CENTRE_OFFSET);
-    goalY = Math.min(Math.max(berth.y, CELL_CENTRE_OFFSET), world.worldSize - CELL_CENTRE_OFFSET);
+    // The flagship follows the entire leg. Members steer to slots along the shared hops.
+    const slotGoalFor = (anchor: Waypoint): Waypoint => {
+      const slot = waypointForMember(anchor, squadronRank, FLEET_FORMATION_SPACING_CELLS);
+      const berth =
+        slot.x === anchor.x && slot.y === anchor.y
+          ? slot
+          : snapWaypointToWalkable(
+              chart.turning,
+              HULL_PROFILE,
+              slot.x,
+              slot.y,
+              FLEET_SNAP_RADIUS_CELLS,
+            );
+      const clampedX = Math.min(Math.max(berth.x, CELL_CENTRE_OFFSET), world.worldSize - CELL_CENTRE_OFFSET);
+      const clampedY = Math.min(Math.max(berth.y, CELL_CENTRE_OFFSET), world.worldSize - CELL_CENTRE_OFFSET);
+      if (!canProceedAlong(eroded, HULL_PROFILE, anchor.x, anchor.y, clampedX, clampedY)) {
+        return { x: anchor.x, y: anchor.y };
+      }
+      return { x: clampedX, y: clampedY };
+    };
     if (chain && squadronRank === 0) {
       goalX = chain.legX;
       goalY = chain.legY;
-    } else if (!canProceedAlong(eroded, HULL_PROFILE, squadron.x, squadron.y, goalX, goalY)) {
-      goalX = squadron.x;
-      goalY = squadron.y;
+    } else if (chain && squadronRank > 0 && chain.points.length > 0) {
+      const maxHop = Math.min(chain.index + 1, chain.points.length - 1);
+      let memberIndex = Math.max(chain.index, chain.memberHops.get(boat.id) ?? chain.index);
+      if (memberIndex > maxHop) memberIndex = maxHop;
+      let memberGoal = slotGoalFor(chain.points[memberIndex]);
+      if (
+        memberIndex < maxHop &&
+        distance(boat.x, boat.y, memberGoal.x, memberGoal.y) <= step
+      ) {
+        memberIndex++;
+        memberGoal = slotGoalFor(chain.points[memberIndex]);
+      }
+      chain.memberHops.set(boat.id, memberIndex);
+      goalX = memberGoal.x;
+      goalY = memberGoal.y;
+    } else {
+      const memberGoal = slotGoalFor(squadron);
+      goalX = memberGoal.x;
+      goalY = memberGoal.y;
     }
     standoff = squadron.standoff;
     slotIndex = squadron.slot;
