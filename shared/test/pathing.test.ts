@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   BAND_HEIGHT,
+  CHUNK_SIZE,
+  CorridorSearch,
+  RouteCorridors,
+  ROUTE_SEARCH_MARGIN_CELLS,
+  climbingWalkerProfile,
+  createRouteBudget,
   LAND_WALKER_MAX_GRADIENT_PER_CELL,
   LAND_WALKER_PROFILE,
   ORTHOGONAL_STEP_COST,
@@ -90,6 +96,54 @@ describe('findRoute — impossible destinations', () => {
     });
     const plan = findRoute(world, LAND, { x: 5, y: 5 }, { x: 25, y: 25 });
     expect(plan).toBeNull();
+  });
+});
+
+describe('connected detours', () => {
+  const walker = climbingWalkerProfile(0.15);
+  const gap = ROUTE_SEARCH_MARGIN_CELLS + CHUNK_SIZE;
+  const wall = CHUNK_SIZE * 2;
+  const from = { x: wall - 4, y: 2 };
+  const to = { x: wall + 4, y: 2 };
+
+  it('rounds a wall beyond the local search box with the same route in small slices', () => {
+    const terrain = flatWorld(gap + CHUNK_SIZE, (x, y) => x === wall && y < gap ? SEA_LEVEL : BASE);
+    const atlas = new RouteCorridors(terrain, walker);
+    const whole = new CorridorSearch(atlas, from, to).advance(createRouteBudget());
+    expect(whole.status).toBe('found');
+    expect(whole.plan?.cells.some(c => c.x === wall && c.y >= gap)).toBe(true);
+    expect(whole.plan?.cells.every(c => c.x !== wall || c.y >= gap)).toBe(true);
+    const sliced = new CorridorSearch(atlas, from, to);
+    const slice = CHUNK_SIZE;
+    for (let work = 0; work < createRouteBudget().remaining; work += slice) {
+      const pool = createRouteBudget(slice);
+      const result = sliced.advance(pool);
+      expect(pool.remaining).toBeGreaterThanOrEqual(0);
+      if (result.status === 'pending') continue;
+      expect(result).toEqual(whole);
+      return;
+    }
+    throw new Error('small slices failed to finish');
+  });
+
+  it('shares a drained component and refuses a locked or flooded gap', () => {
+    let reads = 0;
+    const terrain = {
+      ...flatWorld(gap + CHUNK_SIZE, () => { reads++; return BASE; }),
+      isCellUnlocked: (x: number, y: number) => x !== wall || y >= gap,
+      freshwater: { at: (x: number, y: number) => x === wall && y >= gap ? 'pool' as const : 'none' as const },
+    };
+    const atlas = new RouteCorridors(terrain, walker);
+    expect(new CorridorSearch(atlas, from, to).advance(createRouteBudget()).status).toBe('unreachable');
+    const atRest = reads;
+    expect(atlas.knownDisconnected(from, to)).toBe(true);
+    expect(atlas.knownDisconnected(to, from)).toBe(true);
+    const neighbour = { x: from.x, y: from.y + 1 };
+    expect(atlas.knownDisconnected(neighbour, from)).toBe(false);
+    expect(new CorridorSearch(atlas, neighbour, to).advance(createRouteBudget()).status).toBe('unreachable');
+    expect(reads).toBe(atRest);
+    const opened = new RouteCorridors({ ...terrain, freshwater: undefined }, walker);
+    expect(new CorridorSearch(opened, from, to).advance(createRouteBudget()).status).toBe('found');
   });
 });
 

@@ -1,15 +1,17 @@
 import {
   ROUTE_NODE_BUDGET,
-  ROUTE_SEARCH_MARGIN_CELLS,
+  CorridorSearch,
+  RouteCorridors,
   cellsAcross,
   createRouteBudget,
   floodReachableRegion,
+  type ReachableRegion,
   climbWireOf,
   advanceStillness,
   newStillness,
   stanceWireOf,
 } from '@terrace/shared';
-import type { ClimbState, Occupant, ReachableRegion, RouteBudget, RouteCell } from '@terrace/shared';
+import type { ClimbState, Occupant, RouteCell } from '@terrace/shared';
 import { SETTLERS_CAP, hashCell, settlementRace, type PilgrimEntityState } from '../protocol.ts';
 import type { SettlerRace } from '../protocol.ts';
 import {
@@ -26,6 +28,7 @@ import {
   type PanickingWalker,
   type PilgrimWorld,
 } from './pilgrimage.ts';
+import { WalkerRoutes } from './routes.ts';
 import { canFoundStructureAt, foundStructureAt } from './structures-bridge.ts';
 import type { BridgedTemple } from './temples-bridge.ts';
 
@@ -38,8 +41,6 @@ export const SETTLE_MAX_DISTANCE_CELLS = cellsAcross(20);
 export const SETTLE_RING_SAMPLES = 48;
 
 export const SETTLE_DISTANCE_STEPS = 16;
-
-const SETTLE_REACHABILITY_MARGIN_CELLS = ROUTE_SEARCH_MARGIN_CELLS;
 
 const SETTLE_SCAN_EXPANSION_POOL = ROUTE_NODE_BUDGET / 4;
 
@@ -69,26 +70,23 @@ function doorOf(temple: BridgedTemple): { x: number; y: number } {
   return { x: temple.doorX ?? temple.x + 0.5, y: temple.doorY ?? temple.y + 0.5 };
 }
 
-function scanSettleSites<T>(
+function scanSettleSites(
   world: PilgrimWorld,
   origin: SettleOrigin,
   start: { readonly x: number; readonly y: number },
   roll: number,
-  plan: (site: SettleSite, budget: RouteBudget) => T | null,
-): { site: SettleSite; planned: T } | null {
+): { site: SettleSite; planned: RouteCell[] } | null {
   const bearingOffset = roll % SETTLE_RING_SAMPLES;
   const span = SETTLE_MAX_DISTANCE_CELLS - SETTLE_MIN_DISTANCE_CELLS;
-
-  const ringReach = SETTLE_MAX_DISTANCE_CELLS + HOMESTEAD_EDGE_CELLS;
-  const floodBounds = () => ({
-    minX: Math.floor(Math.min(origin.x - ringReach, start.x)) - SETTLE_REACHABILITY_MARGIN_CELLS,
-    minY: Math.floor(Math.min(origin.y - ringReach, start.y)) - SETTLE_REACHABILITY_MARGIN_CELLS,
-    maxX: Math.floor(Math.max(origin.x + ringReach, start.x)) + SETTLE_REACHABILITY_MARGIN_CELLS,
-    maxY: Math.floor(Math.max(origin.y + ringReach, start.y)) + SETTLE_REACHABILITY_MARGIN_CELLS,
-  });
-  let reachable: ReachableRegion | null = null;
+  const atlas = new RouteCorridors(world, PILGRIM_WALKER_PROFILE);
   const probeBudget = createRouteBudget(SETTLE_PROBE_EXPANSIONS);
   const scanBudget = createRouteBudget(SETTLE_SCAN_EXPANSION_POOL);
+  let local: ReachableRegion | undefined;
+  const distant: SettleSite[] = [];
+  const search = (site: SettleSite) => {
+    const result = new CorridorSearch(atlas, start, { x: site.goalX, y: site.goalY }).advance(scanBudget);
+    return result.plan ? { site, planned: [...result.plan.cells] } : null;
+  };
 
   for (let s = 0; s < SETTLE_RING_SAMPLES; s++) {
     const bearing = ((bearingOffset + s) % SETTLE_RING_SAMPLES) / SETTLE_RING_SAMPLES;
@@ -97,7 +95,6 @@ function scanSettleSites<T>(
     const sin = Math.sin(angle);
 
     for (let d = 0; d < SETTLE_DISTANCE_STEPS; d++) {
-      if (scanBudget.remaining <= 0) return null;
       const distance =
         SETTLE_MIN_DISTANCE_CELLS + (span * d) / Math.max(1, SETTLE_DISTANCE_STEPS - 1);
       const anchorX = Math.floor(origin.x + cos * distance);
@@ -110,15 +107,24 @@ function scanSettleSites<T>(
         goalX: anchorX + HOMESTEAD_EDGE_CELLS / 2,
         goalY: anchorY + HOMESTEAD_EDGE_CELLS / 2,
       };
-      if (reachable === null) {
-        const probed = plan(site, probeBudget);
-        if (probed !== null) return { site, planned: probed };
-        reachable = floodReachableRegion(world, PILGRIM_WALKER_PROFILE, start, floodBounds());
+      if (!local) {
+        const planned = planRoute(world, start.x, start.y, site.goalX, site.goalY, probeBudget);
+        if (planned) return { site, planned };
+        // Reserve the synchronous scan for reachable neighbours before probing paths beyond the settlement ring.
+        const reach = SETTLE_MAX_DISTANCE_CELLS + HOMESTEAD_EDGE_CELLS;
+        local = floodReachableRegion(world, PILGRIM_WALKER_PROFILE, start, {
+          minX: Math.floor(origin.x - reach), minY: Math.floor(origin.y - reach),
+          maxX: Math.ceil(origin.x + reach), maxY: Math.ceil(origin.y + reach),
+        });
       }
-      if (!reachable.has(site.goalX, site.goalY)) continue;
-      const planned = plan(site, scanBudget);
-      if (planned !== null) return { site, planned };
+      if (!local.has(site.goalX, site.goalY)) distant.push(site);
+      else return search(site);
     }
+  }
+  for (const site of distant) {
+    const found = search(site);
+    if (found) return found;
+    if (scanBudget.remaining <= 0) break;
   }
   return null;
 }
@@ -138,11 +144,7 @@ function isBlockSettleable(world: PilgrimWorld, anchorX: number, anchorY: number
 export function canDispatchSettler(world: PilgrimWorld, temple: BridgedTemple): boolean {
   const door = doorOf(temple);
   if (!isWalkableCell(world, Math.floor(door.x), Math.floor(door.y))) return false;
-  return (
-    scanSettleSites(world, temple, door, 0, (site, budget) =>
-      planRoute(world, door.x, door.y, site.goalX, site.goalY, budget),
-    ) !== null
-  );
+  return scanSettleSites(world, temple, door, 0) !== null;
 }
 
 interface Settler {
@@ -186,6 +188,7 @@ function crowd(
 }
 
 export class Settling {
+  private readonly navigation = new WalkerRoutes();
   private readonly settlers = new Map<number, Settler>();
   private readonly ids: WalkerIdAllocator;
   private elapsedSeconds = 0;
@@ -202,6 +205,7 @@ export class Settling {
     dt: number,
     occupants: readonly Occupant[] = [],
   ): void {
+    this.navigation.beginTick();
     const key = temple === null ? null : temple.y * TEMPLE_KEY_STRIDE + temple.x;
     if (key !== this.templeKey) {
       this.templeKey = key;
@@ -223,14 +227,16 @@ export class Settling {
     for (const settler of this.settlers.values()) {
       advanceStillness(settler, dt);
 
-      if (panicStep(world, settler, dt, crowd(settler, own, ownCrowd, occupants))) continue;
+      if (panicStep(world, settler, dt, crowd(settler, own, ownCrowd, occupants), this.navigation)) continue;
 
       const advance = advanceWalker(
         world,
         settler,
         dt,
         crowd(settler, own, ownCrowd, occupants),
+        this.navigation,
       );
+      if (advance === 'planning') continue;
       if (advance === 'fell') {
         this.settlers.delete(settler.id);
         continue;
@@ -289,8 +295,6 @@ export class Settling {
       settler.origin,
       settler,
       hashCell(epoch, settler.id + settler.attempts),
-      (candidate, budget) =>
-        planRoute(world, settler.x, settler.y, candidate.goalX, candidate.goalY, budget),
     );
     if (found === null) {
       this.settlers.delete(settler.id);
@@ -314,9 +318,7 @@ export class Settling {
     const roll = hashCell(hashCell(temple.x, temple.y) ^ epoch, epoch);
     const door = doorOf(temple);
     const { x: doorX, y: doorY } = door;
-    const found = scanSettleSites(world, temple, door, roll, (candidate, budget) =>
-      planRoute(world, doorX, doorY, candidate.goalX, candidate.goalY, budget),
-    );
+    const found = scanSettleSites(world, temple, door, roll);
     if (found === null) return;
     const { site, planned: route } = found;
 
@@ -359,8 +361,6 @@ export class Settling {
       origin,
       { x: startX, y: startY },
       hashCell(hashCell(x, y), id),
-      (candidate, budget) =>
-        planRoute(world, startX, startY, candidate.goalX, candidate.goalY, budget),
     );
     if (found === null) return false;
     const { site, planned: route } = found;
@@ -420,7 +420,12 @@ export class Settling {
     return this.settlers.delete(id);
   }
 
+  forgetRouteFailures(cells?: readonly RouteCell[]): void {
+    if (this.navigation.affected(cells)) this.navigation.clear();
+  }
+
   clear(): void {
+    this.forgetRouteFailures();
     this.settlers.clear();
     this.elapsedSeconds = 0;
     this.rolledEpoch = -1;

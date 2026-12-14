@@ -1,7 +1,7 @@
 import {
   cellsAcross,
   isWalkableCell as sharedIsWalkableCell,
-  withClearance,
+  withCachedClearance,
   type TerrainSampler,
   type TraversalProfile,
 } from '@terrace/shared';
@@ -51,11 +51,10 @@ export function hasHull(species: WildlifeHabitatSpecies): boolean {
 
 const erodedByWorld = new WeakMap<HabitatWorld, Map<number, TerrainSampler>>();
 
-/**
- * Beam-eroded sampler. Skips the wrapper when the scaled beam is under one
- * cell (zero overhead). Uncached `withClearance` reads live terrain, so
- * retained wrappers never go stale.
- */
+export function invalidateClearance(world: HabitatWorld): void {
+  erodedByWorld.delete(world);
+}
+
 export function erodedSamplerFor(
   world: HabitatWorld,
   species: WildlifeHabitatSpecies,
@@ -70,8 +69,8 @@ export function erodedSamplerFor(
     erodedByWorld.set(world, byRadius);
   }
   let eroded = byRadius.get(halfBeam);
-  if (eroded === undefined) {
-    eroded = withClearance(world, halfBeam);
+  if (eroded === undefined || eroded.freshwater !== world.freshwater) {
+    eroded = withCachedClearance(world, halfBeam);
     byRadius.set(halfBeam, eroded);
   }
   return eroded;

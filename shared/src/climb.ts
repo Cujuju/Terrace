@@ -3,7 +3,7 @@ import { hashToIndex } from './rng.ts';
 import { isFiniteNumber } from './parse.ts';
 import { METRES_PER_WORLD_UNIT } from './scale.ts';
 import {
-  admitsHeight,
+  isWalkableCell,
   stepKindAt,
   type ClimbRule,
   type TerrainSampler,
@@ -232,7 +232,7 @@ function climbGeometryOf(
   }
 
   const toHeight = world.heightAt(toCellX, toCellY);
-  if (!admitsHeight(profile, toHeight)) return null;
+  if (!isWalkableCell(world, profile, toCellX, toCellY)) return null;
 
   const fromCellX = Math.floor(fromX);
   const fromCellY = Math.floor(fromY);

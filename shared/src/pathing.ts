@@ -205,6 +205,7 @@ export class ResumableRouteSearch {
   private readonly gScore = new Map<number, number>();
   private readonly cameFrom = new Map<number, number>();
   private readonly open = new RouteOpenSet();
+  private readonly cardinal: (number | null)[] = [];
   private spent = 0;
   private outcome: RouteSearchOutcome | null = null;
 
@@ -214,6 +215,7 @@ export class ResumableRouteSearch {
     start: RouteCell,
     goal: RouteCell,
     cap: number = ROUTE_NODE_BUDGET,
+    margin: number = ROUTE_SEARCH_MARGIN_CELLS,
   ) {
     this.world = world;
     this.profile = profile;
@@ -222,10 +224,10 @@ export class ResumableRouteSearch {
     this.startY = Math.floor(start.y);
     this.goalX = Math.floor(goal.x);
     this.goalY = Math.floor(goal.y);
-    this.minX = Math.min(this.startX, this.goalX) - ROUTE_SEARCH_MARGIN_CELLS;
-    this.maxX = Math.max(this.startX, this.goalX) + ROUTE_SEARCH_MARGIN_CELLS;
-    this.minY = Math.min(this.startY, this.goalY) - ROUTE_SEARCH_MARGIN_CELLS;
-    this.maxY = Math.max(this.startY, this.goalY) + ROUTE_SEARCH_MARGIN_CELLS;
+    this.minX = Math.min(this.startX, this.goalX) - margin;
+    this.maxX = Math.max(this.startX, this.goalX) + margin;
+    this.minY = Math.min(this.startY, this.goalY) - margin;
+    this.maxY = Math.max(this.startY, this.goalY) + margin;
 
     if (
       !isWalkableCell(world, profile, this.startX, this.startY) ||
@@ -278,18 +280,21 @@ export class ResumableRouteSearch {
         });
       }
 
-      for (const [dx, dy, baseCost] of NEIGHBOR_OFFSETS) {
-        const nx = current.x + dx;
-        const ny = current.y + dy;
-        if (nx < minX || nx > maxX || ny < minY || ny > maxY) continue;
-
+      // Each cardinal edge also flanks two diagonals. Price it once, preserving expansion order.
+      for (let i = 0; i < NEIGHBOR_OFFSETS.length; i += 2) {
+        const [dx, dy] = NEIGHBOR_OFFSETS[i];
+        const x = current.x + dx, y = current.y + dy;
+        this.cardinal[i] = x < minX || x > maxX || y < minY || y > maxY
+          ? null : edgeCost(world, profile, current.x, current.y, x, y, ORTHOGONAL_STEP_COST);
+      }
+      for (let i = 0; i < NEIGHBOR_OFFSETS.length; i++) {
+        const [dx, dy, baseCost] = NEIGHBOR_OFFSETS[i];
+        const nx = current.x + dx, ny = current.y + dy;
+        let cost = this.cardinal[i];
         if (dx !== 0 && dy !== 0) {
-          const alongX = edgeCost(world, profile, current.x, current.y, current.x + dx, current.y, ORTHOGONAL_STEP_COST);
-          const alongY = edgeCost(world, profile, current.x, current.y, current.x, current.y + dy, ORTHOGONAL_STEP_COST);
-          if (alongX === null || alongY === null) continue;
+          if (this.cardinal[i - 1] === null || this.cardinal[(i + 1) % NEIGHBOR_OFFSETS.length] === null) continue;
+          cost = edgeCost(world, profile, current.x, current.y, nx, ny, baseCost);
         }
-
-        const cost = edgeCost(world, profile, current.x, current.y, nx, ny, baseCost);
         if (cost === null) continue;
 
         const tentativeG = current.g + cost;

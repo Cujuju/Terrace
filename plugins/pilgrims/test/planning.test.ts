@@ -23,7 +23,10 @@ describe('caller-owned route allowance', () => {
     expect(planRoute(world, 40.5, 40.5, 60.5, 40.5)).not.toBeNull();
   });
 
-  it('stops settlement candidate searches when the scan allowance is spent', () => {
+  it.each([
+    { end: 400, reachable: true },
+    { end: 511, reachable: false },
+  ])('bounds settlement searches at a wall ending at row $end', ({ end, reachable }) => {
     loadStructuresBridge(worldWithSibling('structures', {
       standingStructures: () => [],
       setBlessedStructureCells: () => {},
@@ -34,12 +37,12 @@ describe('caller-owned route allowance', () => {
       worldSize: 512,
       heightAt: (x, y) => {
         reads++;
-        if (x === 256 && y <= 400) return 0;
+        if (x === 256 && y <= end) return 0;
         return 6 * BAND_HEIGHT;
       },
     };
     const temple = { x: 250, y: 250, doorX: 250.5, doorY: 250.5 };
-    expect(canDispatchSettler(world, temple)).toBe(false);
+    expect(canDispatchSettler(world, temple)).toBe(reachable);
     // A loose read bound permits the flood but excludes trials restarted for every candidate.
     const MAX_BUDGETED_SCAN_READS = ROUTE_NODE_BUDGET * SETTLE_RING_SAMPLES;
     expect(reads).toBeLessThan(MAX_BUDGETED_SCAN_READS);

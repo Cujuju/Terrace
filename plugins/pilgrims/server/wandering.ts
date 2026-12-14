@@ -23,6 +23,7 @@ import {
   type PanickingWalker,
   type PilgrimWorld,
 } from './pilgrimage.ts';
+import { WalkerRoutes, WalkerSearch } from './routes.ts';
 import type { SettlerRace } from '../protocol.ts';
 
 export const WANDERER_MIN_AGE_GENERATIONS = 4;
@@ -110,6 +111,7 @@ interface QueuedSender {
 interface EpochDispatch {
   readonly senders: readonly QueuedSender[];
   next: number;
+  readonly detours: { sender: QueuedSender; destination: SettlementCell; search?: WalkerSearch }[];
 }
 
 function homeOrder(settlements: ReadonlyArray<SettlementCell>): SettlementCell[] {
@@ -158,6 +160,7 @@ function pickDestination(
 }
 
 export class Wandering {
+  private readonly navigation = new WalkerRoutes();
   private readonly wanderers = new Map<number, Wanderer>();
   private readonly ids: WalkerIdAllocator;
   private readonly dispatchModulus: number;
@@ -185,6 +188,7 @@ export class Wandering {
       rolledOrder = homeOrder(settlements);
       this.pending = this.queueSenders(world, rolledOrder, epoch);
     }
+    this.navigation.beginTick(this.pending ? PILGRIM_ROUTE_TRIAL_EXPANSIONS : WANDER_DISPATCH_POOL);
     if (this.pending !== null) this.dispatch(world, rolledOrder ?? homeOrder(settlements), this.pending);
 
     const own = [...this.wanderers.values()];
@@ -193,22 +197,24 @@ export class Wandering {
     for (const wanderer of this.wanderers.values()) {
       advanceStillness(wanderer, dt);
 
-      if (panicStep(world, wanderer, dt, crowd(wanderer, own, ownCrowd, occupants))) continue;
+      if (panicStep(world, wanderer, dt, crowd(wanderer, own, ownCrowd, occupants), this.navigation)) continue;
 
       if (wanderer.leg === 'visiting') {
+        this.navigation.prepareReturn(world, wanderer);
         wanderer.visitSeconds += dt;
         if (wanderer.visitSeconds >= WANDERER_VISIT_SECONDS) {
           wanderer.leg = 'homebound';
           wanderer.goalX = wanderer.homeX + 0.5;
           wanderer.goalY = wanderer.homeY + 0.5;
           wanderer.stuckSeconds = 0;
-          wanderer.route = planRoute(world, wanderer.x, wanderer.y, wanderer.goalX, wanderer.goalY);
+          wanderer.route = null;
           wanderer.routeIndex = 0;
         }
         continue;
       }
 
-      const advance = advanceWalker(world, wanderer, dt, crowd(wanderer, own, ownCrowd, occupants));
+      const advance = advanceWalker(world, wanderer, dt, crowd(wanderer, own, ownCrowd, occupants), this.navigation);
+      if (advance === 'planning') continue;
       if (advance === 'fell') {
         this.wanderers.delete(wanderer.id);
         continue;
@@ -232,7 +238,7 @@ export class Wandering {
           wanderer.goalX = wanderer.homeX + 0.5;
           wanderer.goalY = wanderer.homeY + 0.5;
           wanderer.stuckSeconds = 0;
-          wanderer.route = planRoute(world, wanderer.x, wanderer.y, wanderer.goalX, wanderer.goalY);
+          wanderer.route = null;
           wanderer.routeIndex = 0;
         } else {
           this.wanderers.delete(wanderer.id);
@@ -261,7 +267,7 @@ export class Wandering {
       if (!isWalkableCell(world, cell.x, cell.y)) continue;
       senders.push({ x: cell.x, y: cell.y, roll });
     }
-    return senders.length === 0 ? null : { senders, next: 0 };
+    return senders.length === 0 ? null : { senders, next: 0, detours: [] };
   }
 
   /** Tries queued senders against this tick's home-ordered settlements and terrain. A sender
@@ -310,33 +316,54 @@ export class Wandering {
       const trial = createRouteBudget(PILGRIM_ROUTE_TRIAL_EXPANSIONS);
       const route = planRoute(world, homeX, homeY, goalX, goalY, trial);
       pool.remaining -= PILGRIM_ROUTE_TRIAL_EXPANSIONS - trial.remaining;
-      if (route === null) continue;
+      if (route === null) queue.detours.push({ sender, destination });
+      else this.depart(sender, destination, route);
+    }
 
-      const id = this.ids.allocate();
-      this.wanderers.set(id, {
-        id,
-        race: settlementRace(sender.x, sender.y),
-        homeX: sender.x,
-        homeY: sender.y,
-        x: homeX,
-        y: homeY,
-        heading: Math.atan2(goalY - homeY, goalX - homeX),
-        leg: 'outbound',
-        goalX,
-        goalY,
-        visitSeconds: 0,
-        stuckSeconds: 0,
-        ...newStillness(homeX, homeY),
-        panicSecondsRemaining: 0,
-        panicFromX: 0,
-        panicFromY: 0,
-        route,
-        routeIndex: 0,
-        climb: null,
-        climbCount: 0,
-      });
+    // Give every rolled home its ordinary trial before spending spare work on long journeys.
+    while (queue.next >= queue.senders.length && queue.detours.length && this.wanderers.size < WANDERERS_CAP) {
+      if (pool.remaining <= 0) return;
+      const job = queue.detours[0];
+      const { sender, destination } = job;
+      if (established.has(keyOf(sender)) && !this.hasWandererFrom(sender.x, sender.y) &&
+          ordered.some(c => keyOf(c) === keyOf(destination)) && isWalkable(sender) && isWalkable(destination)) {
+        const atlas = this.navigation.map(world);
+        if (job.search?.atlas !== atlas) job.search = new WalkerSearch(atlas, sender, destination, true);
+        const result = job.search.advance(pool);
+        if (result.status === 'pending') return;
+        if (result.plan) this.depart(sender, destination, [...result.plan.cells]);
+      }
+      queue.detours.shift();
     }
     if (queue.next >= queue.senders.length) this.pending = null;
+  }
+
+  private depart(sender: QueuedSender, destination: SettlementCell, route: RouteCell[]): void {
+    const homeX = sender.x + 0.5, homeY = sender.y + 0.5;
+    const goalX = destination.x + 0.5, goalY = destination.y + 0.5;
+    const id = this.ids.allocate();
+    this.wanderers.set(id, {
+      id,
+      race: settlementRace(sender.x, sender.y),
+      homeX: sender.x,
+      homeY: sender.y,
+      x: homeX,
+      y: homeY,
+      heading: Math.atan2(goalY - homeY, goalX - homeX),
+      leg: 'outbound',
+      goalX,
+      goalY,
+      visitSeconds: 0,
+      stuckSeconds: 0,
+      ...newStillness(homeX, homeY),
+      panicSecondsRemaining: 0,
+      panicFromX: 0,
+      panicFromY: 0,
+      route,
+      routeIndex: 0,
+      climb: null,
+      climbCount: 0,
+    });
   }
 
   private hasWandererFrom(homeX: number, homeY: number): boolean {
@@ -385,7 +412,12 @@ export class Wandering {
     return this.wanderers.delete(id);
   }
 
+  forgetRouteFailures(cells?: readonly RouteCell[]): void {
+    if (this.navigation.affected(cells)) this.navigation.clear();
+  }
+
   clear(): void {
+    this.forgetRouteFailures();
     this.wanderers.clear();
     this.elapsedSeconds = 0;
     this.rolledEpoch = -1;

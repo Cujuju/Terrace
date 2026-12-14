@@ -3,7 +3,6 @@ import {
   advanceClimb,
   approachAndClimb as sharedApproachAndClimb,
   climbSeed,
-  climbingWalkerProfile,
   isClimbStep,
   ROUTE_NODE_BUDGET,
   WORLD_UNIT_CELLS,
@@ -13,7 +12,6 @@ import {
   drawnBandOfSample,
   findRouteWithStatus,
   followRoute,
-  ResumableRouteSearch,
   isWalkableCell as sharedIsWalkableCell,
   steerWithShorteningProbe,
   type FreshwaterMap,
@@ -22,7 +20,6 @@ import {
   type RouteBudget,
   type RouteCell,
   type RoutedMover,
-  type TraversalProfile,
   climbWireOf,
   advanceStillness,
   newStillness,
@@ -36,10 +33,14 @@ import {
   type SettlerRace,
 } from '../protocol.ts';
 
+import { PILGRIM_WALKER_PROFILE, PILGRIM_ROUTE_TRIAL_EXPANSIONS, WalkerRoutes, WalkerSearch } from './routes.ts';
+export { PILGRIM_WALKER_PROFILE, PILGRIM_ROUTE_TRIAL_EXPANSIONS, PILGRIM_CLIMB_FALL_CHANCE } from './routes.ts';
+
 export interface PilgrimWorld {
   readonly worldSize: number;
   heightAt(x: number, y: number): number;
   readonly freshwater?: FreshwaterMap;
+  isCellUnlocked?(x: number, y: number): boolean;
 }
 
 export const MONSTER_SETTLED_RADIUS_CELLS = cellsAcross(16);
@@ -62,23 +63,12 @@ export const LOOKAHEAD_SECONDS = 0.6;
 
 export const ARRIVAL_RADIUS_CELLS = cellsAcross(0.75);
 
-/** Whole-search reach of one dispatch pair, however many ticks it spans. */
-export const PILGRIM_DISPATCH_SEARCH_EXPANSIONS = ROUTE_NODE_BUDGET;
-
-/** Ticks a full-cap search spreads over: the measured ~210 ms hard query becomes
- * ~26 ms slices, finishing within one simulated second at 10 Hz. */
-export const PILGRIM_DISPATCH_SLICES_PER_SEARCH = 8;
-
-/** Dispatch expansions per tick, across every pair; a search that outlasts it resumes next tick. */
-export const PILGRIM_DISPATCH_EXPANSION_POOL = Math.ceil(
-  PILGRIM_DISPATCH_SEARCH_EXPANSIONS / PILGRIM_DISPATCH_SLICES_PER_SEARCH,
-);
+// Keep the existing per-tick dispatch allowance. A connected detour may outlive a single local search.
+const DISPATCH_SLICES_PER_LOCAL_BUDGET = 8;
+export const PILGRIM_DISPATCH_EXPANSION_POOL = Math.ceil(ROUTE_NODE_BUDGET / DISPATCH_SLICES_PER_LOCAL_BUDGET);
 
 /** Marks that no freshwater identity has been recorded yet. */
 const UNSEEN_FRESHWATER: unique symbol = Symbol('unseen freshwater');
-
-/** Searches without a caller pool stop at the local-route allowance. */
-export const PILGRIM_ROUTE_TRIAL_EXPANSIONS = 1024;
 
 const SETTLEMENT_KEY_STRIDE = 65536;
 
@@ -91,8 +81,7 @@ interface DispatchTarget {
 }
 
 interface CatchmentMemo extends DispatchTarget {
-  /** Unreachable, or past the per-search cap: both repeat until terrain,
-   * freshwater or this target changes. */
+  /** Only a drained connected component proves a miss. */
   readonly unroutable: Set<number>;
 }
 
@@ -105,7 +94,7 @@ interface DispatchPair {
 
 /** The one dispatch search carried between ticks when the pool runs dry. */
 interface PendingDispatch extends DispatchTarget, DispatchPair {
-  readonly search: ResumableRouteSearch;
+  readonly search: WalkerSearch;
 }
 
 type HomeCell = { readonly x: number; readonly y: number };
@@ -226,10 +215,6 @@ export class SettlednessTracker {
   }
 }
 
-export const PILGRIM_CLIMB_FALL_CHANCE = 0.15;
-
-export const PILGRIM_WALKER_PROFILE: TraversalProfile = climbingWalkerProfile(PILGRIM_CLIMB_FALL_CHANCE);
-
 export function isWalkableCell(world: PilgrimWorld, x: number, y: number): boolean {
   return sharedIsWalkableCell(world, PILGRIM_WALKER_PROFILE, x, y);
 }
@@ -339,7 +324,7 @@ export interface MovingWalker {
   stillY: number;
 }
 
-export type WalkerAdvance = 'progressed' | 'held' | 'fell';
+export type WalkerAdvance = 'progressed' | 'held' | 'planning' | 'fell';
 
 export interface RoutedWalker extends MovingWalker, RoutedMover {
   readonly id: number;
@@ -416,7 +401,8 @@ export function advanceWalker(
   world: PilgrimWorld,
   walker: RoutedWalker,
   dt: number,
-  occupants: readonly Occupant[] = [],
+  occupants: readonly Occupant[],
+  routes: WalkerRoutes,
 ): WalkerAdvance {
   if (walker.climb !== null) {
     const outcome = advanceClimb(walker, dt);
@@ -425,11 +411,10 @@ export function advanceWalker(
     return 'progressed';
   }
 
-  const climbing = climbTowardWall(world, walker, routeClimbTargetOf(world, walker), dt);
-  if (climbing !== null) return climbing;
-
-  const wasX = walker.x;
-  const wasY = walker.y;
+  if (walker.route === null) {
+    const status = routes.recover(world, walker);
+    if (status !== 'ready') return status === 'pending' ? 'planning' : 'held';
+  }
   const result = followRoute(world, PILGRIM_WALKER_PROFILE, walker, {
     stepCells: PILGRIM_WALK_SPEED_CELLS_PER_SECOND * dt,
     lookaheadCells: lookaheadCells(),
@@ -437,12 +422,14 @@ export function advanceWalker(
     goalY: walker.goalY,
     occupants,
     selfRadiusCells: WALKER_PERSONAL_SPACE_CELLS,
-    replanNodeBudget: PILGRIM_ROUTE_TRIAL_EXPANSIONS,
+    deferReplan: true,
+    climbNext: () => climbTowardWall(world, walker, routeClimbTargetOf(world, walker), dt) !== null,
+    aimAheadCells: WORLD_UNIT_CELLS,
+    rejoinRadiusCells: CELL_CENTRE_OFFSET,
+    // Separation may bend a step either way, never turn a routed walker back toward its last cell.
+    attempts: 2,
   });
-  if (result.progressed) return 'progressed';
-
-  if (walker.x !== wasX || walker.y !== wasY) return 'held';
-  return climbTowardWall(world, walker, goalwardNeighbourOf(walker), dt) ?? 'held';
+  return result.progressed ? 'progressed' : 'held';
 }
 
 function climbTowardWall(
@@ -478,24 +465,12 @@ function routeClimbTargetOf(world: PilgrimWorld, walker: RoutedWalker): RouteCel
 
   if (dx !== 0 && dy !== 0) {
     const alongX = { x: cellX + dx, y: cellY };
-    if (isClimbStep(world, PILGRIM_WALKER_PROFILE, walker.x, walker.y, alongX.x, alongX.y)) return alongX;
     const alongY = { x: cellX, y: cellY + dy };
-    return isClimbStep(world, PILGRIM_WALKER_PROFILE, walker.x, walker.y, alongY.x, alongY.y)
-      ? alongY
-      : null;
+    if (!isWalkableCell(world, alongX.x, alongX.y) || !isWalkableCell(world, alongY.x, alongY.y)) return null;
+    if (isClimbStep(world, PILGRIM_WALKER_PROFILE, walker.x, walker.y, alongX.x, alongX.y)) return alongX;
+    if (isClimbStep(world, PILGRIM_WALKER_PROFILE, walker.x, walker.y, alongY.x, alongY.y)) return alongY;
   }
   return isClimbStep(world, PILGRIM_WALKER_PROFILE, walker.x, walker.y, next.x, next.y) ? next : null;
-}
-
-function goalwardNeighbourOf(walker: RoutedWalker): RouteCell | null {
-  const dx = walker.goalX - walker.x;
-  const dy = walker.goalY - walker.y;
-  if (dx === 0 && dy === 0) return null;
-  const cellX = Math.floor(walker.x);
-  const cellY = Math.floor(walker.y);
-  return Math.abs(dx) >= Math.abs(dy)
-    ? { x: cellX + Math.sign(dx), y: cellY }
-    : { x: cellX, y: cellY + Math.sign(dy) };
 }
 
 function climbSeedFor(walker: RoutedWalker, target: RouteCell): number {
@@ -528,7 +503,8 @@ export function panicStep(
   world: PilgrimWorld,
   walker: PanickingWalker,
   dt: number,
-  occupants: readonly Occupant[] = [],
+  occupants: readonly Occupant[],
+  routes: WalkerRoutes,
 ): boolean {
   if (walker.panicSecondsRemaining <= 0) return false;
 
@@ -556,7 +532,8 @@ export function panicStep(
   );
 
   if (walker.panicSecondsRemaining <= 0) {
-    walker.route = planRoute(world, walker.x, walker.y, walker.goalX, walker.goalY);
+    walker.route = null;
+    routes.recover(world, walker);
     walker.routeIndex = 0;
     walker.stuckSeconds = 0;
   }
@@ -604,6 +581,7 @@ export function panicWalkers(
 }
 
 export class Pilgrimage {
+  private readonly navigation = new WalkerRoutes();
   private readonly tracker = new SettlednessTracker();
   private readonly pilgrims = new Map<number, Pilgrim>();
   private readonly ids: WalkerIdAllocator;
@@ -629,6 +607,7 @@ export class Pilgrimage {
     occupants: readonly Occupant[] = [],
   ): void {
     const settled = this.tracker.advance(monsters, dt);
+    this.navigation.beginTick(settled.length ? PILGRIM_ROUTE_TRIAL_EXPANSIONS : PILGRIM_DISPATCH_EXPANSION_POOL);
     const settledById = new Map(settled.map((s) => [s.monsterId, s]));
 
     for (const pilgrim of this.pilgrims.values()) {
@@ -638,7 +617,7 @@ export class Pilgrimage {
       pilgrim.goalX = pilgrim.homeX + 0.5;
       pilgrim.goalY = pilgrim.homeY + 0.5;
       pilgrim.stuckSeconds = 0;
-      pilgrim.route = planRoute(world, pilgrim.x, pilgrim.y, pilgrim.goalX, pilgrim.goalY);
+      pilgrim.route = null;
       pilgrim.routeIndex = 0;
     }
 
@@ -655,9 +634,10 @@ export class Pilgrimage {
     for (const pilgrim of this.pilgrims.values()) {
       advanceStillness(pilgrim, dt);
 
-      if (panicStep(world, pilgrim, dt, crowdAround(pilgrim, own, ownCrowd, occupants))) continue;
+      if (panicStep(world, pilgrim, dt, crowdAround(pilgrim, own, ownCrowd, occupants), this.navigation)) continue;
 
       if (pilgrim.leg === 'lingering') {
+        this.navigation.prepareReturn(world, pilgrim);
         pilgrim.lingerSeconds += dt;
         const monster = settledById.get(pilgrim.monsterId);
         if (monster !== undefined) {
@@ -668,13 +648,14 @@ export class Pilgrimage {
           pilgrim.goalX = pilgrim.homeX + 0.5;
           pilgrim.goalY = pilgrim.homeY + 0.5;
           pilgrim.stuckSeconds = 0;
-          pilgrim.route = planRoute(world, pilgrim.x, pilgrim.y, pilgrim.goalX, pilgrim.goalY);
+          pilgrim.route = null;
           pilgrim.routeIndex = 0;
         }
         continue;
       }
 
-      const advance = advanceWalker(world, pilgrim, dt, crowdAround(pilgrim, own, ownCrowd, occupants));
+      const advance = advanceWalker(world, pilgrim, dt, crowdAround(pilgrim, own, ownCrowd, occupants), this.navigation);
+      if (advance === 'planning') continue;
       if (advance === 'fell') {
         this.pilgrims.delete(pilgrim.id);
         continue;
@@ -698,7 +679,7 @@ export class Pilgrimage {
           pilgrim.goalX = pilgrim.homeX + 0.5;
           pilgrim.goalY = pilgrim.homeY + 0.5;
           pilgrim.stuckSeconds = 0;
-          pilgrim.route = planRoute(world, pilgrim.x, pilgrim.y, pilgrim.goalX, pilgrim.goalY);
+          pilgrim.route = null;
           pilgrim.routeIndex = 0;
         } else {
           this.pilgrims.delete(pilgrim.id);
@@ -719,6 +700,7 @@ export class Pilgrimage {
       worldSize: world.worldSize,
       heightAt: (x, y) => world.heightAt(x, y),
       freshwater,
+      isCellUnlocked: world.isCellUnlocked?.bind(world),
     };
   }
 
@@ -883,7 +865,7 @@ export class Pilgrimage {
     monsterId: number,
     home: { readonly x: number; readonly y: number },
     target: DispatchTarget,
-  ): ResumableRouteSearch {
+  ): WalkerSearch {
     const pending = this.pendingDispatch;
     if (
       pending !== null &&
@@ -894,12 +876,10 @@ export class Pilgrimage {
     ) {
       return pending.search;
     }
-    const search = new ResumableRouteSearch(
-      world,
-      PILGRIM_WALKER_PROFILE,
+    const search = new WalkerSearch(
+      this.navigation.map(world),
       { x: home.x + 0.5, y: home.y + 0.5 },
       { x: target.viewpointX, y: target.viewpointY },
-      PILGRIM_DISPATCH_SEARCH_EXPANSIONS,
     );
     this.pendingDispatch = { ...target, monsterId, homeX: home.x, homeY: home.y, search };
     return search;
@@ -963,7 +943,9 @@ export class Pilgrimage {
 
   /** Drops route answers and in-flight work read from terrain that changed.
    * Keeps the rotation cursor: it holds no route data, only whose turn is next. */
-  forgetRouteFailures(): void {
+  forgetRouteFailures(cells?: readonly RouteCell[]): void {
+    if (!this.navigation.affected(cells)) return;
+    this.navigation.clear();
     this.catchmentMemos.clear();
     this.pendingDispatch = null;
   }

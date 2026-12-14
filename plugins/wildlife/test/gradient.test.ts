@@ -4,6 +4,8 @@ import { GRAZER_MAX_LEAP_BANDS } from '../protocol.ts';
 import { type HabitatWorld, canTraverse, walkerProfileOf } from '../server/census.ts';
 import { advanceEntity, lookaheadCellsFor, speedOf, steerToValidHeading } from '../server/movement.ts';
 import type { WildlifeEntity } from '../server/population.ts';
+import { Neighbours } from '../server/neighbours.ts';
+import { erodedSamplerFor, invalidateClearance } from '../server/hull.ts';
 import { AQUATIC_MAX_GRADIENT_PER_CELL } from '../server/species.ts';
 
 const TREAD_BAND = 1;
@@ -141,6 +143,51 @@ describe('a fleeing grazer leaps what it can and deflects from the rest (advance
     expect(entity.climb).toBeNull();
     expect(Math.floor(entity.x)).toBeLessThan(10);
     expect(world.heightAt(Math.floor(entity.x), Math.floor(entity.y))).toBe(startHeight);
+  });
+});
+
+describe('course selection', () => {
+  it('finds the long way around an inlet during the existing wolf chase', () => {
+    const wall = 32;
+    const world: HabitatWorld = {
+      ...fakeWorld(() => bandLevelHeight(2), 64),
+      heightAt: (x, y) => {
+        const dy = Math.abs(y - wall);
+        const shore = (x === wall && dy <= 5) || (x >= wall - 6 && x <= wall && dy === 5);
+        return shore ? SEA_LEVEL : bandLevelHeight(2);
+      },
+    };
+    const target = { id: 2, x: wall + 10.5, y: wall + 0.5 };
+    const wolf = grazer(wall - 9.5, target.y, { species: 'wolf', huntTargetId: target.id });
+    const seconds = 4;
+    let closest = Infinity;
+    for (let i = 0; i < seconds / TICK_DT; i++) {
+      advanceEntity(world, wolf, TICK_DT, undefined, [], target);
+      expect(world.heightAt(Math.floor(wolf.x), Math.floor(wolf.y))).toBeGreaterThan(SEA_LEVEL);
+      closest = Math.min(closest, Math.hypot(wolf.x - target.x, wolf.y - target.y));
+    }
+    expect(closest).toBeLessThan(4);
+  });
+
+  it('includes large neighbours across a bucket boundary and excludes the hunter and prey', () => {
+    const bodies = [
+      { x: 15, y: 15, radiusCells: 1 },
+      { x: 16, y: 15, radiusCells: 1 },
+      { x: 21, y: 16, radiusCells: 5 },
+      { x: 63, y: 63, radiusCells: 1 },
+    ];
+    const neighbours = new Neighbours(bodies, 64);
+    expect(neighbours.around(0, 1, 1)).toEqual([bodies[2]]);
+  });
+
+  it('drops cached whale clearance after an edit', () => {
+    let raised = false;
+    const world = fakeWorld(x => raised && x === 21 ? SEA_LEVEL : -400);
+    const sample = () => erodedSamplerFor(world, 'whale', 'large', 1).heightAt(20, 20);
+    expect(sample()).toBeLessThan(SEA_LEVEL);
+    raised = true;
+    invalidateClearance(world);
+    expect(sample()).toBe(SEA_LEVEL);
   });
 });
 

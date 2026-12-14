@@ -16,6 +16,7 @@ export interface TerrainSampler {
   readonly worldSize: number;
   heightAt(x: number, y: number): number;
   readonly freshwater?: FreshwaterMap;
+  isCellUnlocked?(x: number, y: number): boolean;
 }
 
 export type TerrainGround = 'dry' | 'shallow' | 'deep';
@@ -200,6 +201,7 @@ export function isWalkableCell(
   const cy = Math.floor(y);
   if (cx < 0 || cy < 0 || cx >= world.worldSize || cy >= world.worldSize) return false;
 
+  if (world.isCellUnlocked?.(cx, cy) === false) return false;
   if (!admitsHeight(profile, world.heightAt(cx, cy))) return false;
 
   const freshwater = (world.freshwater ?? NO_FRESHWATER).at(cx, cy);
@@ -253,7 +255,7 @@ function canFollowSegment(
     if (stepKind(profile, world.heightAt(previousX, previousY), height) !== 'walk') return false;
     // A mover can leave habitat invalidated under it; every cell it enters must still qualify.
     if (!checkHabitat || (leavesStart && x === startX && y === startY)) return true;
-    return admitsHeight(profile, height) &&
+    return world.isCellUnlocked?.(x, y) !== false && admitsHeight(profile, height) &&
       admitsFreshwater(profile.freshwater, (world.freshwater ?? NO_FRESHWATER).at(x, y));
   });
 }
@@ -343,6 +345,7 @@ export function withClearance<T extends TerrainSampler>(
   return {
     worldSize: size,
     freshwater: world.freshwater,
+    isCellUnlocked: world.isCellUnlocked?.bind(world),
     heightAt(x: number, y: number): number {
       // Integer offsets commute with the backing store's floor, so flooring
       // once matches per-offset flooring on integer inputs.
@@ -381,6 +384,7 @@ export function withCachedClearance(
   return {
     worldSize: size,
     freshwater: world.freshwater,
+    isCellUnlocked: world.isCellUnlocked?.bind(world),
     heightAt(x: number, y: number): number {
       const cx = Math.floor(x);
       const cy = Math.floor(y);
