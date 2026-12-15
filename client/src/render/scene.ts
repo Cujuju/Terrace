@@ -121,13 +121,8 @@ export async function createViewport(
   });
   await renderer.init();
   const uninstallRigTextureTranscoder = installRigTextureTranscoder(renderer);
-  // StandardNodeLibrary (three/src/renderers/webgpu/nodes/StandardNodeLibrary.js)
-  // pre-registers PointLight in the constructor, and addLight() silently
-  // no-ops on an already-registered class -- write the WeakMap directly.
-  // Untyped: NodeLibrary.d.ts declares no members at all.
-  (
-    renderer.library as unknown as { lightNodes: WeakMap<typeof PointLight, unknown> }
-  ).lightNodes.set(PointLight, GatedPointLightNode);
+  // Class-level registration (r187): overrides StandardNodeLibrary's PointLightNode for every renderer.
+  PointLight.registerNode(GatedPointLightNode);
   routeInstancesThroughAttributes(renderer.backend);
   if (import.meta.env.DEV) {
     (globalThis as unknown as { __terraceRenderer: unknown }).__terraceRenderer = renderer;

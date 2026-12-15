@@ -23,8 +23,7 @@ export class GatedPointLightNode extends PointLightNode {
     const internal = this as unknown as {
       colorNode: unknown;
       baseColorNode: unknown;
-      shadowNode: { dispose(): void } | null;
-      shadowColorNode: unknown;
+      shadowNode: unknown;
     };
 
     internal.colorNode = internal.baseColorNode || internal.colorNode;
@@ -34,9 +33,7 @@ export class GatedPointLightNode extends PointLightNode {
         this.setupShadow(builder);
       }
     } else if (internal.shadowNode !== null) {
-      internal.shadowNode.dispose();
-      internal.shadowNode = null;
-      internal.shadowColorNode = null;
+      this.disposeShadow();
     }
 
     const directLightData = this.setupDirect(builder);
