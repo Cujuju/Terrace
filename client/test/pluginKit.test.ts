@@ -221,9 +221,10 @@ interface GraphEntry {
   readonly components?: string;
 }
 
+// toJSON lists descendants only; the root joins them so `has` sees the whole graph.
 function graphOf(node: Node): { root: string; nodes: readonly GraphEntry[] } {
-  const json = node.toJSON() as { type: string; nodes?: GraphEntry[] };
-  return { root: json.type, nodes: json.nodes ?? [] };
+  const json = node.toJSON() as GraphEntry & { nodes?: GraphEntry[] };
+  return { root: json.type, nodes: [json, ...(json.nodes ?? [])] };
 }
 
 function has(node: Node, entry: GraphEntry): boolean {
