@@ -5,7 +5,7 @@
     // component) — the same arrangement every other plugin's tsconfig uses.
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
-    // The server loads this plugin's TypeScript through Node 24's type
+    // The server loads this plugin's TypeScript through Node 26's type
     // STRIPPING (AGENTS.md's hard rule for shared/, and how plugin discovery
     // imports a server half). Syntax that must be TRANSFORMED rather than
     // erased — parameter properties, enums, namespaces — would therefore fail

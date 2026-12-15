@@ -11,7 +11,7 @@ Everything gamey (mana, settlers, weather, monsters) is a plugin.
 
 ## Quickstart
 
-Needs Node 24+ and pnpm (version pinned in `package.json`).
+Needs Node 26+ and pnpm (version pinned in `package.json`).
 
 ```sh
 git clone https://github.com/Cujuju/Terrace.git

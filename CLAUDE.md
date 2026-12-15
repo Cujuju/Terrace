@@ -44,7 +44,7 @@ it into this checkout locally. Then call `ExitWorktree` (`action: "keep"`).
   IEEE ops like `Math.sqrt` with immediate integer floor), fixed iteration
   order. Identical inputs must give identical outputs on server and client.
 - `shared/` uses only erasable TypeScript syntax (no enums, no namespaces) so
-  Node 24 can run it directly via type stripping.
+  Node 26 can run it directly via type stripping.
 - Clients send intents, never heights. The server is authoritative.
 - Nothing "gamey" in core — mana, followers, reveal timing are plugins.
 - Never start or shut down the app (server or client) without the owner's permission in the current turn.

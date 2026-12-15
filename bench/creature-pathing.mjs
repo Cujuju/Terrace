@@ -1,4 +1,4 @@
-// Node 24, node --random-seed=678 bench/creature-pathing.mjs. No server, storage or sockets.
+// Node 26, node --random-seed=678 bench/creature-pathing.mjs. No server, storage or sockets.
 import { createHash } from 'node:crypto';
 import { BAND_HEIGHT, CHUNK_SIZE, canProceedAlong, DEFAULT_WORLD_SIZE, newStillness, roundBroadcastCell, roundBroadcastPosition } from '../shared/src/index.ts';
 import { Pilgrimage, PILGRIMAGE_ONSET_SECONDS, PILGRIM_WALKER_PROFILE, walkerHasArrived } from '../plugins/pilgrims/server/pilgrimage.ts';

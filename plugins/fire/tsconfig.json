@@ -10,7 +10,7 @@
     // tests compile server sources that use node: builtins. Naming the types
     // explicitly is deterministic and costs nothing.
     "types": ["node"],
-    // The server loads this plugin's TypeScript through Node 24's type
+    // The server loads this plugin's TypeScript through Node 26's type
     // STRIPPING, exactly as it does shared/ (AGENTS.md's hard rule). Syntax that
     // has to be transformed rather than erased — parameter properties, enums,
     // namespaces — therefore does not boot, and no test can see it: vitest

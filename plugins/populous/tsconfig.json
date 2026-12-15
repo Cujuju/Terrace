@@ -9,7 +9,7 @@
     // nested workspace package; these sources read process.env, so the types
     // are named explicitly (matches structures).
     "types": ["node"],
-    // The server loads this plugin's TypeScript through Node 24's type
+    // The server loads this plugin's TypeScript through Node 26's type
     // STRIPPING (AGENTS.md's hard rule) — no parameter properties, enums or
     // namespaces anywhere under server/.
     "erasableSyntaxOnly": true
