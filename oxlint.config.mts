@@ -11,7 +11,7 @@ export default defineConfig({
   overrides: [
     { files: ['**/*.ts', '**/*.tsx'], rules: { 'budget/comment-budget': 'error' } },
     {
-      // Solid correctness (same rule set as MoManga): eslint-plugin-solid runs inside oxlint; ESLint is only its runtime library.
+      // Solid correctness (same rule set as MoManga): eslint-plugin-solid runs inside oxlint.
       files: ['client/src/**/*.{ts,tsx}', 'plugins/*/client/**/*.{ts,tsx}'],
       jsPlugins: ['eslint-plugin-solid'],
       rules: {
