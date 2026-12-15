@@ -9,7 +9,7 @@ import {
   PMREMGenerator,
   RGBAFormat,
   Vector3,
-  type RenderTarget,
+  type CubeRenderTarget,
   type Renderer,
   type Texture,
 } from 'three/webgpu';
@@ -173,7 +173,7 @@ export function createSkyEnvironment(
     ].join(',');
 
   paint(initial);
-  let target: RenderTarget = pmrem.fromEquirectangular(source);
+  let target: CubeRenderTarget = pmrem.fromEquirectangular(source);
   let painted = fingerprintOf(initial);
   let lastPaintMs = nowMs;
   let pending: SkyRigState | null = null;
