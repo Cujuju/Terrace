@@ -746,7 +746,7 @@ def main(watch: bool) -> int:
         # Ctrl-C: the finally below shuts every child down; not an error.
         return 0
     except FileNotFoundError:
-        print("node or pnpm not found on PATH - install Node 26 and pnpm (or run: corepack enable)",
+        print("node or pnpm not found on PATH - install Node 26 and pnpm",
               file=sys.stderr)
         return 1
     except SystemExit:
