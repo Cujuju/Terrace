@@ -1,4 +1,4 @@
-// Run with Node 24 from a workspace with frozen dependencies installed.
+// Run with Node 26 from a workspace with frozen dependencies installed.
 // The same eastbound pairs sail open water, round headlands or meet a continuous barrier.
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';

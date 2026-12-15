@@ -58,7 +58,7 @@ pnpm --filter @terrace/server start   # plugins/ is scanned at boot
 ```
 
 Sculpt in the browser and watch the counter move; restart and watch it come back.
-Nothing is compiled — Node 24 runs the TypeScript directly, and `.js` works too.
+Nothing is compiled — Node 26 runs the TypeScript directly, and `.js` works too.
 
 ## The hooks
 

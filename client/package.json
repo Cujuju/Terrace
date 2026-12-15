@@ -20,10 +20,10 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/node": "^24.13.3",
+    "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "@webgpu/types": "^0.1.74",
-    "electron": "45.7.0",
+    "electron": "46.0.0-beta.4",
     "electron-builder": "26.18.0",
     "typescript": "7.0.2",
     "vite": "^8.4.2",

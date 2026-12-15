@@ -18,7 +18,7 @@ jobs:
         # pnpm version comes from packageManager in package.json
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
