@@ -178,6 +178,8 @@ interface SpringState {
 
 export interface RiverRig {
   settled(): boolean;
+  /** The surface last rebuilt; replaced, never mutated. */
+  drawn(): RiverSurface;
   refresh(mirror: TerrainMirror, dirty: ReadonlySet<number>, ground: DrawnGround): void;
   forceRefresh(mirror: TerrainMirror, ground: DrawnGround): void;
   dispose(): void;
@@ -910,6 +912,7 @@ export function createRiverRig(
   let pendingGround: DrawnGround | null = null;
   let computingFor: TerrainMirror | null = null;
   let recomputeWhenDone = false;
+  let drawnSurface: RiverSurface = EMPTY_RIVER_SURFACE;
   let disposed = false;
   let throttleTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -930,7 +933,10 @@ export function createRiverRig(
       computingFor = null;
       if (disposed) return;
       // A stale answer (world switched) is dropped, but the queued recompute still runs.
-      if (pendingMirror === mirror) rebuild(mirror, ground, surface, dirty);
+      if (pendingMirror === mirror) {
+        rebuild(mirror, ground, surface, dirty);
+        drawnSurface = surface;
+      }
       if (recomputeWhenDone) {
         recomputeWhenDone = false;
         startCompute();
@@ -953,6 +959,7 @@ export function createRiverRig(
   };
 
   return {
+    drawn: () => drawnSurface,
     settled: () => !replayDue() && computingFor === null && drainJob === null && throttleTimer === null,
 
     refresh(mirror: TerrainMirror, dirty: ReadonlySet<number>, ground: DrawnGround): void {

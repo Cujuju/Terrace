@@ -566,6 +566,7 @@ export function createClientPluginHost(
       terrainSpansAt: (x, y) => world.terrainSpansAt(x, y),
       terrainRevisionAt: (x, y) => world.terrainRevisionAt(x, y),
       drawnGroundYAt: (cellX, cellZ) => world.drawnGroundYAt(cellX, cellZ),
+      drawnRivers: () => world.drawnRivers(),
       onTerrainChanged(handler) {
         const name = plugin.name;
         const deliver = (dirty: ReadonlySet<number>): void => {
@@ -803,6 +804,11 @@ export function createClientPluginHost(
     const finishMount = (): void => {
       try {
         plugin.attach(ctx);
+        try {
+          plugin.attachSound?.(ctx);
+        } catch (error) {
+          console.error(`[terrace] client plugin "${plugin.name}" threw in attachSound`, error);
+        }
 
         const name = plugin.name;
         const phase: FramePhase =

@@ -18,6 +18,7 @@ import {
   type Clump,
   type ClumpField,
 } from './debris.ts';
+import { attachMudslideSound, type HeardSlide } from './sound.ts';
 
 export const MAX_EXTRAPOLATION_SECONDS = 1;
 
@@ -40,6 +41,12 @@ let unsubscribes: Array<() => void> = [];
 function extrapolated(slide: SlideState): { x: number; y: number } {
   const age = Math.min(MAX_EXTRAPOLATION_SECONDS, Math.max(0, elapsedSeconds - receivedAtSeconds));
   return { x: slide.x + slide.vx * age, y: slide.y + slide.vy * age };
+}
+
+function* movingSlides(): Generator<HeardSlide> {
+  for (const slide of slides) {
+    yield { id: slide.id, load: slide.load, ...extrapolated(slide) };
+  }
 }
 
 function frontClumps(): Clump[] {
@@ -118,6 +125,10 @@ export const clientPlugin: TerraceClientPlugin = {
         if (debris.length > 0) settled?.apply(debris, groundAt);
       }),
     ];
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachMudslideSound(ctx, movingSlides);
   },
 
   dispose(): void {

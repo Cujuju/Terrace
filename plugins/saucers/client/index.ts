@@ -36,6 +36,7 @@ import {
   type SaucerFleet,
   type SaucerModels,
 } from './models.ts';
+import { attachSaucerSound } from './sound.ts';
 
 const RING_RADIANS_PER_SECOND = 6;
 
@@ -240,6 +241,15 @@ export const clientPlugin: TerraceClientPlugin = {
 
       ctx.onWorldReset(forgetViews),
     ];
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachSaucerSound(ctx, {
+      flying: () => interpolator.sample(),
+      bolts: () => bolts,
+      crashes: () => crashes,
+      drawnAge: renderAge,
+    });
   },
 
   dispose(): void {

@@ -39,6 +39,7 @@ import { MonsterInterpolator, type InterpolatedMonster } from './interpolation.t
 import { VisibleOnlyGroup } from '../../../client/src/render/rigSkin.ts';
 import { createMonsterModels, type MonsterModel, type MonsterModels } from './models.ts';
 import { SEA_SURFACE_WORLD_Y, monsterOriginY, placementRuleOf } from './placement.ts';
+import { attachMonsterSound } from './sound.ts';
 
 const PHASE_RADIANS_PER_ID = Math.PI * (3 - Math.sqrt(5));
 
@@ -341,6 +342,10 @@ export const clientPlugin: TerraceClientPlugin = {
 
     unsubscribeFrames = ctx.onFrame((dt) => renderFrame(ctx, dt));
     unsubscribeReset = ctx.onWorldReset(forgetViews);
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachMonsterSound(ctx, () => interpolator.sample());
   },
 
   dispose(): void {

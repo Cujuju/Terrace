@@ -2,10 +2,12 @@ import type { ClientPluginCtx, TerraceClientPlugin } from '../../../client/src/p
 import {
   createDiscSystemsView,
   deckShadeFrom,
+  discWeightUnderCamera,
 } from '../../../client/src/plugins/kit/discSystemsView.ts';
 import type { DiscRig } from '../../../client/src/plugins/kit/discRig.ts';
 import { MAX_ACTIVE_SYSTEMS, SNOW_PLUGIN_NAME, SNOW_SYSTEMS_MESSAGE } from '../protocol.ts';
 import { createSnowRigs, SNOW_KIND_DRAW_OBJECTS, SNOW_SHADE_DARKNESS, type SnowRigs } from './rig.ts';
+import snowWindUrl from './assets/snow-wind-loop.ogg?url';
 
 let rigs: SnowRigs | null = null;
 
@@ -37,6 +39,10 @@ export const clientPlugin: TerraceClientPlugin = {
   attach(ctx: ClientPluginCtx): void {
     view.attach(ctx);
     ctx.publishGroundShade(deckShadeFrom(view, SNOW_SHADE_DARKNESS));
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    ctx.onFrame(() => ctx.audio.ambience(snowWindUrl, discWeightUnderCamera(view, ctx)));
   },
 
   dispose(): void {

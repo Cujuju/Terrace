@@ -17,6 +17,7 @@ import { clientPlugin as rain } from '../../../plugins/rain/client/index.ts';
 import { clientPlugin as relics } from '../../../plugins/relics/client/index.ts';
 import { clientPlugin as saucers } from '../../../plugins/saucers/client/index.ts';
 import { clientPlugin as snow } from '../../../plugins/snow/client/index.ts';
+import { clientPlugin as soundscape } from '../../../plugins/soundscape/client/index.ts';
 import { clientPlugin as structures } from '../../../plugins/structures/client/index.ts';
 import { clientPlugin as temples } from '../../../plugins/temples/client/index.ts';
 import { clientPlugin as thunderstorm } from '../../../plugins/thunderstorm/client/index.ts';
@@ -51,4 +52,6 @@ export const CLIENT_PLUGINS: readonly TerraceClientPlugin[] = [
   apache,
   chronicle,
   music,
+  // Last: it hears only the strokes every other plugin let through.
+  soundscape,
 ];

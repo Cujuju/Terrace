@@ -56,6 +56,30 @@ export interface SfxOptions {
   readonly gain?: number;
   readonly playbackRate?: number;
   readonly delaySeconds?: number;
+  /** World units from the source it still plays at full level; louder things carry further. */
+  readonly carry?: number;
+}
+
+/** One place a looping sound comes from. */
+export interface LoopSource {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly gain: number;
+  readonly playbackRate?: number;
+}
+
+/** Read once, when a url's loop is first given a source. */
+export interface LoopOptions {
+  readonly carry?: number;
+  readonly bus?: 'sfx' | 'ambience';
+}
+
+/** Rivers and lakes as last drawn; a new object after every recompute. */
+export interface DrawnRivers {
+  readonly cells: Int32Array;
+  readonly bands: Int16Array;
 }
 
 export interface MusicOutlet {
@@ -73,6 +97,9 @@ export interface PluginAudio {
   playSfx(url: string, opts?: SfxOptions): void;
 
   ambience(url: string, weight: number): void;
+
+  /** Every place `url` sounds from now. Call again as they move; the loudest few get voices. */
+  loops(url: string, sources: readonly LoopSource[], opts?: LoopOptions): void;
 
   setMusic(url: string | null): void;
 
@@ -104,6 +131,8 @@ export interface ClientPluginCtx {
   terrainRevisionAt(x: number, y: number): number;
 
   drawnGroundYAt(cellX: number, cellZ: number): number | null;
+
+  drawnRivers(): DrawnRivers;
 
   /** Changed chunk indices when ground arrives or moves: chunk drawn, snapshot, unlock, sculpt. */
   onTerrainChanged(handler: (dirty: ReadonlySet<number>) => void): () => void;
@@ -219,6 +248,9 @@ export interface TerraceClientPlugin {
   readonly clientOnly?: boolean;
 
   attach(ctx: ClientPluginCtx): void;
+
+  /** Runs after attach. Sound only: it cannot break drawing, and ctx undoes what it registers. */
+  attachSound?(ctx: ClientPluginCtx): void;
 
   preload?(ctx: ClientPluginCtx): Promise<void>;
 

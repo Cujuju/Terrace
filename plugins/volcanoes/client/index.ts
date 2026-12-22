@@ -12,6 +12,7 @@ import {
 } from '../protocol.ts';
 import { createLavaFlow, type LavaFlowRenderer } from './lavaFlow.ts';
 import { createPlume, type PlumeRenderer, type PlumeSource } from './plume.ts';
+import { attachVolcanoSound } from './sound.ts';
 
 let flow: LavaFlowRenderer | null = null;
 let plume: PlumeRenderer | null = null;
@@ -95,6 +96,10 @@ export const clientPlugin: TerraceClientPlugin = {
       plume?.update(dt, elapsedSeconds);
       flow?.update(elapsedSeconds);
     });
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachVolcanoSound(ctx, vents);
   },
 
   dispose(): void {

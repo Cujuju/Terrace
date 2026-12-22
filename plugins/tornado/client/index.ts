@@ -10,6 +10,7 @@ import {
 import { createFunnel, type FunnelRenderer, type FunnelSource } from './funnel.ts';
 import { extrapolate } from '../../../client/src/plugins/kit/extrapolation.ts';
 import { watchReducedMotion } from '../../../client/src/plugins/kit/reducedMotion.ts';
+import { attachTornadoSound } from './sound.ts';
 
 let funnel: FunnelRenderer | null = null;
 let reducedMotion: { matches(): boolean; stop(): void } | null = null;
@@ -89,6 +90,10 @@ export const clientPlugin: TerraceClientPlugin = {
         funnel?.update(dt, elapsedSeconds);
       }),
     ];
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachTornadoSound(ctx, sources);
   },
 
   dispose(): void {

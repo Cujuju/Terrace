@@ -14,8 +14,17 @@ import {
   SILENT_GAIN,
   UNITY_GAIN,
 } from './audioGraph.ts';
+import { createAudioLoops, type LoopLayer } from './audioLoops.ts';
 import { createAudioVoices, type AmbienceLayer, type AudioVoices } from './audioVoices.ts';
-import type { MusicGenerator, MusicOutlet, PluginAudio, SfxOptions } from '../plugins/types.ts';
+import { createSilentAudioEngine } from './silentAudioEngine.ts';
+import type {
+  LoopOptions,
+  LoopSource,
+  MusicGenerator,
+  MusicOutlet,
+  PluginAudio,
+  SfxOptions,
+} from '../plugins/types.ts';
 import type { Viewport } from '../render/scene.ts';
 
 // A weight published every frame re-arms the fade ramp on every change;
@@ -25,6 +34,7 @@ export const AMBIENCE_WEIGHT_DEADBAND = 1 / 256;
 interface PluginAudioState {
   readonly name: string;
   readonly ambience: Map<string, AmbienceLayer>;
+  readonly loops: Map<string, LoopLayer>;
   released: boolean;
 }
 
@@ -45,6 +55,7 @@ export function createAudioEngine(viewport: Viewport): AudioEngine {
   const debugLog = createAudioDebugLog(active, () => voices?.voiceCount() ?? 0);
   voices = createAudioVoices({ graph: active, buffers, debugLog });
   const activeVoices = voices;
+  const loops = createAudioLoops({ graph: active, buffers, debugLog });
 
   const disposePrefs = followAudioPrefs(active);
 
@@ -108,6 +119,8 @@ export function createAudioEngine(viewport: Viewport): AudioEngine {
 
       playSfx(url: string, opts?: SfxOptions): void {
         if (state.released) return;
+        // A locked context queues voices, then fires them all at once on unlock.
+        if (active.context.state !== 'running') return;
         const cached = buffers.peek(url);
         if (cached === undefined) {
           void buffers.get(url).catch((error: unknown) => {
@@ -168,6 +181,17 @@ export function createAudioEngine(viewport: Viewport): AudioEngine {
         if (!layer.decoding && target > SILENT_GAIN) activeVoices.beginAmbience(url, layer);
       },
 
+      loops(url: string, sources: readonly LoopSource[], opts?: LoopOptions): void {
+        if (state.released) return;
+        let layer = state.loops.get(url);
+        if (layer === undefined) {
+          if (sources.length === 0) return;
+          layer = loops.open(url, opts);
+          state.loops.set(url, layer);
+        }
+        loops.update(layer, sources);
+      },
+
       setMusic(url: string | null): void {
         if (state.released) return;
         if (!claimMusic(state)) return;
@@ -187,6 +211,8 @@ export function createAudioEngine(viewport: Viewport): AudioEngine {
     state.released = true;
     for (const layer of state.ambience.values()) activeVoices.releaseAmbience(layer);
     state.ambience.clear();
+    for (const layer of state.loops.values()) loops.release(layer);
+    state.loops.clear();
     if (musicClaimant === state) {
       musicClaimant = null;
       musicRefusals.clear();
@@ -196,7 +222,12 @@ export function createAudioEngine(viewport: Viewport): AudioEngine {
   }
 
   function registerPlugin(name: string): PluginAudioState {
-    const state: PluginAudioState = { name, ambience: new Map(), released: false };
+    const state: PluginAudioState = {
+      name,
+      ambience: new Map(),
+      loops: new Map(),
+      released: false,
+    };
     plugins.set(name, state);
     return state;
   }
@@ -227,60 +258,11 @@ export function createAudioEngine(viewport: Viewport): AudioEngine {
       disposePrefs();
       for (const state of [...plugins.values()]) releasePlugin(state);
       activeVoices.stopAll();
+      loops.stopAll();
       musicClaimant = null;
       musicRefusals.clear();
       buffers.clear();
       disposeAudioGraph(active);
-    },
-  };
-}
-
-function createSilentAudioEngine(): AudioEngine {
-  let musicClaimant: string | null = null;
-  const musicRefusals = new Set<string>();
-
-  function silentHandle(name: string): PluginAudio {
-    function claim(): void {
-      if (musicClaimant === null) musicClaimant = name;
-      if (musicClaimant === name) return;
-      if (musicRefusals.has(name)) return;
-      musicRefusals.add(name);
-      console.warn(
-        `music bus already claimed by "${String(musicClaimant)}"; ignoring updates from "${name}"`,
-      );
-    }
-    return {
-      preload(): void {
-      },
-      playSfx(): void {
-      },
-      ambience(): void {
-      },
-      setMusic(): void {
-        claim();
-      },
-      setMusicGenerator(): void {
-        claim();
-      },
-    };
-  }
-
-  return {
-    unlock(): void {
-    },
-    forPlugin(name: string) {
-      return {
-        audio: silentHandle(name),
-        release: (): void => {
-          if (musicClaimant !== name) return;
-          musicClaimant = null;
-          musicRefusals.clear();
-        },
-      };
-    },
-    dispose(): void {
-      musicClaimant = null;
-      musicRefusals.clear();
     },
   };
 }

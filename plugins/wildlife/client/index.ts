@@ -49,6 +49,7 @@ import {
   walkerStrideRadians,
   escapeStrokeRadians,
 } from './placement.ts';
+import { attachWildlifeSound } from './sound.ts';
 
 const pendingAssets = SPECIES_ASSETS.map(({ spec, url }) => ({ spec, url,
   assets: createPreloadAssets<ReturnType<typeof prepareSpeciesAsset>>() }));
@@ -484,6 +485,10 @@ export const clientPlugin: TerraceClientPlugin = {
 
     unsubscribeFrames = ctx.onFrame((dt) => renderFrame(ctx, dt));
     unsubscribeReset = ctx.onWorldReset(forgetViews);
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachWildlifeSound(ctx, () => lastSampled);
   },
 
   dispose(): void {

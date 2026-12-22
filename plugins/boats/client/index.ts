@@ -31,6 +31,7 @@ import {
   type BoatModel,
   type BoatModels,
 } from './models.ts';
+import { attachBoatSound } from './sound.ts';
 
 const MAX_ANIMATION_STEP_SECONDS = 0.1;
 
@@ -176,6 +177,10 @@ export const clientPlugin: TerraceClientPlugin = {
 
     unsubscribeFrames = ctx.onFrame(renderFrame);
     unsubscribeReset = ctx.onWorldReset(forgetViews);
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachBoatSound(ctx, () => interpolator.sample());
   },
 
   dispose(): void {

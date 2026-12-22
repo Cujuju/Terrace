@@ -17,6 +17,7 @@ import {
   resetManaSession,
   setLocalTerritory,
 } from './state.ts';
+import { attachDenialSound } from './sound.ts';
 
 const MANA_DRAW_OBJECTS = 0;
 
@@ -45,6 +46,10 @@ export const clientPlugin: TerraceClientPlugin = {
     ctx.registerHudPanel(ManaGauge, { placement: 'bottom-right' });
 
     ctx.onLocalIntent((intent) => gateLocalSculpt(intent, ctx));
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachDenialSound(ctx);
   },
 
   dispose(): void {

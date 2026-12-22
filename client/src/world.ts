@@ -85,6 +85,7 @@ import { createEffect, createRoot, on } from 'solid-js';
 import { createFrontierFog, type FrontierFog } from './render/frontierFog.ts';
 import { createFrontierLine, type FrontierLine } from './render/frontierLine.ts';
 import { frontierMistMode } from './state/frontierMistPrefs.ts';
+import type { RiverSurface } from './render/water/riverSurface.ts';
 import { createRiverRig, RIVER_RIG_DRAW_OBJECTS, type RiverRig } from './render/riverRig.ts';
 import { createDrawnGround, drawnGroundYAt, type DrawnGround } from './terrain/drawnGround.ts';
 import { createWorkerRiverNetworkSource } from './render/water/riverNetworkSource.ts';
@@ -202,6 +203,7 @@ export interface World extends TerrainSink {
   terrainSpansAt(x: number, y: number): readonly number[] | null | undefined;
   terrainRevisionAt(x: number, y: number): number;
   drawnGroundYAt(cellX: number, cellZ: number): number | null;
+  drawnRivers(): RiverSurface;
   /** Fires when drawn ground may have arrived or moved: chunk drawn, snapshot, unlock, sculpt. */
   onTerrainChanged(handler: (dirty: ReadonlySet<number>) => void): () => void;
   chartSource(): ChartSource | null;
@@ -699,6 +701,8 @@ export function createWorld(viewport: Viewport, options?: WorldOptions): World {
       const cy = y < 0 ? 0 : y > max ? max : y;
       return terrainEpoch + chunkRevisions[chunkIndexOfCell(mirror.map.size, cx, cy)];
     },
+
+    drawnRivers: () => rivers.drawn(),
 
     drawnGroundYAt(cellX: number, cellZ: number): number | null {
       if (drawnGround === null || mirror === null) return null;

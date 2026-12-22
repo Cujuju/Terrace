@@ -45,6 +45,7 @@ import { createStumpModels } from './stumpModels.ts';
 import { stumpPlacementsFor } from './stumpPlacement.ts';
 import { FloraGroundChanges, type GroundContext } from './groundChanges.ts';
 import { GroundedPlants, positionOnly } from './groundedPlants.ts';
+import { attachTreeSound } from './sound.ts';
 
 interface FringePlant extends FringeCell {
   readonly species: FringeSpecies;
@@ -193,6 +194,10 @@ export const clientPlugin: TerraceClientPlugin = {
         model.dispose();
       }
     };
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachTreeSound(ctx);
   },
 
   dispose(): void {
