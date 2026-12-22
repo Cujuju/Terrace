@@ -1,4 +1,11 @@
 import { createSignal, For, Show, type JSX } from "solid-js";
+import { COMPOSER_THEMES } from "./composer/themes.ts";
+import {
+  ROTATE,
+  playingTheme,
+  setThemeChoice,
+  themeChoice,
+} from "./theme-state.ts";
 import {
   DIALS,
   MUSIC_TUNING_FIELDS,
@@ -63,6 +70,36 @@ function DialRow(props: { field: MusicTuningField }): JSX.Element {
   );
 }
 
+function ThemeRow(): JSX.Element {
+  return (
+    <div class="hud-row controls-row audio-row">
+      <span
+        class="controls-label"
+        title="Rotate moves to the next theme every few minutes. Pick one to stay on it."
+      >
+        Theme
+      </span>
+      <select
+        class="controls-select"
+        aria-label="Music theme"
+        value={themeChoice()}
+        onChange={(e) => {
+          setThemeChoice(e.currentTarget.value);
+        }}
+      >
+        <option value={ROTATE}>
+          {themeChoice() === ROTATE
+            ? `Rotate · ${playingTheme().name}`
+            : "Rotate"}
+        </option>
+        <For each={COMPOSER_THEMES}>
+          {(theme) => <option value={theme.id}>{theme.name}</option>}
+        </For>
+      </select>
+    </div>
+  );
+}
+
 const [expanded, setExpanded] = createSignal(false);
 
 export function MusicTuningPanel(): JSX.Element {
@@ -73,7 +110,7 @@ export function MusicTuningPanel(): JSX.Element {
         type="button"
         class="panel-header hud-row controls-row audio-row"
         aria-expanded={expanded()}
-        title={expanded() ? "Hide the music dials." : "Show the music dials."}
+        title={expanded() ? "Hide the theme and music dials." : "Show the theme and music dials."}
         onClick={() => setExpanded(!expanded())}
       >
         <span class="controls-label">Music</span>
@@ -81,6 +118,7 @@ export function MusicTuningPanel(): JSX.Element {
       </button>
 
       <Show when={expanded()}>
+        <ThemeRow />
         <For each={MUSIC_TUNING_FIELDS}>
           {(field) => <DialRow field={field} />}
         </For>
@@ -88,7 +126,7 @@ export function MusicTuningPanel(): JSX.Element {
         <button
           type="button"
           class="controls-reset"
-          title="Puts every dial in this block back to the score as it shipped."
+          title="Puts every dial back to how the theme now playing shipped."
           onClick={resetMusicTuning}
         >
           Reset music

@@ -3,6 +3,8 @@ import {
   renderComposition,
   type ComposerMood,
 } from '../../plugins/music/client/composer/composer.ts';
+import type { ComposerTheme } from '../../plugins/music/client/composer/theme.ts';
+import { ORIGINAL_THEME, themeById } from '../../plugins/music/client/composer/themes.ts';
 
 const RENDER_SAMPLE_RATE_HZ = 48000;
 
@@ -75,13 +77,18 @@ function element<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 
-async function renderMode(seconds: number, seed: number, mood: ComposerMood): Promise<void> {
+async function renderMode(
+  seconds: number,
+  seed: number,
+  mood: ComposerMood,
+  theme: ComposerTheme,
+): Promise<void> {
   const clamped = Math.min(Math.max(seconds, 0), MAX_RENDER_SECONDS);
   const frames = Math.round(clamped * RENDER_SAMPLE_RATE_HZ);
 
   const renderOnce = async (): Promise<Float32Array> => {
     const context = new OfflineAudioContext(RENDER_CHANNELS, frames, RENDER_SAMPLE_RATE_HZ);
-    renderComposition(context, context.destination, seed, mood, clamped);
+    renderComposition(context, context.destination, seed, mood, clamped, theme);
     const buffer = await context.startRendering();
     return buffer.getChannelData(0);
   };
@@ -92,6 +99,7 @@ async function renderMode(seconds: number, seed: number, mood: ComposerMood): Pr
   const repeatDigest = digestSamples(second);
   const report = [
     `render ${clamped} s @ ${RENDER_SAMPLE_RATE_HZ} Hz`,
+    `theme ${theme.id}`,
     `seed ${seed}`,
     `mood day=${mood.dayPhase} weather=${mood.weather} tension=${mood.tension}`,
     `frames ${first.length}`,
@@ -105,7 +113,7 @@ async function renderMode(seconds: number, seed: number, mood: ComposerMood): Pr
   markReady();
 }
 
-function realtimeMode(seed: number, initial: ComposerMood): void {
+function realtimeMode(seed: number, initial: ComposerMood, theme: ComposerTheme): void {
   const day = element<HTMLInputElement>('day');
   const weather = element<HTMLInputElement>('weather');
   const tension = element<HTMLInputElement>('tension');
@@ -144,7 +152,14 @@ function realtimeMode(seed: number, initial: ComposerMood): void {
     if (composer !== null) return;
     context ??= new AudioContext();
     void context.resume();
-    composer = createComposer(context, context.destination, Number(seedInput.value));
+    composer = createComposer(
+      context,
+      context.destination,
+      Number(seedInput.value),
+      theme.tuning,
+      undefined,
+      theme,
+    );
     composer.setMood(mood());
     composer.start();
   });
@@ -178,9 +193,10 @@ const mood: ComposerMood = {
   weather: numberParam(params, 'weather', 0),
   tension: numberParam(params, 'tension', 0),
 };
+const theme = themeById(params.get('theme') ?? ORIGINAL_THEME.id) ?? ORIGINAL_THEME;
 const renderSeconds = params.get('render');
 if (renderSeconds === null) {
-  realtimeMode(seed, mood);
+  realtimeMode(seed, mood, theme);
 } else {
-  void renderMode(Number(renderSeconds), seed, mood);
+  void renderMode(Number(renderSeconds), seed, mood, theme);
 }

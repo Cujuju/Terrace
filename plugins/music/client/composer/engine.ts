@@ -1,11 +1,12 @@
+import { createThemeLayers } from './layers.ts';
 import { createPrng } from './prng.ts';
+import type { ComposerTheme } from './theme.ts';
 import {
   BEATS_PER_CHORD,
   chordNotes,
   melodyEvent,
   MELODY_SUBDIVISIONS_PER_BEAT,
   moodParameters,
-  ROOT_MIDI_NOTE,
   secondsPerBeat,
   secondsPerChord,
   type ComposerMood,
@@ -20,7 +21,7 @@ import {
   startDrone,
 } from './voices.ts';
 
-const START_FADE_SECONDS = 0.4;
+export const START_FADE_SECONDS = 0.4;
 const OUTPUT_LEVEL = 0.85;
 const MOOD_GLIDE_TIME_CONSTANT_SECONDS = 1.5;
 const FILTER_RESONANCE_Q = 0.7;
@@ -37,6 +38,7 @@ export function createEngine(
   seed: number,
   initialMood: ComposerMood,
   initialTuning: ComposerTuning,
+  theme: ComposerTheme,
 ) {
   const prng = createPrng(seed);
   const pool = createVoicePool();
@@ -56,6 +58,7 @@ export function createEngine(
   const shimmerBus = context.createGain();
   const melodyBus = context.createGain();
   for (const bus of [padBus, shimmerBus, melodyBus]) bus.connect(moodFilter);
+  const layers = createThemeLayers(context, pool, theme, melodyBus, moodFilter);
 
   const shimmerBusGain = (of: ComposerTuning): number =>
     of.padToneGain * of.shimmerGainFraction;
@@ -93,15 +96,14 @@ export function createEngine(
   };
 
   const applyBusGains = (atTime: number, glide: boolean): void => {
-    const levels: readonly (readonly [GainNode, number])[] = [
-      [padBus, tuning.padToneGain],
-      [shimmerBus, shimmerBusGain(tuning)],
-      [melodyBus, tuning.pluckPeakGain],
-    ];
-    for (const [bus, level] of levels) {
+    const set = (bus: GainNode, level: number): void => {
       if (glide) bus.gain.setTargetAtTime(level, atTime, MOOD_GLIDE_TIME_CONSTANT_SECONDS);
       else bus.gain.setValueAtTime(level, atTime);
-    }
+    };
+    set(padBus, tuning.padToneGain);
+    set(shimmerBus, shimmerBusGain(tuning));
+    set(melodyBus, tuning.pluckPeakGain);
+    layers.setLevels(tuning, set);
   };
 
   return {
@@ -118,12 +120,13 @@ export function createEngine(
       pendingTempoBpm = wanted === activeTempoBpm ? null : wanted;
     },
 
-    begin(atTime: number): void {
+    begin(atTime: number, fadeSeconds = START_FADE_SECONDS): void {
       startTime = atTime;
       tempoAnchorTime = atTime;
       outputGain.gain.setValueAtTime(0, atTime);
-      outputGain.gain.linearRampToValueAtTime(OUTPUT_LEVEL, atTime + START_FADE_SECONDS);
-      droneGain = startDrone(context, pool, moodFilter, ROOT_MIDI_NOTE, atTime);
+      outputGain.gain.linearRampToValueAtTime(OUTPUT_LEVEL, atTime + fadeSeconds);
+      droneGain = startDrone(context, pool, moodFilter, theme.rootMidiNote, atTime);
+      layers.setTempo(activeTempoBpm, atTime);
       applyBusGains(atTime, false);
       applyMoodParameters(moodParameters(mood, tuning), atTime, false);
     },
@@ -163,6 +166,7 @@ export function createEngine(
           startTime = beatTime;
           nextBeatIndex = 0;
           tempoAnchorTime = beatTime;
+          layers.setTempo(activeTempoBpm, beatTime);
           beatSeconds = secondsPerBeat(activeTempoBpm);
         }
 
@@ -178,16 +182,27 @@ export function createEngine(
             pool,
             padBus,
             shimmerBus,
-            chordNotes(chordIndex, activeMinor),
+            chordNotes(theme, chordIndex, activeMinor),
             beatTime,
             {
               holdSeconds: secondsPerChord(activeTempoBpm),
               attackSeconds: tuning.padAttackSeconds,
               releaseSeconds: tuning.padReleaseSeconds,
               detuneCents: tuning.padDetuneCents,
+              waveform: theme.padWaveform,
             },
           );
         }
+
+        const soundingChord = nextChordIndex - 1;
+        layers.scheduleBeat({
+          chordIndex: soundingChord,
+          beatInChord: beatIndex % BEATS_PER_CHORD,
+          chord: chordNotes(theme, soundingChord, activeMinor),
+          beatTime,
+          beatSeconds,
+          earliestTime,
+        });
 
         const melodyParameters: MoodParameters = { ...parameters, minor: activeMinor };
         const subdivisionSeconds = beatSeconds / MELODY_SUBDIVISIONS_PER_BEAT;
@@ -201,7 +216,7 @@ export function createEngine(
           if (gate >= density) continue;
           const noteTime = beatTime + sub * subdivisionSeconds;
           if (noteTime + tuning.pluckDurationSeconds <= earliestTime) continue;
-          const event = melodyEvent(pick, melodyParameters, previousMelodyNote);
+          const event = melodyEvent(theme, pick, melodyParameters, previousMelodyNote);
           previousMelodyNote = event.note;
           schedulePluck(
             context,
@@ -210,7 +225,7 @@ export function createEngine(
             event.note,
             event.velocity,
             noteTime,
-            { durationSeconds: tuning.pluckDurationSeconds, silentFloorGain },
+            { durationSeconds: tuning.pluckDurationSeconds, silentFloorGain, partials: theme.bell },
           );
         }
       }
@@ -227,6 +242,7 @@ export function createEngine(
     },
 
     dispose(): void {
+      layers.dispose();
       for (const bus of [padBus, shimmerBus, melodyBus]) bus.disconnect();
       moodFilter.disconnect();
       outputGain.disconnect();
