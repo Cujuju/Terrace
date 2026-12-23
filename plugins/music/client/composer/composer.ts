@@ -1,6 +1,8 @@
 import { createEngine, TEARDOWN_SLACK_SECONDS } from './engine.ts';
 import { DEFAULT_DAY_PHASE, type ComposerMood } from './theory.ts';
-import { DEFAULT_TUNING, type ComposerTuning } from './tuning.ts';
+import type { ComposerTheme } from './theme.ts';
+import { ORIGINAL_THEME } from './themes.ts';
+import type { ComposerTuning } from './tuning.ts';
 
 export type { ComposerMood } from './theory.ts';
 export type { ComposerTuning } from './tuning.ts';
@@ -19,7 +21,7 @@ export interface ComposerStats {
 }
 
 export interface Composer {
-  start(): void;
+  start(fadeSeconds?: number): void;
   stop(fadeSeconds: number): void;
   setMood(mood: ComposerMood): void;
   setTuning(tuning: ComposerTuning): void;
@@ -49,10 +51,11 @@ export function createComposer(
   context: AudioContext,
   destination: AudioNode,
   seed: number,
-  tuning: ComposerTuning = DEFAULT_TUNING,
+  tuning?: ComposerTuning,
   clock: ComposerClock = GLOBAL_CLOCK,
+  theme: ComposerTheme = ORIGINAL_THEME,
 ): Composer {
-  const engine = createEngine(context, destination, seed, DEFAULT_MOOD, tuning);
+  const engine = createEngine(context, destination, seed, DEFAULT_MOOD, tuning ?? theme.tuning, theme);
   let cancelTimer: (() => void) | null = null;
   let stopped = false;
   let lastTickMilliseconds = 0;
@@ -64,9 +67,9 @@ export function createComposer(
   };
 
   return {
-    start(): void {
+    start(fadeSeconds?: number): void {
       if (cancelTimer !== null || stopped) return;
-      engine.begin(context.currentTime + START_LEAD_SECONDS);
+      engine.begin(context.currentTime + START_LEAD_SECONDS, fadeSeconds);
       tick();
       cancelTimer = clock.setInterval(tick, SCHEDULER_TICK_MS);
     },
@@ -104,8 +107,9 @@ export function renderComposition(
   seed: number,
   mood: ComposerMood,
   seconds: number,
+  theme: ComposerTheme = ORIGINAL_THEME,
 ): void {
-  const engine = createEngine(context, destination, seed, mood, DEFAULT_TUNING);
+  const engine = createEngine(context, destination, seed, mood, theme.tuning, theme);
   engine.begin(0);
   engine.pumpUntil(seconds);
 }

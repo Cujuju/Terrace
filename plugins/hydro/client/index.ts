@@ -33,6 +33,7 @@ import {
   type PuddleInstance,
   type Puddles,
 } from './puddles.ts';
+import { attachSplashSound } from './sound.ts';
 
 interface LocalPatch {
   readonly cell: HydroPatchState;
@@ -274,6 +275,10 @@ export const clientPlugin: TerraceClientPlugin = {
       puddles.apply(instances);
       puddles.update(elapsedSeconds);
     });
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachSplashSound(ctx);
   },
 
   dispose(): void {

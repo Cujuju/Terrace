@@ -721,6 +721,31 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))
 
+  plugins/soundscape:
+    dependencies:
+      '@terrace/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      solid-js:
+        specifier: ^1.9.17
+        version: 1.9.17
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0))
+
   plugins/structures:
     dependencies:
       '@terrace/shared':

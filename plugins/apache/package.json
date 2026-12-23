@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
+    "test": "node --import ../../scripts/viteAssetUrls.mjs --test test/*.test.ts"
   },
   "dependencies": {
     "@terrace/shared": "workspace:*",

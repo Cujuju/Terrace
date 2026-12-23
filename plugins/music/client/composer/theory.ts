@@ -1,3 +1,4 @@
+import type { ComposerTheme } from './theme.ts';
 import type { ComposerTuning } from './tuning.ts';
 
 const SECONDS_PER_MINUTE = 60;
@@ -27,31 +28,9 @@ const A4_MIDI_NOTE = 69;
 
 const A4_FREQUENCY_HZ = 440;
 
-export const ROOT_MIDI_NOTE = 45;
-
 export function midiToFrequency(midiNote: number): number {
   return A4_FREQUENCY_HZ * Math.pow(2, (midiNote - A4_MIDI_NOTE) / OCTAVE_SEMITONES);
 }
-
-const BRIGHT_PROGRESSION: readonly (readonly number[])[] = [
-  [0, 7, 16],
-  [-3, 4, 12],
-  [5, 12, 21],
-  [-5, 2, 11],
-];
-
-const OVERCAST_PROGRESSION: readonly (readonly number[])[] = [
-  [0, 7, 15],
-  [-4, 3, 12],
-  [3, 10, 19],
-  [-2, 5, 14],
-];
-
-export const CHORDS_PER_LOOP = BRIGHT_PROGRESSION.length;
-
-const BRIGHT_SCALE_SEMITONES: readonly number[] = [0, 2, 4, 7, 9];
-
-const OVERCAST_SCALE_SEMITONES: readonly number[] = [0, 3, 5, 7, 10];
 
 export interface ComposerMood {
   /** Dawn-based daynight phase, in [0, 1]. */
@@ -126,11 +105,15 @@ export function moodParameters(mood: ComposerMood, tuning: ComposerTuning): Mood
   };
 }
 
-export function chordNotes(chordIndex: number, minor: boolean): readonly number[] {
-  const progression = minor ? OVERCAST_PROGRESSION : BRIGHT_PROGRESSION;
-  const chord = progression[((chordIndex % CHORDS_PER_LOOP) + CHORDS_PER_LOOP) % CHORDS_PER_LOOP];
+export function chordNotes(
+  theme: ComposerTheme,
+  chordIndex: number,
+  minor: boolean,
+): readonly number[] {
+  const { progression } = minor ? theme.overcast : theme.bright;
+  const chord = progression[chordIndex % progression.length];
   if (chord === undefined) return [];
-  return chord.map((semitones) => ROOT_MIDI_NOTE + semitones);
+  return chord.map((semitones) => theme.rootMidiNote + semitones);
 }
 
 export interface MelodyEvent {
@@ -139,11 +122,12 @@ export interface MelodyEvent {
 }
 
 export function melodyEvent(
+  theme: ComposerTheme,
   pick: number,
   parameters: MoodParameters,
   previous: number | null,
 ): MelodyEvent {
-  const scale = parameters.minor ? OVERCAST_SCALE_SEMITONES : BRIGHT_SCALE_SEMITONES;
+  const { scale } = parameters.minor ? theme.overcast : theme.bright;
   const degrees = scale.length * MELODY_RANGE_OCTAVES;
   const skewed = Number.isFinite(pick) ? Math.pow(clampUnit(pick), parameters.melodyPickExponent) : 0;
   const scaled = skewed * degrees;
@@ -153,7 +137,7 @@ export function melodyEvent(
   const noteAt = (degreeIndex: number): number => {
     const octave = Math.floor(degreeIndex / scale.length);
     const degree = scale[degreeIndex % scale.length] ?? 0;
-    return ROOT_MIDI_NOTE + parameters.melodyOffsetSemitones + octave * OCTAVE_SEMITONES + degree;
+    return theme.rootMidiNote + parameters.melodyOffsetSemitones + octave * OCTAVE_SEMITONES + degree;
   };
 
   if (previous !== null && noteAt(index) === previous) {

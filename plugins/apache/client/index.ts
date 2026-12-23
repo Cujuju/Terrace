@@ -10,6 +10,7 @@ import {
 } from '../protocol.ts';
 import { createApache, preloadApache, releaseApache, type ApacheModel } from './model.ts';
 import { FlightPlayback } from './playback.ts';
+import { attachRotorSound } from './sound.ts';
 
 const playback = new FlightPlayback();
 const pose = createFlightPose();
@@ -108,6 +109,10 @@ export const clientPlugin: TerraceClientPlugin = {
       ctx.onTerrainChanged(() => groundCache.clear()),
     ];
   },
+  attachSound(ctx: ClientPluginCtx): void {
+    attachRotorSound(ctx, () => model?.rig.root ?? null);
+  },
+
   dispose(): void {
     for (const unsubscribe of unsubscribes) unsubscribe();
     unsubscribes = [];

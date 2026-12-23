@@ -9,6 +9,7 @@ import {
   SKILLS_MESSAGE,
   parseRelicsPayload,
   parseSkillsPayload,
+  type CastPayload,
   type RelicView,
   RELIC_COUNT,
   SKILL_IDS,
@@ -46,8 +47,12 @@ import {
   setSkills,
   skills,
 } from './state.ts';
+import { attachRelicSound } from './sound.ts';
 
 const PRIMARY_BUTTON = 0;
+
+/** Kept until the server answers, so its sound comes from where it was aimed. */
+let sentCast: CastPayload | null = null;
 
 interface GemMeshes {
   readonly mesh: Mesh;
@@ -198,7 +203,10 @@ function handlePress(ctx: ClientPluginCtx, event: PointerEvent): boolean {
   if (armed !== null) {
     armSkill(null);
     const cell = ctx.pickTerrainCell(event.clientX, event.clientY);
-    if (cell !== null) ctx.send(CAST_MESSAGE, { skill: armed, x: cell.x, y: cell.y });
+    if (cell !== null) {
+      sentCast = { skill: armed, x: cell.x, y: cell.y };
+      ctx.send(CAST_MESSAGE, sentCast);
+    }
     return true;
   }
 
@@ -251,6 +259,14 @@ export const clientPlugin: TerraceClientPlugin = {
       headerSummary: RelicsHeaderLine,
       tabSummary: () => `Relics (${relics().length})`,
       hasBody: () => skills().length > 0,
+    });
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachRelicSound(ctx, () => {
+      const sent = sentCast;
+      sentCast = null;
+      return sent;
     });
   },
 

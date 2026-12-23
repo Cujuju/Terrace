@@ -26,6 +26,7 @@ import { GLOOM_RESPONSE_PER_SECOND, applyGloom, overheadFraction } from './gloom
 import { extrapolate } from '../../../client/src/plugins/kit/extrapolation.ts';
 import { drawnGroundSampler } from '../../../client/src/plugins/kit/groundFollow.ts';
 import { watchReducedMotion } from '../../../client/src/plugins/kit/reducedMotion.ts';
+import galeLoopUrl from './assets/gale-loop.ogg?url';
 
 let spiral: SpiralRenderer | null = null;
 let reducedMotion: { matches(): boolean; stop(): void } | null = null;
@@ -174,6 +175,10 @@ export const clientPlugin: TerraceClientPlugin = {
             : Math.max(target, gloomDepth - step);
       }),
     ];
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    ctx.onFrame(() => ctx.audio.ambience(galeLoopUrl, gloomDepth));
   },
 
   dispose(): void {

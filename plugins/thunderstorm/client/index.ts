@@ -1,7 +1,8 @@
 import { CELL_WORLD_SIZE, MAX_RELIEF_WORLD_UNITS } from '@terrace/shared';
-import thunderSfxUrl0 from './assets/thunder-0.wav?url';
-import thunderSfxUrl1 from './assets/thunder-1.wav?url';
-import thunderSfxUrl2 from './assets/thunder-2.wav?url';
+import thunderSfxUrl0 from './assets/thunder-0.ogg?url';
+import thunderSfxUrl1 from './assets/thunder-1.ogg?url';
+import thunderSfxUrl2 from './assets/thunder-2.ogg?url';
+import thunderSfxUrl3 from './assets/thunder-3.ogg?url';
 import type {
   ClientPluginCtx,
   TerraceClientPlugin,
@@ -74,7 +75,14 @@ const SPEED_OF_SOUND_WORLD_UNITS_PER_SECOND =
 
 const MAX_THUNDER_DELAY_SECONDS = 4;
 
-const THUNDER_SFX_URLS: readonly string[] = [thunderSfxUrl0, thunderSfxUrl1, thunderSfxUrl2];
+const THUNDER_SFX_URLS: readonly string[] = [
+  thunderSfxUrl0,
+  thunderSfxUrl1,
+  thunderSfxUrl2,
+  thunderSfxUrl3,
+];
+
+const THUNDER_CARRY_WORLD_UNITS = 90;
 
 let nextThunderIndex = 0;
 
@@ -99,7 +107,11 @@ function playThunder(ctx: ClientPluginCtx, cellX: number, cellY: number): void {
     y: BOLT_BOTTOM_WORLD_Y,
     z: cellY * CELL_WORLD_SIZE,
   };
-  ctx.audio.playSfx(nextThunderSfxUrl(), { at, delaySeconds: thunderDelaySeconds(ctx, at) });
+  ctx.audio.playSfx(nextThunderSfxUrl(), {
+    at,
+    delaySeconds: thunderDelaySeconds(ctx, at),
+    carry: THUNDER_CARRY_WORLD_UNITS,
+  });
 }
 
 function applyStrike(ctx: ClientPluginCtx, systemId: number, cellX: number, cellY: number): void {

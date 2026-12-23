@@ -1,3 +1,4 @@
+import type { BellPartial } from './theme.ts';
 import { midiToFrequency } from './theory.ts';
 
 const PAD_VOICES_PER_TONE = 3;
@@ -74,6 +75,7 @@ export interface PadShape {
   readonly attackSeconds: number;
   readonly releaseSeconds: number;
   readonly detuneCents: number;
+  readonly waveform?: OscillatorType;
 }
 
 export function schedulePadChord(
@@ -117,7 +119,7 @@ export function schedulePadChord(
     const sources: OscillatorNode[] = [];
     for (let voice = 0; voice < PAD_VOICES_PER_TONE; voice += 1) {
       const oscillator = context.createOscillator();
-      oscillator.type = PAD_WAVEFORM;
+      oscillator.type = shape.waveform ?? PAD_WAVEFORM;
       oscillator.frequency.setValueAtTime(midiToFrequency(note), voiceStart);
       const spread = voice - (PAD_VOICES_PER_TONE - 1) / 2;
       oscillator.detune.setValueAtTime(spread * shape.detuneCents, voiceStart);
@@ -145,6 +147,9 @@ export function schedulePadChord(
 export interface PluckShape {
   readonly durationSeconds: number;
   readonly silentFloorGain: number;
+  readonly waveform?: OscillatorType;
+  readonly attackSeconds?: number;
+  readonly partials?: readonly BellPartial[];
 }
 
 export function schedulePluck(
@@ -159,7 +164,7 @@ export function schedulePluck(
   const endTime = startTime + shape.durationSeconds;
   const voiceStart = Math.max(startTime, context.currentTime);
   if (voiceStart >= endTime) return;
-  const attackEnd = Math.min(endTime, startTime + PLUCK_ATTACK_SECONDS);
+  const attackEnd = Math.min(endTime, startTime + (shape.attackSeconds ?? PLUCK_ATTACK_SECONDS));
   const initialGain = voiceStart < attackEnd
     ? shape.silentFloorGain + (velocity - shape.silentFloorGain) *
       (voiceStart - startTime) / (attackEnd - startTime)
@@ -172,14 +177,27 @@ export function schedulePluck(
   noteGain.gain.exponentialRampToValueAtTime(shape.silentFloorGain, endTime);
   noteGain.connect(destination);
 
-  const oscillator = context.createOscillator();
-  oscillator.type = PLUCK_WAVEFORM;
-  oscillator.frequency.setValueAtTime(midiToFrequency(note), voiceStart);
-  oscillator.connect(noteGain);
-  oscillator.start(voiceStart);
-  oscillator.stop(endTime + VOICE_STOP_MARGIN_SECONDS);
+  const strike = (frequencyHz: number, target: AudioNode): OscillatorNode => {
+    const oscillator = context.createOscillator();
+    oscillator.type = shape.waveform ?? PLUCK_WAVEFORM;
+    oscillator.frequency.setValueAtTime(frequencyHz, voiceStart);
+    oscillator.connect(target);
+    oscillator.start(voiceStart);
+    oscillator.stop(endTime + VOICE_STOP_MARGIN_SECONDS);
+    return oscillator;
+  };
 
-  pool.adopt({ sources: [oscillator], others: [noteGain] });
+  const sources = [strike(midiToFrequency(note), noteGain)];
+  const others = [noteGain];
+  for (const partial of shape.partials ?? []) {
+    const partialGain = context.createGain();
+    partialGain.gain.value = partial.level;
+    partialGain.connect(noteGain);
+    others.push(partialGain);
+    sources.push(strike(midiToFrequency(note) * partial.ratio, partialGain));
+  }
+
+  pool.adopt({ sources, others });
 }
 
 export function startDrone(

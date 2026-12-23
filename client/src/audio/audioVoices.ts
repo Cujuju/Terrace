@@ -1,31 +1,19 @@
-import { Audio, Object3D, PositionalAudio, Quaternion, Vector3 } from 'three';
-import { CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE } from '../config.ts';
+import { Audio } from 'three';
 import type { MusicGenerator, MusicOutlet, SfxOptions } from '../plugins/types.ts';
 import type { AudioBufferCache } from './audioBuffers.ts';
 import { reportAssetFailure } from './audioBuffers.ts';
 import type { AudioDebugLog } from './audioDebug.ts';
 import {
   clampGain,
-  MATRIX_ELEMENTS,
-  MAX_AUDIO_RAMP_SECONDS,
   rampGain,
   routeToBus,
-  sameMatrixElements,
-  scheduleBoundedAudioParam,
   SILENT_GAIN,
   type AnyAudio,
   type AudioGraph,
 } from './audioGraph.ts';
+import { createPositionalVoice } from './positionalVoice.ts';
 
 export const MAX_SFX_VOICES = 32;
-
-export const SFX_REFERENCE_DISTANCE_WORLD_UNITS = CAMERA_MIN_DISTANCE;
-
-export const SFX_MAX_DISTANCE_WORLD_UNITS = CAMERA_MAX_DISTANCE;
-
-const SFX_ROLLOFF_FACTOR = 1;
-
-const SFX_PANNING_MODEL: PanningModelType = 'equalpower';
 
 const DEFAULT_SFX_GAIN = 1;
 
@@ -40,60 +28,6 @@ const FADE_STOP_SLACK_SECONDS = 0.1;
 const MILLISECONDS_PER_SECOND = 1000;
 
 const NO_FADE_SECONDS = 0;
-
-const pannerPos = new Vector3();
-const pannerQuat = new Quaternion();
-const pannerScale = new Vector3();
-const pannerOrientation = new Vector3();
-
-class BoundedPositionalAudio extends PositionalAudio {
-  private lastElements: Float32Array | null = null;
-  private lastPushWallMs = 0;
-  private lastContextTime = -1;
-  private needsSync = true;
-
-  override updateMatrixWorld(force?: boolean): void {
-    Object3D.prototype.updateMatrixWorld.call(this, force);
-    if ((this.hasPlaybackControl && !this.isPlaying) || this.context.state !== 'running') {
-      this.needsSync = true;
-      return;
-    }
-    const elements = this.matrixWorld.elements;
-    if (!this.needsSync && this.lastElements !== null && sameMatrixElements(this.lastElements, elements)) {
-      return;
-    }
-    const nowMs = performance.now();
-    const rawDelta =
-      this.lastPushWallMs === 0 ? 0 : (nowMs - this.lastPushWallMs) / MILLISECONDS_PER_SECOND;
-    const rampSeconds = this.needsSync ? 0 : Math.min(Math.max(0, rawDelta), MAX_AUDIO_RAMP_SECONDS);
-    this.lastPushWallMs = nowMs;
-
-    this.matrixWorld.decompose(pannerPos, pannerQuat, pannerScale);
-    pannerOrientation.set(0, 0, 1).applyQuaternion(pannerQuat);
-
-    const panner = this.panner;
-    if (panner.positionX !== undefined) {
-      const now = this.context.currentTime;
-      const endTime = now + rampSeconds;
-      const snap = this.needsSync;
-      const cancelAt = now === this.lastContextTime;
-      scheduleBoundedAudioParam(panner.positionX, pannerPos.x, now, endTime, snap, cancelAt);
-      scheduleBoundedAudioParam(panner.positionY, pannerPos.y, now, endTime, snap, cancelAt);
-      scheduleBoundedAudioParam(panner.positionZ, pannerPos.z, now, endTime, snap, cancelAt);
-      scheduleBoundedAudioParam(panner.orientationX, pannerOrientation.x, now, endTime, snap, cancelAt);
-      scheduleBoundedAudioParam(panner.orientationY, pannerOrientation.y, now, endTime, snap, cancelAt);
-      scheduleBoundedAudioParam(panner.orientationZ, pannerOrientation.z, now, endTime, snap, cancelAt);
-      this.lastContextTime = now;
-    } else {
-      panner.setPosition(pannerPos.x, pannerPos.y, pannerPos.z);
-      panner.setOrientation(pannerOrientation.x, pannerOrientation.y, pannerOrientation.z);
-    }
-
-    this.needsSync = false;
-    this.lastElements ??= new Float32Array(MATRIX_ELEMENTS);
-    this.lastElements.set(elements);
-  }
-}
 
 type MusicSource = { readonly kind: 'url'; readonly url: string } | { readonly kind: 'generator' };
 
@@ -248,15 +182,7 @@ export function createAudioVoices(deps: {
       if (at === undefined) {
         voice = new Audio(graph.listener);
       } else {
-        const positional = new BoundedPositionalAudio(graph.listener);
-        positional.panner.panningModel = SFX_PANNING_MODEL;
-        positional.setDistanceModel('inverse');
-        positional.setRefDistance(SFX_REFERENCE_DISTANCE_WORLD_UNITS);
-        positional.setMaxDistance(SFX_MAX_DISTANCE_WORLD_UNITS);
-        positional.setRolloffFactor(SFX_ROLLOFF_FACTOR);
-        positional.position.set(at.x, at.y, at.z);
-        graph.positionalRoot.add(positional);
-        voice = positional;
+        voice = createPositionalVoice(graph, at, opts?.carry);
       }
 
       routeToBus(voice, 'sfx', graph);

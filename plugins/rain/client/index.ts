@@ -1,4 +1,4 @@
-import rainLoopUrl from './assets/rain-loop.wav?url';
+import rainLoopUrl from './assets/rain-loop.ogg?url';
 import type { ClientPluginCtx, TerraceClientPlugin } from '../../../client/src/plugins/types.ts';
 import {
   createDiscSystemsView,

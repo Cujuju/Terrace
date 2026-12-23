@@ -1,7 +1,8 @@
-import { createEffect, createRoot } from 'solid-js';
-import { createComposer, type Composer } from './composer/composer.ts';
+import type { Composer } from './composer/composer.ts';
 import { DEFAULT_DAY_PHASE } from './composer/theory.ts';
+import { createJukebox, type Jukebox } from './jukebox.ts';
 import { MusicTuningPanel } from './MusicTuningPanel.tsx';
+import { playingTheme } from './theme-state.ts';
 import { musicTuning } from './tuning-state.ts';
 import type {
   ClientPluginCtx,
@@ -13,8 +14,6 @@ import { AUDIO_DEBUG } from '../../../client/src/audio/audioDebug.ts';
 export const MUSIC_PLUGIN_NAME = 'music';
 
 const MUSIC_DRAW_OBJECTS = 0;
-
-const MUSIC_SEED = 1;
 
 const MOOD_SAMPLE_MS = 1000;
 
@@ -31,11 +30,9 @@ const FALLBACK_TENSION = 0;
 
 const MOOD_LOG_STEP = 0.05;
 
-let composer: Composer | null = null;
+let jukebox: Jukebox | null = null;
 let cancelMoodTimer: (() => void) | null = null;
 let lastLoggedMood: { dayPhase: number; weather: number; tension: number } | null = null;
-
-let disposeTuningEffect: (() => void) | null = null;
 
 let lastLoggedTempoAnchor: number | null = null;
 
@@ -57,7 +54,7 @@ function logTempoAnchor(running: Composer): void {
 }
 
 function sampleMood(ctx: ClientPluginCtx): void {
-  const running = composer;
+  const running = jukebox;
   if (running === null) return;
   const dayPhase = readGauge(ctx, MOOD_GAUGES.dayPhase) ?? DEFAULT_DAY_PHASE;
   const weather = Math.max(
@@ -68,7 +65,7 @@ function sampleMood(ctx: ClientPluginCtx): void {
   running.setMood({ dayPhase, weather, tension });
 
   if (!AUDIO_DEBUG) return;
-  logTempoAnchor(running);
+  logTempoAnchor(running.playing());
   const previous = lastLoggedMood;
   const moved =
     previous === null ||
@@ -77,8 +74,9 @@ function sampleMood(ctx: ClientPluginCtx): void {
     Math.abs(tension - previous.tension) >= MOOD_LOG_STEP;
   if (!moved) return;
   lastLoggedMood = { dayPhase, weather, tension };
-  const stats = running.stats();
+  const stats = running.playing().stats();
   console.log('[terrace audio] music mood', {
+    theme: playingTheme().id,
     dayPhase,
     weather,
     tension,
@@ -99,28 +97,19 @@ export const clientPlugin: TerraceClientPlugin = {
   attach(ctx: ClientPluginCtx): void {
     audio = ctx.audio;
     ctx.audio.setMusicGenerator((outlet) => {
-      const running = createComposer(outlet.context, outlet.destination, MUSIC_SEED, musicTuning(), ctx);
-      composer = running;
+      const running = createJukebox(outlet, ctx);
+      jukebox = running;
       lastLoggedMood = null;
       lastLoggedTempoAnchor = null;
-      running.start();
       sampleMood(ctx);
       cancelMoodTimer = ctx.setInterval(() => {
         sampleMood(ctx);
       }, MOOD_SAMPLE_MS);
-      disposeTuningEffect = createRoot((disposeRoot) => {
-        createEffect(() => {
-          running.setTuning(musicTuning());
-        });
-        return disposeRoot;
-      });
       return {
         stop: (fadeSeconds: number): void => {
           if (cancelMoodTimer !== null) cancelMoodTimer();
           cancelMoodTimer = null;
-          disposeTuningEffect?.();
-          disposeTuningEffect = null;
-          composer = null;
+          jukebox = null;
           running.stop(fadeSeconds);
         },
       };
@@ -131,7 +120,5 @@ export const clientPlugin: TerraceClientPlugin = {
   dispose(): void {
     audio?.setMusicGenerator(null);
     audio = null;
-    disposeTuningEffect?.();
-    disposeTuningEffect = null;
   },
 };

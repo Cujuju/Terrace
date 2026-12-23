@@ -27,6 +27,7 @@ import { createTempleModels, type TempleModels } from './temple.ts';
 import { buildingQuality, registerBuildingQualityConsumer } from '../../../client/src/state/buildingQualityPrefs.ts';
 import type { BuildingAssetKit } from '../../../client/src/render/buildingAssetKit.ts';
 import { preloadAuthoredTemple, preloadTempleForMount, takeTempleForMount } from './authoredAssets.ts';
+import { attachTempleSound } from './sound.ts';
 
 const TEMPLE_TOOL_ID = 'place';
 
@@ -311,6 +312,10 @@ export const clientPlugin: TerraceClientPlugin = {
 
     unsubscribePress = ctx.onCanvasPress((event) => handlePress(ctx, event));
     unsubscribeFrames = ctx.onFrame((dt) => renderFrame(ctx, dt));
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachTempleSound(ctx);
   },
 
   dispose(): void {

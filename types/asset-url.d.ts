@@ -3,7 +3,7 @@ declare module '*.glb?url' {
   export default url;
 }
 
-declare module '*.wav?url' {
+declare module '*.ogg?url' {
   const url: string;
   export default url;
 }

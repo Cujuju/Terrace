@@ -1,5 +1,8 @@
 import { createSignal } from "solid-js";
-import { DEFAULT_TUNING, type ComposerTuning } from "./composer/tuning.ts";
+import type { ComposerTheme } from "./composer/theme.ts";
+import { COMPOSER_THEMES, ORIGINAL_THEME } from "./composer/themes.ts";
+import type { ComposerTuning } from "./composer/tuning.ts";
+import { playingTheme } from "./theme-state.ts";
 
 export type MusicTuningField = keyof ComposerTuning;
 
@@ -140,43 +143,69 @@ export const DIALS: Readonly<Record<MusicTuningField, Dial>> = {
   },
 };
 
-const STORAGE_KEY = "terrace.musicTuning.v1";
+const STORAGE_KEY = "terrace.musicTuning.v2";
 
-function clampField(field: MusicTuningField, value: unknown): number {
+/** Written before there were themes, as one tuning; it is the original's. */
+const SINGLE_THEME_STORAGE_KEY = "terrace.musicTuning.v1";
+
+/** Only the themes whose dials have been moved. */
+type EditedTunings = Readonly<Record<string, ComposerTuning>>;
+
+function clampField(
+  field: MusicTuningField,
+  value: unknown,
+  shipped: ComposerTuning,
+): number {
   const dial = DIALS[field];
   if (typeof value !== "number" || !Number.isFinite(value))
-    return DEFAULT_TUNING[field];
+    return shipped[field];
   return Math.min(dial.max, Math.max(dial.min, value));
 }
 
-function loadTuning(): ComposerTuning {
-  const stored = ((): Record<string, unknown> => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw === null) return {};
-      const parsed: unknown = JSON.parse(raw);
-      if (typeof parsed !== "object" || parsed === null) return {};
-      return parsed as Record<string, unknown>;
-    } catch {
-      return {};
-    }
-  })();
+function readObject(key: string): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed: unknown = raw === null ? null : JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
 
-  let loaded: ComposerTuning = DEFAULT_TUNING;
-  for (const field of MUSIC_TUNING_FIELDS) {
-    loaded = { ...loaded, [field]: clampField(field, stored[field]) };
+function loadTunings(): EditedTunings {
+  const stored = readObject(STORAGE_KEY) ?? {
+    [ORIGINAL_THEME.id]: readObject(SINGLE_THEME_STORAGE_KEY),
+  };
+  const loaded: Record<string, ComposerTuning> = {};
+  for (const theme of COMPOSER_THEMES) {
+    const saved = stored[theme.id];
+    if (typeof saved !== "object" || saved === null) continue;
+    let tuning = theme.tuning;
+    for (const field of MUSIC_TUNING_FIELDS) {
+      const value = (saved as Record<string, unknown>)[field];
+      tuning = { ...tuning, [field]: clampField(field, value, theme.tuning) };
+    }
+    loaded[theme.id] = tuning;
   }
   return loaded;
 }
 
-const [musicTuning, setMusicTuningSignal] =
-  createSignal<ComposerTuning>(loadTuning());
+const [tunings, setTunings] = createSignal<EditedTunings>(loadTunings());
 
-export { musicTuning };
+export function tuningOf(theme: ComposerTheme): ComposerTuning {
+  return tunings()[theme.id] ?? theme.tuning;
+}
 
-function persist(tuning: ComposerTuning): void {
+/** The dials always show and turn the theme now playing. */
+export function musicTuning(): ComposerTuning {
+  return tuningOf(playingTheme());
+}
+
+function store(next: EditedTunings): void {
+  setTunings(next);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tuning));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
   }
 }
@@ -185,15 +214,17 @@ export function setMusicTuningField(
   field: MusicTuningField,
   value: number,
 ): void {
-  const next: ComposerTuning = {
-    ...musicTuning(),
-    [field]: clampField(field, value),
-  };
-  setMusicTuningSignal(next);
-  persist(next);
+  const theme = playingTheme();
+  store({
+    ...tunings(),
+    [theme.id]: {
+      ...tuningOf(theme),
+      [field]: clampField(field, value, theme.tuning),
+    },
+  });
 }
 
 export function resetMusicTuning(): void {
-  setMusicTuningSignal(DEFAULT_TUNING);
-  persist(DEFAULT_TUNING);
+  const { [playingTheme().id]: _reset, ...others } = tunings();
+  store(others);
 }

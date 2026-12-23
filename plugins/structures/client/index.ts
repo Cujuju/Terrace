@@ -26,6 +26,7 @@ import {
   installSkiffForMount,
   type SkiffModels,
 } from './skiffModels.ts';
+import { attachStructureSound } from './sound.ts';
 
 let models: StructureModels | null = null;
 let assetKit: BuildingAssetKit | null = null;
@@ -131,6 +132,10 @@ export const clientPlugin: TerraceClientPlugin = {
       models?.animate(dt);
       skiffModels?.animate(dt);
     });
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachStructureSound(ctx);
   },
 
   dispose(): void {

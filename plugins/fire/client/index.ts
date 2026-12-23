@@ -26,6 +26,7 @@ import { SHIPPED_FLAMES } from './flames/index.ts';
 import { createFireSmoke, type FireSmoke } from './smoke.ts';
 import { createFireScar, type DrawnGroundAt, type FireScar } from './scar.ts';
 import type { FireInstance, FlameRenderer } from './flames/types.ts';
+import { attachFireSound } from './sound.ts';
 
 interface LocalFire {
   readonly cell: FireCellState;
@@ -312,6 +313,10 @@ export const clientPlugin: TerraceClientPlugin = {
       scar.update(dt);
       lights.update(instances, dt);
     });
+  },
+
+  attachSound(ctx: ClientPluginCtx): void {
+    attachFireSound(ctx, instances);
   },
 
   dispose(): void {
