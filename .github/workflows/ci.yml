@@ -1,5 +1,5 @@
 # Minimal CI: install, typecheck, test across the workspace. Keep under a minute;
-# no build artifacts, no deploy jobs.
+# no build artifacts, no deploy jobs. The site builds only as a check.
 name: ci
 
 on:
@@ -36,5 +36,7 @@ jobs:
             node node_modules/eslint-plugin-comment-budget/dist/bin/check-file.js "$path" || status=1
           done < <(git diff --name-only --diff-filter=ACMR "$base" HEAD -- '*.ts' '*.tsx')
           exit $status
+      # Fails when a plugin has no exhibit on the site.
+      - run: pnpm --filter @terrace/site build
       - run: pnpm typecheck
       - run: pnpm test
