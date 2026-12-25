@@ -12,10 +12,12 @@ The build uses relative URLs, so `site/dist` works at any path on any static hos
 
 ## Add a feature
 
-Add one file to `src/exhibits/`. Nothing else needs editing:
+Add one file to `src/exhibits/`, plus its picture if it has one. Nothing else needs
+editing:
 
 ```ts
 import { scene } from '../art.ts';
+import aurora from '../assets/scenes/aurora.webp?sized';
 import type { Exhibit } from '../types.ts';
 
 export const exhibit: Exhibit = {
@@ -25,7 +27,7 @@ export const exhibit: Exhibit = {
   text: 'Curtains of light on cold, clear nights.',
   layout: 'left',
   plugins: ['aurora'],
-  art: scene('aurora', 'Green light over a snowy plateau'),
+  art: scene(aurora, 'Green light over a snowy plateau'),
 };
 ```
 
@@ -33,7 +35,7 @@ export const exhibit: Exhibit = {
 - `layout` is `full`, `left` or `right` for where the art sits, or `note` for text alone.
 - `plugins` names the folders under `plugins/` it covers. The build fails if any
   plugin is left uncovered, so a new plugin cannot ship without an exhibit.
-- `art` is a `scene` from `src/assets/scenes/`, `specimens` from
-  `src/assets/specimens/`, or `{ kind: 'live', piece: Component }`. Images are WebP.
+- `art` is a `scene`, `specimens`, or `{ kind: 'live', piece: Component }`. Images are
+  WebP, kept in `src/assets/` and imported with `?sized`, which adds their dimensions.
 
 A new hall is one entry in `src/halls.ts`.

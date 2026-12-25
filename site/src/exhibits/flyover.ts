@@ -1,4 +1,5 @@
 import { specimen, specimens } from '../art.ts';
+import apache from '../assets/specimens/apache.webp?sized';
 import type { Exhibit } from '../types.ts';
 
 export const exhibit: Exhibit = {
@@ -9,6 +10,6 @@ export const exhibit: Exhibit = {
   layout: 'left',
   plugins: ['apache'],
   art: specimens(
-    specimen('apache', '', 0.9),
+    specimen(apache, '', 0.9),
   ),
 };

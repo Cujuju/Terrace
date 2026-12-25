@@ -1,4 +1,5 @@
 import { specimen, specimens } from '../art.ts';
+import kraken from '../assets/specimens/kraken.webp?sized';
 import type { Exhibit } from '../types.ts';
 
 export const exhibit: Exhibit = {
@@ -9,6 +10,6 @@ export const exhibit: Exhibit = {
   layout: 'right',
   plugins: ['monsters'],
   art: specimens(
-    specimen('kraken', '', 1.8),
+    specimen(kraken, '', 1.8),
   ),
 };

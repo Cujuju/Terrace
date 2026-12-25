@@ -1,9 +1,7 @@
 import { ACTIVE_TERRAIN_GRADIENT as terrain, type GradientStop } from '../../client/src/terrain/terrainGradient.ts';
 
-export type HallId = 'above' | 'sky' | 'summit' | 'meadow' | 'shore' | 'deep' | 'bedrock';
-
-export interface Hall {
-  readonly id: HallId;
+interface HallEntry {
+  readonly id: string;
   readonly name: string;
   readonly line: string;
   /** CSS colour of the hall's walls. */
@@ -19,7 +17,7 @@ function wallOf(stops: readonly GradientStop[], name: string, share: number): st
 }
 
 /** Top to bottom, as in the world. Walls take the game's own terrain colours, dimmed. */
-export const HALLS: readonly Hall[] = [
+export const HALLS = [
   { id: 'above', name: 'Above', line: 'You shape the land. Everything below responds.', wall: '#0a0a20' },
   { id: 'sky', name: 'Sky', line: 'Weather crosses the world. So do stranger things.', wall: '#101436' },
   { id: 'summit', name: 'Summit', line: 'High ground is cold, unstable and occupied.', wall: wallOf(terrain.land, 'rock', 30) },
@@ -27,4 +25,7 @@ export const HALLS: readonly Hall[] = [
   { id: 'shore', name: 'Shore', line: 'Rivers reach the sea. Villages launch fleets.', wall: wallOf(terrain.land, 'dry-earth', 34) },
   { id: 'deep', name: 'Deep', line: 'The sea floor is terraced too, and inhabited.', wall: wallOf(terrain.seaColumn, 'twilight', 80) },
   { id: 'bedrock', name: 'Bedrock', line: 'What it all stands on: your machine, your files, your rules.', wall: wallOf(terrain.obsidian, 'obsidian', 85) },
-];
+] as const satisfies readonly HallEntry[];
+
+export type Hall = (typeof HALLS)[number];
+export type HallId = Hall['id'];

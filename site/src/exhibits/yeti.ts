@@ -1,4 +1,5 @@
 import { specimen, specimens } from '../art.ts';
+import yeti from '../assets/specimens/yeti.webp?sized';
 import type { Exhibit } from '../types.ts';
 
 export const exhibit: Exhibit = {
@@ -9,6 +10,6 @@ export const exhibit: Exhibit = {
   layout: 'left',
   plugins: ['monsters'],
   art: specimens(
-    specimen('yeti', '', 1.05),
+    specimen(yeti, '', 1.05),
   ),
 };

@@ -1,4 +1,5 @@
 import { scene } from '../art.ts';
+import town from '../assets/scenes/town.webp?sized';
 import type { Exhibit } from '../types.ts';
 
 export const exhibit: Exhibit = {
@@ -8,5 +9,5 @@ export const exhibit: Exhibit = {
   text: 'Villages build themselves, from a first camp to great landmarks. Pick the classic growth model or one in the spirit of Populous.',
   layout: 'full',
   plugins: ['structures', 'populous'],
-  art: scene('town', 'A village of thatched and timber houses spread over terraces beside the sea'),
+  art: scene(town, 'A village of thatched and timber houses spread over terraces beside the sea'),
 };

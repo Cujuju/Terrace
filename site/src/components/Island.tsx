@@ -36,6 +36,8 @@ export function Island(): JSX.Element {
     let riseStart: number | null = null;
     let sculpting = false;
     let lastStroke = 0;
+    /** A touch that may yet turn out to be a scroll. */
+    let undecided: { x: number; y: number } | null = null;
     let frame = 0;
     let disposed = false;
 
@@ -76,18 +78,40 @@ export function Island(): JSX.Element {
       requestDraw();
     };
 
+    const beginStroke = (): void => {
+      undecided = null;
+      sculpting = true;
+      lastStroke = performance.now();
+      sculptAtCursor();
+      requestDraw();
+    };
+
     const release = (): void => {
+      undecided = null;
       sculpting = false;
     };
 
     canvas.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || !event.isPrimary) return;
       pointAt(event);
-      sculpting = cursor !== null;
-      if (sculpting && event.pointerType === 'mouse') canvas.setPointerCapture(event.pointerId);
+      if (cursor === null) return;
+      if (event.pointerType === 'mouse') {
+        canvas.setPointerCapture(event.pointerId);
+        beginStroke();
+      } else {
+        undecided = { x: event.clientX, y: event.clientY };
+      }
     });
-    canvas.addEventListener('pointermove', pointAt);
-    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointermove', (event) => {
+      if (!event.isPrimary) return;
+      pointAt(event);
+      // Up and down belongs to the page's scroll; sideways is a stroke.
+      if (undecided !== null && Math.abs(event.clientX - undecided.x) > Math.abs(event.clientY - undecided.y)) beginStroke();
+    });
+    canvas.addEventListener('pointerup', () => {
+      if (undecided !== null) beginStroke();
+      release();
+    });
     canvas.addEventListener('pointercancel', release);
     canvas.addEventListener('pointerleave', () => {
       release();

@@ -1,4 +1,7 @@
 import { specimen, specimens } from '../art.ts';
+import whaleBlue from '../assets/specimens/whale-blue.webp?sized';
+import whaleHumpback from '../assets/specimens/whale-humpback.webp?sized';
+import whaleSperm from '../assets/specimens/whale-sperm.webp?sized';
 import type { Exhibit } from '../types.ts';
 
 export const exhibit: Exhibit = {
@@ -9,8 +12,8 @@ export const exhibit: Exhibit = {
   layout: 'right',
   plugins: ['wildlife'],
   art: specimens(
-    specimen('whale-humpback', 'Humpback', 0.54),
-    specimen('whale-blue', 'Blue', 0.54),
-    specimen('whale-sperm', 'Sperm', 0.5),
+    specimen(whaleHumpback, 'Humpback', 0.54),
+    specimen(whaleBlue, 'Blue', 0.54),
+    specimen(whaleSperm, 'Sperm', 0.5),
   ),
 };

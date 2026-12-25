@@ -14,6 +14,8 @@ export function ListeningRoom(): JSX.Element {
   let context: AudioContext | null = null;
   let output: GainNode | null = null;
   let composer: Composer | null = null;
+  /** Counts presses, so a slow load can tell it has been overtaken. */
+  let press = 0;
 
   const silence = (): void => {
     composer?.stop(FADE_SECONDS);
@@ -21,27 +23,34 @@ export function ListeningRoom(): JSX.Element {
   };
 
   const toggle = async (theme: Theme): Promise<void> => {
+    const thisPress = ++press;
     silence();
     if (playing() === theme.id) {
       setPlaying(null);
       return;
     }
     setPlaying(theme.id);
-    if (context === null) {
-      context = new AudioContext();
-      output = new GainNode(context, { gain: VOLUME });
-      output.connect(context.destination);
+    try {
+      if (context === null) {
+        context = new AudioContext();
+        output = new GainNode(context, { gain: VOLUME });
+        output.connect(context.destination);
+      }
+      const [{ createComposer }] = await Promise.all([
+        import('../../../plugins/music/client/composer/composer.ts'),
+        context.resume(),
+      ]);
+      if (thisPress !== press) return;
+      const seed = Math.floor(Math.random() * SEED_RANGE);
+      composer = createComposer(context, output!, seed, theme.tuning, undefined, theme);
+      composer.start();
+    } catch {
+      if (thisPress === press) setPlaying(null);
     }
-    await context.resume();
-    const { createComposer } = await import('../../../plugins/music/client/composer/composer.ts');
-    // Another press may have landed while the composer loaded.
-    if (playing() !== theme.id || composer !== null) return;
-    const seed = Math.floor(Math.random() * SEED_RANGE);
-    composer = createComposer(context, output!, seed, theme.tuning, undefined, theme);
-    composer.start();
   };
 
   onCleanup(() => {
+    press++;
     silence();
     void context?.close();
   });

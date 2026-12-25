@@ -1,11 +1,11 @@
 import type { JSX } from 'solid-js';
-import { scenePicture } from '../art.ts';
+import galaxy from '../assets/scenes/void.webp?url';
 import { LINKS } from '../links.ts';
 import { Island } from './Island.tsx';
 
 export function Hero(): JSX.Element {
   return (
-    <header class="hero" style={{ '--sky': `url("${scenePicture('void').src}")` }}>
+    <header class="hero" style={{ '--sky': `url("${galaxy}")` }}>
       <Island />
       <div class="hero__words">
         <h1>Terrace</h1>
