@@ -9,8 +9,8 @@ export function App(): JSX.Element {
   return (
     <>
       <Hero />
-      <Rail />
-      <main>
+      <main class="halls">
+        <Rail />
         <For each={HALLS}>{(hall, index) => <Hall hall={hall} depth={index()} />}</For>
       </main>
       <Footer />

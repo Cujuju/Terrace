@@ -15,21 +15,24 @@ export function Rail(): JSX.Element {
           else if (current() === entry.target.id) setCurrent('');
         }
       },
-      { rootMargin: MIDDLE_LINE },
+      // Without an explicit root, browsers ignore the margin inside a cross-origin iframe.
+      { root: document, rootMargin: MIDDLE_LINE },
     );
     for (const hall of HALLS) observer.observe(document.getElementById(hall.id)!);
     onCleanup(() => observer.disconnect());
   });
 
   return (
-    <nav class="rail" classList={{ 'rail--shown': current() !== '' }} aria-label="Halls">
-      <For each={HALLS}>
-        {(hall) => (
-          <a href={`#${hall.id}`} aria-current={current() === hall.id ? 'location' : undefined}>
-            {hall.name}
-          </a>
-        )}
-      </For>
+    <nav class="rail" aria-label="Halls">
+      <div class="rail__window">
+        <For each={HALLS}>
+          {(hall) => (
+            <a href={`#${hall.id}`} aria-current={current() === hall.id ? 'location' : undefined}>
+              {hall.name}
+            </a>
+          )}
+        </For>
+      </div>
     </nav>
   );
 }

@@ -2,27 +2,30 @@
   display: none;
 }
 
+/* Spans the halls and nothing else, so it cannot reach the hero or the footer. */
+.halls {
+  position: relative;
+}
+
 @media (min-width: 1100px) {
   .rail {
-    position: fixed;
-    z-index: 2;
-    top: 50%;
-    left: var(--edge);
-    display: grid;
-    translate: 0 -50%;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 0.3s,
-      visibility 0.3s;
+    position: absolute;
+    z-index: 1;
+    inset: 0 auto 0 var(--edge);
+    display: block;
+    pointer-events: none;
   }
 
-  .rail--shown {
-    opacity: 1;
-    visibility: visible;
+  .rail__window {
+    position: sticky;
+    top: 0;
+    display: grid;
+    align-content: center;
+    height: 100svh;
   }
 
   .rail a {
+    pointer-events: auto;
     padding: 0.4rem 0 0.4rem 1rem;
     border-left: 1px solid var(--line);
     color: var(--ink-soft);
@@ -49,14 +52,14 @@
 .strata {
   display: block;
   width: 100%;
-  height: clamp(8rem, 19vw, 20rem);
+  height: clamp(6rem, 19 * var(--fluid), 20rem);
 }
 
 .hall__grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: clamp(4rem, 9vw, 8.5rem) var(--gap);
-  padding: clamp(1rem, 3vw, 3rem) var(--edge) clamp(3rem, 7vw, 7rem) var(--gutter);
+  gap: clamp(3.5rem, 9 * var(--fluid), 8.5rem) var(--gap);
+  padding: clamp(1rem, 3 * var(--fluid), 3rem) var(--edge) clamp(3rem, 7 * var(--fluid), 7rem) var(--gutter);
 }
 
 .hall__title {
@@ -65,14 +68,14 @@
 
 .hall__title h2 {
   margin-left: -0.05em;
-  font-size: clamp(4.25rem, 14vw, 13rem);
+  font-size: clamp(4.25rem, 14 * var(--fluid), 13rem);
   font-weight: var(--weight);
   line-height: 0.95;
   letter-spacing: -0.05em;
 }
 
 .hall__title p {
-  margin-top: clamp(1.25rem, 2.4vw, 2.25rem);
+  margin-top: clamp(1rem, 2.4 * var(--fluid), 2.25rem);
   max-width: 28rem;
   font-size: clamp(1.1875rem, 1.6vw, 1.5rem);
   line-height: 1.4;
