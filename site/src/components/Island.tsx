@@ -4,14 +4,13 @@ import { Dynamic } from 'solid-js/web';
 import { BRUSH_MODES, BRUSH_RADIUS } from '../island/brushes.ts';
 import { NO_CELL, castShadows, createReliefTarget, drawRelief, type ReliefTarget } from '../island/relief.ts';
 import { loadIsland } from '../island/terrain.ts';
-import { NARROW_FRAMING, WIDE_FRAMING, fitView } from '../island/view.ts';
+import { NARROW_FRAMING, NARROW_WINDOW, WIDE_FRAMING, fitView } from '../island/view.ts';
 
 const RISE_MS = 1800;
 /** A held brush repeats at the game's pace, not the display's. */
 const STROKE_INTERVAL_MS = 70;
 const MAX_CANVAS_WIDTH = 1500;
 const KEY_STEP_CELLS = 6;
-const NARROW_PX = 720;
 
 const ARROWS: Readonly<Record<string, readonly [x: number, y: number]>> = {
   ArrowLeft: [-1, 0],
@@ -61,7 +60,7 @@ export function Island(): JSX.Element {
       riseStart ??= now;
       const rise = easeOut(Math.min(1, (now - riseStart) / RISE_MS));
       const { width, height } = canvas;
-      const framing = canvas.clientWidth < NARROW_PX ? NARROW_FRAMING : WIDE_FRAMING;
+      const framing = matchMedia(NARROW_WINDOW).matches ? NARROW_FRAMING : WIDE_FRAMING;
       const brush = cursor === null ? null : { ...cursor, radius: BRUSH_RADIUS };
       drawRelief(target, map, shadows, fitView(map.size, width, height, framing), rise, brush);
       context.putImageData(target.image, 0, 0);

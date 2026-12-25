@@ -2,6 +2,18 @@
   display: block;
   width: 100%;
   height: auto;
+  max-height: var(--art-height);
+  object-fit: contain;
+  object-position: left;
+}
+
+.exhibit--right .scene {
+  object-position: right;
+}
+
+.exhibit--full .scene {
+  object-fit: cover;
+  object-position: center;
 }
 
 .specimens {
@@ -16,7 +28,7 @@
   display: grid;
   gap: 1rem;
   justify-items: center;
-  width: calc(clamp(12rem, 27vw, 25rem) * var(--scale));
+  width: calc(clamp(12rem, 27 * var(--fluid), 25rem) * var(--scale));
   max-width: 100%;
 }
 
@@ -66,7 +78,7 @@
   width: 100%;
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--line);
-  font-size: clamp(1.75rem, 3.6vw, 3.25rem);
+  font-size: clamp(1.75rem, 3.6 * var(--fluid), 3.25rem);
   font-weight: 200;
   font-variation-settings: 'SHRP' 100;
   letter-spacing: -0.03em;

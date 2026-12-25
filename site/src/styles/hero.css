@@ -1,8 +1,12 @@
 .hero {
   position: relative;
-  height: 100svh;
-  min-height: 36rem;
-  max-height: 75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  min-height: min(100svh, 75rem);
+  padding: clamp(1.25rem, 5svh, 4rem) var(--edge) clamp(1.25rem, 4.5svh, 3rem);
   background: var(--void) var(--sky) center 40% / cover;
   overflow: clip;
 }
@@ -30,9 +34,7 @@
 }
 
 .hero__words {
-  position: absolute;
-  top: clamp(1.5rem, 5vh, 4rem);
-  left: var(--edge);
+  position: relative;
   max-width: 24rem;
   pointer-events: none;
 }
@@ -43,14 +45,14 @@
 
 .hero h1 {
   margin-left: -0.05em;
-  font-size: clamp(4.5rem, 13vw, 12rem);
+  font-size: clamp(4.5rem, 13 * var(--fluid), 12rem);
   font-weight: 200;
   line-height: 0.95;
   letter-spacing: -0.05em;
 }
 
 .hero__words p {
-  margin-top: 1.1rem;
+  margin-top: clamp(0.75rem, 2svh, 1.1rem);
   font-size: 1.1875rem;
   line-height: 1.45;
 }
@@ -59,14 +61,14 @@
   display: flex;
   align-items: center;
   gap: 1.6rem;
-  margin-top: 1.6rem;
+  margin-top: clamp(1rem, 3svh, 1.6rem);
   font-size: 1.0625rem;
 }
 
 .island__tools {
   position: absolute;
   right: var(--edge);
-  bottom: clamp(1.25rem, 4vh, 2.5rem);
+  bottom: clamp(1rem, 4svh, 2.5rem);
   z-index: 1;
   display: flex;
   gap: 0.25rem;
@@ -98,17 +100,21 @@
 }
 
 .hero__hint {
-  position: absolute;
-  left: var(--edge);
-  bottom: clamp(1.5rem, 4.5vh, 3rem);
-  max-width: 19rem;
+  position: relative;
+  /* Leaves the brushes their corner. */
+  max-width: min(19rem, 100% - 17rem);
   color: var(--ink-soft);
   pointer-events: none;
 }
 
-@media (max-width: 719px) {
+/* Matches NARROW_WINDOW in island/view.ts. */
+@media (max-width: 719px) and (orientation: portrait) {
+  .hero {
+    padding-bottom: 7.5rem;
+  }
+
   .hero__hint {
-    bottom: 7.5rem;
+    max-width: 19rem;
   }
 
   .island__tools {

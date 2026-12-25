@@ -11,6 +11,10 @@
   --ink-soft: color-mix(in oklab, var(--ink) 74%, transparent);
   --line: color-mix(in oklab, var(--ink) 18%, transparent);
   --foam: #9fd4c8;
+  /* One percent of the window, by whichever side is tighter. Wider than 16:10, height decides. */
+  --fluid: min(1vw, 1.6svh);
+  /* Tallest a picture may be, so each fits in the window whole. */
+  --art-height: 86svh;
   --edge: clamp(1.25rem, 5vw, 5rem);
   --gutter: var(--edge);
   --gap: clamp(1rem, 2.4vw, 2.5rem);
