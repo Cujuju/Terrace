@@ -1,0 +1,118 @@
+.hero {
+  position: relative;
+  height: 100svh;
+  min-height: 36rem;
+  max-height: 75rem;
+  background: var(--void) var(--sky) center 40% / cover;
+  overflow: clip;
+}
+
+.island,
+.island__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.island__canvas {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.island__canvas:focus-visible {
+  outline-offset: -6px;
+}
+
+.island--failed .island__tools,
+.island--failed + .hero__words ~ .hero__hint {
+  display: none;
+}
+
+.hero__words {
+  position: absolute;
+  top: clamp(1.5rem, 5vh, 4rem);
+  left: var(--edge);
+  max-width: 24rem;
+  pointer-events: none;
+}
+
+.hero__words a {
+  pointer-events: auto;
+}
+
+.hero h1 {
+  margin-left: -0.05em;
+  font-size: clamp(4.5rem, 13vw, 12rem);
+  font-weight: 200;
+  line-height: 0.95;
+  letter-spacing: -0.05em;
+}
+
+.hero__words p {
+  margin-top: 1.1rem;
+  font-size: 1.1875rem;
+  line-height: 1.45;
+}
+
+.hero__words .hero__links {
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  margin-top: 1.6rem;
+  font-size: 1.0625rem;
+}
+
+.island__tools {
+  position: absolute;
+  right: var(--edge);
+  bottom: clamp(1.25rem, 4vh, 2.5rem);
+  z-index: 1;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.island__tools button {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  width: 5rem;
+  padding: 0.6rem 0 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+  border-bottom: 2px solid transparent;
+}
+
+.island__tools svg {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.island__tools button:hover,
+.island__tools button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.island__tools button[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+
+.hero__hint {
+  position: absolute;
+  left: var(--edge);
+  bottom: clamp(1.5rem, 4.5vh, 3rem);
+  max-width: 19rem;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+
+@media (max-width: 719px) {
+  .hero__hint {
+    bottom: 7.5rem;
+  }
+
+  .island__tools {
+    right: auto;
+    left: calc(var(--edge) - 0.75rem);
+  }
+}

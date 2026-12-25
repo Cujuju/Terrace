@@ -1,0 +1,169 @@
+import type { Heightmap } from '@terrace/shared';
+import { For, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { BRUSH_MODES, BRUSH_RADIUS } from '../island/brushes.ts';
+import { NO_CELL, castShadows, createReliefTarget, drawRelief, type ReliefTarget } from '../island/relief.ts';
+import { loadIsland } from '../island/terrain.ts';
+import { NARROW_FRAMING, WIDE_FRAMING, fitView } from '../island/view.ts';
+
+const RISE_MS = 1800;
+/** A held brush repeats at the game's pace, not the display's. */
+const STROKE_INTERVAL_MS = 70;
+const MAX_CANVAS_WIDTH = 1500;
+const KEY_STEP_CELLS = 6;
+const NARROW_PX = 720;
+
+const ARROWS: Readonly<Record<string, readonly [x: number, y: number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+const easeOut = (t: number): number => 1 - (1 - t) ** 4;
+
+export function Island(): JSX.Element {
+  let canvas!: HTMLCanvasElement;
+  const [mode, setMode] = createSignal(BRUSH_MODES[0]);
+  const [failed, setFailed] = createSignal(false);
+
+  onMount(() => {
+    const context = canvas.getContext('2d')!;
+    let map: Heightmap | null = null;
+    let shadows = new Uint8Array(0);
+    let target: ReliefTarget | null = null;
+    let cursor: { x: number; y: number } | null = null;
+    let riseStart: number | null = null;
+    let sculpting = false;
+    let lastStroke = 0;
+    let frame = 0;
+    let disposed = false;
+
+    const requestDraw = (): void => {
+      if (frame === 0 && !disposed) frame = requestAnimationFrame(draw);
+    };
+
+    const sculptAtCursor = (): void => {
+      if (map === null || cursor === null) return;
+      mode().apply(map, cursor.x, cursor.y);
+      castShadows(map, shadows);
+    };
+
+    function draw(now: number): void {
+      frame = 0;
+      if (map === null || target === null) return;
+      if (sculpting && now - lastStroke >= STROKE_INTERVAL_MS) {
+        lastStroke = now;
+        sculptAtCursor();
+      }
+      riseStart ??= now;
+      const rise = easeOut(Math.min(1, (now - riseStart) / RISE_MS));
+      const { width, height } = canvas;
+      const framing = canvas.clientWidth < NARROW_PX ? NARROW_FRAMING : WIDE_FRAMING;
+      const brush = cursor === null ? null : { ...cursor, radius: BRUSH_RADIUS };
+      drawRelief(target, map, shadows, fitView(map.size, width, height, framing), rise, brush);
+      context.putImageData(target.image, 0, 0);
+      if (rise < 1 || sculpting) requestDraw();
+    }
+
+    const pointAt = (event: PointerEvent): void => {
+      if (map === null || target === null) return;
+      const box = canvas.getBoundingClientRect();
+      const column = Math.floor(((event.clientX - box.left) / box.width) * canvas.width);
+      const row = Math.floor(((event.clientY - box.top) / box.height) * canvas.height);
+      const cell = target.cellAt[row * canvas.width + column] ?? NO_CELL;
+      cursor = cell === NO_CELL ? null : { x: cell % map.size, y: Math.floor(cell / map.size) };
+      requestDraw();
+    };
+
+    const release = (): void => {
+      sculpting = false;
+    };
+
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      pointAt(event);
+      sculpting = cursor !== null;
+      if (sculpting && event.pointerType === 'mouse') canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', pointAt);
+    canvas.addEventListener('pointerup', release);
+    canvas.addEventListener('pointercancel', release);
+    canvas.addEventListener('pointerleave', () => {
+      release();
+      cursor = null;
+      requestDraw();
+    });
+    canvas.addEventListener('blur', () => {
+      cursor = null;
+      requestDraw();
+    });
+    canvas.addEventListener('keydown', (event) => {
+      if (map === null) return;
+      const arrow = ARROWS[event.key];
+      const sculpts = event.key === 'Enter' || event.key === ' ';
+      if (arrow === undefined && !sculpts) return;
+      event.preventDefault();
+      const last = map.size - 1;
+      const from = cursor ?? { x: map.size >> 1, y: map.size >> 1 };
+      const [dx, dy] = arrow ?? [0, 0];
+      cursor = {
+        x: Math.min(last, Math.max(0, from.x + dx * KEY_STEP_CELLS)),
+        y: Math.min(last, Math.max(0, from.y + dy * KEY_STEP_CELLS)),
+      };
+      if (sculpts) sculptAtCursor();
+      requestDraw();
+    });
+
+    const resize = new ResizeObserver(() => {
+      const ratio = Math.min(window.devicePixelRatio, 2, MAX_CANVAS_WIDTH / canvas.clientWidth);
+      const width = Math.round(canvas.clientWidth * ratio);
+      const height = Math.round(canvas.clientHeight * ratio);
+      if (width === 0 || height === 0 || (width === canvas.width && height === canvas.height && target !== null)) return;
+      canvas.width = width;
+      canvas.height = height;
+      target = createReliefTarget(width, height);
+      requestDraw();
+    });
+    resize.observe(canvas);
+
+    loadIsland().then(
+      (island) => {
+        map = island;
+        shadows = new Uint8Array(island.cells.length);
+        castShadows(island, shadows);
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) riseStart = -RISE_MS;
+        requestDraw();
+      },
+      () => setFailed(true),
+    );
+
+    onCleanup(() => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    });
+  });
+
+  return (
+    <div class="island" classList={{ 'island--failed': failed() }}>
+      <canvas
+        ref={canvas}
+        class="island__canvas"
+        tabindex="0"
+        role="application"
+        aria-label="A terraced island you can sculpt. Arrow keys move the brush, Enter sculpts."
+      />
+      <div class="island__tools" role="group" aria-label="Brush">
+        <For each={BRUSH_MODES}>
+          {(entry) => (
+            <button type="button" aria-pressed={mode() === entry} onClick={() => setMode(entry)}>
+              <Dynamic component={entry.icon} />
+              {entry.name}
+            </button>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}

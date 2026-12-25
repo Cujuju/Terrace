@@ -1,0 +1,39 @@
+# Terrace site
+
+The showcase page: a static build with no server. It descends through the
+world's elevation, one hall per level.
+
+```sh
+pnpm --filter @terrace/site dev
+pnpm --filter @terrace/site build   # writes site/dist
+```
+
+The build uses relative URLs, so `site/dist` works at any path on any static host.
+
+## Add a feature
+
+Add one file to `src/exhibits/`. Nothing else needs editing:
+
+```ts
+import { scene } from '../art.ts';
+import type { Exhibit } from '../types.ts';
+
+export const exhibit: Exhibit = {
+  hall: 'sky',
+  order: 60,
+  title: 'Aurora',
+  text: 'Curtains of light on cold, clear nights.',
+  layout: 'left',
+  plugins: ['aurora'],
+  art: scene('aurora', 'Green light over a snowy plateau'),
+};
+```
+
+- `hall` is one of the ids in `src/halls.ts`. `order` places it within the hall.
+- `layout` is `full`, `left` or `right` for where the art sits, or `note` for text alone.
+- `plugins` names the folders under `plugins/` it covers. The build fails if any
+  plugin is left uncovered, so a new plugin cannot ship without an exhibit.
+- `art` is a `scene` from `src/assets/scenes/`, `specimens` from
+  `src/assets/specimens/`, or `{ kind: 'live', piece: Component }`. Images are WebP.
+
+A new hall is one entry in `src/halls.ts`.

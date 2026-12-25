@@ -113,6 +113,7 @@ A desktop build (Electron) is also available: `pnpm electron:dev`, or
 | `client/` | Vite + SolidJS + Three.js |
 | `server/` | Colyseus room, tick loop, SQLite persistence, plugin host |
 | `plugins/` | Auto-discovered at boot |
+| `site/` | The showcase website, a static build ([adding a feature to it](site/README.md)) |
 
 Architecture: [`docs/DESIGN.md`](docs/DESIGN.md).
 
