@@ -28,7 +28,7 @@
   outline-offset: -6px;
 }
 
-.island--failed .island__tools,
+.island--failed,
 .island--failed + .hero__words ~ .hero__hint {
   display: none;
 }
@@ -37,6 +37,20 @@
   position: relative;
   max-width: 24rem;
   pointer-events: none;
+}
+
+/* Small windows bring the island up behind the words. Unseen against the sky. */
+.hero__words h1,
+.hero__words p,
+.hero__hint {
+  text-shadow:
+    0 0 0.15em var(--void),
+    0 0 0.5em var(--void),
+    0 0 1em var(--void);
+}
+
+.hero__words .button {
+  text-shadow: none;
 }
 
 .hero__words a {

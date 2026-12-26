@@ -4,7 +4,7 @@ export const exhibit: Exhibit = {
   hall: 'meadow',
   order: 40,
   title: 'Pilgrims',
-  text: 'They walk to lookouts over the monsters, and bless the settlements on their way.',
+  text: 'They walk to lookouts over the monsters. While they are out, the settlement they came from is blessed.',
   layout: 'note',
   plugins: ['pilgrims'],
 };
