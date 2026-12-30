@@ -115,6 +115,7 @@ test('a narrowed plan runs exactly the selected files, and a full plan runs the 
   const [node, vitest] = steps(false);
   assert.deepEqual([node.cwd, node.command], ['plugins/n', 'pnpm run test']);
   assert.equal(vitest.cwd, 'server');
-  assert.deepEqual(vitest.command.slice(2), ['run', '--isolate', '--maxWorkers=1', './test/value.test.ts']);
+  assert.deepEqual(vitest.command.slice(2), ['run', '--isolate', '--maxWorkers=1',
+    '--fsModuleCachePath=node_modules/.vitest-cache', './test/value.test.ts']);
   assert.deepEqual(steps(true).map(({ command }) => command), ['pnpm test']);
 });

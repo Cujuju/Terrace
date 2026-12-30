@@ -12,6 +12,8 @@ const SUITE_WIDE = /(?:^|\/)(?:vite|vitest|oxlint)(?:\.\w+)?\.config\.[cm]?[jt]s
 const NO_TEST_INPUT = /\.md$|^(?:docs|bench|tools|site|\.github|\.githooks|\.agents|\.census|\.boat-ref|scratch-[^/]+)\/|^(?:LICENSE|\.gitignore|\.gitattributes|\.mcp\.json|t3\.json)$/;
 const MANIFEST = /(?:^|\/)package\.json$/;
 const SELECTION = ['verify.config.mjs', 'scripts/lib/affectedTests.mjs', 'scripts/verify.test.mjs'];
+// Per package, because concurrent Vitest runs collide on the default workspace-wide cache (#550).
+const VITEST_CACHE = 'node_modules/.vitest-cache';
 const COMMENT_CHECKER = 'node_modules/eslint-plugin-comment-budget/dist/bin/check-file.js';
 
 // Bounded so a small selection can share the machine; the full suite takes it whole.
@@ -55,7 +57,8 @@ function testSteps(root, tests) {
     if (!scripts.test.startsWith('vitest run')) return { ...step, command: 'pnpm run test' };
     const workers = Math.min(files.length, MAX_AFFECTED_WORKERS);
     // Files share workers by default, and which ones share changes with the selection (#682).
-    return { ...step, command: [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--isolate', `--maxWorkers=${workers}`,
+    return { ...step, command: [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', '--isolate',
+      `--maxWorkers=${workers}`, `--fsModuleCachePath=${VITEST_CACHE}`,
       ...files.map((file) => `./${file.slice(cwd.length + 1)}`)] };
   });
 }
