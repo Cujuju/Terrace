@@ -6,10 +6,10 @@ import { importGraph, isModule, isTest, repositoryFiles } from './scripts/lib/af
 
 const PACKAGE = /^(?:client|server|shared|site|plugins\/[^/]+)(?=\/)/;
 const SITE = /^site\//;
-// Loaded by the test runner itself, so no import graph limits the effect.
-const SUITE_WIDE = /(?:^|\/)(?:vite|vitest)(?:\.\w+)?\.config\.[cm]?[jt]s$|^scripts\/viteAssetUrls\.mjs$/;
+// Tool configuration and runner hooks, whose effect no import graph limits.
+const SUITE_WIDE = /(?:^|\/)(?:vite|vitest|oxlint)(?:\.\w+)?\.config\.[cm]?[jt]s$|^scripts\/viteAssetUrls\.mjs$/;
 // Tests can see these only by scanning the repository, and tests that do so always run.
-const NO_TEST_INPUT = /\.md$|^(?:docs|bench|tools|site|\.github|\.githooks|\.agents|\.census|\.boat-ref|scratch-[^/]+)\/|^(?:LICENSE|\.gitignore|\.gitattributes|\.comment-budget\.json|\.mcp\.json|t3\.json)$/;
+const NO_TEST_INPUT = /\.md$|^(?:docs|bench|tools|site|\.github|\.githooks|\.agents|\.census|\.boat-ref|scratch-[^/]+)\/|^(?:LICENSE|\.gitignore|\.gitattributes|\.mcp\.json|t3\.json)$/;
 const MANIFEST = /(?:^|\/)package\.json$/;
 const SELECTION = ['verify.config.mjs', 'scripts/lib/affectedTests.mjs', 'scripts/verify.test.mjs'];
 const COMMENT_CHECKER = 'node_modules/eslint-plugin-comment-budget/dist/bin/check-file.js';

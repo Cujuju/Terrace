@@ -84,6 +84,7 @@ test('always runs tests that can read a computed path, including through helpers
 
 test('falls back to the full suite when a change cannot be traced', (t) => {
   const untraced = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'vitest.base.config.ts', 'server/vitest.config.ts',
+    'oxlint.config.mts', '.comment-budget.json',
     'scripts/viteAssetUrls.mjs', 'client/src/model.glb', 'shared/test/fixtures/arch.golden.json', 'plugins/a/spawn-bands.json'];
   const root = fixture(t, { ...Object.fromEntries(untraced.map((file) => [file, ''])), 'docs/a.md': '' });
   for (const file of [...untraced, 'server/package.json', 'server/src/deleted.ts']) {
