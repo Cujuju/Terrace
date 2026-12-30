@@ -4,6 +4,6 @@ export const exhibit: Exhibit = {
   hall: 'bedrock',
   order: 34,
   title: 'Desktop app',
-  text: 'For Windows and macOS. Play or host from the tray, stay up to date, and share an address without opening a port.',
+  text: 'For Windows and macOS. Host a world or join one, from the tray or a shortcut. It can start when you sign in, stays up to date, and shares an address without opening a port.',
   layout: 'note',
 };

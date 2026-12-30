@@ -7,7 +7,7 @@ import { loadIsland } from '../island/terrain.ts';
 import { NARROW_FRAMING, NARROW_WINDOW, WIDE_FRAMING, fitView } from '../island/view.ts';
 
 const RISE_MS = 1800;
-/** A held brush repeats at the game's pace, not the display's. */
+/** Quicker than the game's repeat, so a short visit still moves land. */
 const STROKE_INTERVAL_MS = 70;
 const MAX_CANVAS_WIDTH = 1500;
 const KEY_STEP_CELLS = 6;
@@ -34,6 +34,8 @@ export function Island(): JSX.Element {
     let cursor: { x: number; y: number } | null = null;
     let riseStart: number | null = null;
     let sculpting = false;
+    /** The pointer holding the brush. Others are ignored until it lets go. */
+    let holder: number | null = null;
     let lastStroke = 0;
     /** A touch that may yet turn out to be a scroll. */
     let undecided: { x: number; y: number } | null = null;
@@ -72,7 +74,9 @@ export function Island(): JSX.Element {
       const box = canvas.getBoundingClientRect();
       const column = Math.floor(((event.clientX - box.left) / box.width) * canvas.width);
       const row = Math.floor(((event.clientY - box.top) / box.height) * canvas.height);
-      const cell = target.cellAt[row * canvas.width + column] ?? NO_CELL;
+      // A captured pointer can leave the canvas, and a column past the edge would read a neighbouring row.
+      const across = column >= 0 && column < canvas.width;
+      const cell = across ? (target.cellAt[row * canvas.width + column] ?? NO_CELL) : NO_CELL;
       cursor = cell === NO_CELL ? null : { x: cell % map.size, y: Math.floor(cell / map.size) };
       requestDraw();
     };
@@ -86,14 +90,18 @@ export function Island(): JSX.Element {
     };
 
     const release = (): void => {
+      holder = null;
       undecided = null;
       sculpting = false;
     };
 
+    const isFree = (event: PointerEvent): boolean => holder === null || holder === event.pointerId;
+
     canvas.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || !event.isPrimary) return;
+      if (event.button !== 0 || !event.isPrimary || holder !== null) return;
       pointAt(event);
       if (cursor === null) return;
+      holder = event.pointerId;
       if (event.pointerType === 'mouse') {
         canvas.setPointerCapture(event.pointerId);
         beginStroke();
@@ -102,22 +110,27 @@ export function Island(): JSX.Element {
       }
     });
     canvas.addEventListener('pointermove', (event) => {
-      if (!event.isPrimary) return;
+      if (!event.isPrimary || !isFree(event)) return;
       pointAt(event);
       // Up and down belongs to the page's scroll; sideways is a stroke.
       if (undecided !== null && Math.abs(event.clientX - undecided.x) > Math.abs(event.clientY - undecided.y)) beginStroke();
     });
-    canvas.addEventListener('pointerup', () => {
+    canvas.addEventListener('pointerup', (event) => {
+      if (event.pointerId !== holder) return;
       if (undecided !== null) beginStroke();
       release();
     });
-    canvas.addEventListener('pointercancel', release);
-    canvas.addEventListener('pointerleave', () => {
+    canvas.addEventListener('pointercancel', (event) => {
+      if (event.pointerId === holder) release();
+    });
+    canvas.addEventListener('pointerleave', (event) => {
+      if (!isFree(event)) return;
       release();
       cursor = null;
       requestDraw();
     });
     canvas.addEventListener('blur', () => {
+      release();
       cursor = null;
       requestDraw();
     });

@@ -10,7 +10,6 @@ import {
   SpringOfAetherIcon,
 } from '../../../plugins/relics/client/RelicIcons.tsx';
 import { SKILLS, type SkillId } from '../../../plugins/relics/protocol.ts';
-import type { Exhibit } from '../types.ts';
 
 const GEMS: Readonly<Record<SkillId, Component>> = {
   'bedrock-ward': BedrockWardIcon,
@@ -22,7 +21,7 @@ const GEMS: Readonly<Record<SkillId, Component>> = {
   'spring-of-aether': SpringOfAetherIcon,
 };
 
-function RelicWall(): JSX.Element {
+export function RelicWall(): JSX.Element {
   return (
     <ul class="tokens" style={{ '--columns': 4 }}>
       <For each={SKILLS}>
@@ -37,13 +36,3 @@ function RelicWall(): JSX.Element {
     </ul>
   );
 }
-
-export const exhibit: Exhibit = {
-  hall: 'above',
-  order: 40,
-  title: 'Relics',
-  text: 'Seven wait in every world, each under a beam of light. Reach one and its power is yours.',
-  layout: 'left',
-  plugins: ['relics'],
-  art: { kind: 'live', piece: RelicWall },
-};

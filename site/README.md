@@ -37,5 +37,6 @@ export const exhibit: Exhibit = {
   plugin is left uncovered, so a new plugin cannot ship without an exhibit.
 - `art` is a `scene`, `specimens`, or `{ kind: 'live', piece: Component }`. Images are
   WebP, kept in `src/assets/` and imported with `?sized`, which adds their dimensions.
+  A live piece is a component in `src/components/`.
 
 A new hall is one entry in `src/halls.ts`.
