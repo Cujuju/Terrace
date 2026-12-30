@@ -12,9 +12,12 @@ GitHub Issues on `Cujuju/Terrace`. Arcs are `arc/<slug>` labels, buckets are
 
 ## Commands
 
+- `node ~/.claude/skills/cujuju/portfolio/verify.mjs` — before every commit: lint, typecheck and the tests the
+  change can affect (`verify.config.mjs`). `--explain` previews, `--full` runs everything.
+  Changes it cannot trace run the full suite. CI and the release workflow always do.
 - `pnpm typecheck` — typecheck all workspace packages
-- `pnpm test` — run Vitest across the workspace
-- Tests and typecheck must pass before any commit that touches `shared/`.
+- `pnpm test` — run every workspace's tests; prefer the verify command, which queues with other agents
+- The verify command must pass before any commit that touches `shared/`.
 
 # Tests
 - Never add or write tests without my explicit permission; permission is per-session only and must be re-granted in each new session.
